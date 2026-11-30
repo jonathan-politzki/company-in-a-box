@@ -8,19 +8,18 @@ import { Learnings } from './views/Learnings';
 import { System } from './views/System';
 import { Ideas } from './views/Ideas';
 import { Repos } from './views/Repos';
+import { Form, Meter } from './ui';
 
-type Route = { view: 'home' } | { view: 'board' } | { view: 'ideas' } | { view: 'repos' } | { view: 'approvals' } | { view: 'learnings' } | { view: 'system' } | { view: 'test'; id: string; tab: string };
+type View = 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
+type Route = { view: View } | { view: 'test'; id: string; tab: string };
+
+/** The first part of the address, for each view that has one. */
+const PATHS: Record<string, View> = { approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
 
 function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  if (parts[0] === 'approvals') return { view: 'approvals' };
-  if (parts[0] === 'learnings') return { view: 'learnings' };
-  if (parts[0] === 'system') return { view: 'system' };
-  if (parts[0] === 'ideas') return { view: 'ideas' };
-  if (parts[0] === 'open-source') return { view: 'repos' };
-  if (parts[0] === 'tests' && !parts[1]) return { view: 'board' };
-  if (parts[0] === 'tests' && parts[1]) return { view: 'test', id: decodeURIComponent(parts[1]), tab: parts[2] ?? '' };
-  return { view: 'home' };
+  if (parts[0] === 'tests') return parts[1] ? { view: 'test', id: decodeURIComponent(parts[1]), tab: parts[2] ?? '' } : { view: 'board' };
+  return { view: Object.hasOwn(PATHS, parts[0] ?? '') ? PATHS[parts[0]] : 'home' };
 }
 
 function useRoute(): Route {
@@ -50,23 +49,13 @@ function TokenGate({ error }: { error: ApiError }) {
           This Pivot server requires the owner's dashboard token, or an API token for your workspace. It is kept in this browser only.
           {getToken() ? ' The saved token was not accepted.' : ''}
         </p>
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setToken(value.trim());
-          }}
-        >
+        <Form className="stack" onSubmit={() => setToken(value.trim())}>
           <label className="field">
             <span>Token</span>
             <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
           </label>
-          <div>
-            <button className="btn btn-primary" type="submit" disabled={!value.trim()}>
-              Open dashboard
-            </button>
-          </div>
-        </form>
+          <div><button className="btn btn-primary" type="submit" disabled={!value.trim()}>Open dashboard</button></div>
+        </Form>
       </main>
     );
   }
@@ -95,12 +84,19 @@ function StatusArea({ status }: { status: Status }) {
   }, [open]);
 
   const stopped = status.sendingStopped !== null;
-  const pct = status.limits.dailySendCap > 0 ? Math.min(100, (status.sentToday / status.limits.dailySendCap) * 100) : 0;
+  const l = status.limits;
   const keys: [string, boolean][] = [
     ['Anthropic (thinking)', status.keys.anthropic],
     ['Exa (research)', status.keys.exa],
     ['Apollo (finding people)', status.keys.apollo],
     ['Instantly (sending)', status.keys.instantly],
+  ];
+  const rows: [string, string | number][] = [
+    ['Emails per batch', l.batchSize],
+    ['Default budget per test', `$${l.testBudgetUsd.toFixed(2)}`],
+    ['Cycles before a test stops', l.maxCycles],
+    ['Tests in the market at once', l.maxInMarket],
+    ['Takeoff', `${Math.round(l.takeoffBar * 100)}% after ${l.takeoffMinSent} sent`],
   ];
   return (
     <div className="status" ref={box}>
@@ -109,40 +105,20 @@ function StatusArea({ status }: { status: Status }) {
           <span className="status-dot" aria-hidden="true" />
           {stopped ? 'Sending stopped' : status.live ? 'Live sending' : 'Dry run'}
         </span>
-        <span className="status-count">
-          {status.sentToday} of {status.limits.dailySendCap} sent today
-        </span>
-        <span className={`meter meter-wide ${pct >= 100 ? 'meter-full' : ''}`} aria-hidden="true">
-          <span style={{ width: `${pct}%` }} />
-        </span>
+        <span className="status-count">{status.sentToday} of {l.dailySendCap} sent today</span>
+        <Meter value={status.sentToday} of={l.dailySendCap} wide />
       </button>
       {open && (
         <div className="status-panel" role="dialog" aria-label="Sending status">
           <p className={`mode-line ${status.live ? 'is-live' : 'is-dry'}`}>
             {status.live ? 'Live sending. Approving a batch sends real email to real people.' : 'Dry run. Pivot drafts everything and sends nothing, even after you approve.'}
           </p>
-          <div className="status-row">
-            <span>Emails per batch</span>
-            <b>{status.limits.batchSize}</b>
-          </div>
-          <div className="status-row">
-            <span>Default budget per test</span>
-            <b>${status.limits.testBudgetUsd.toFixed(2)}</b>
-          </div>
-          <div className="status-row">
-            <span>Cycles before a test stops</span>
-            <b>{status.limits.maxCycles}</b>
-          </div>
-          <div className="status-row">
-            <span>Tests in the market at once</span>
-            <b>{status.limits.maxInMarket}</b>
-          </div>
-          <div className="status-row">
-            <span>Takeoff</span>
-            <b>
-              {Math.round(status.limits.takeoffBar * 100)}% after {status.limits.takeoffMinSent} sent
-            </b>
-          </div>
+          {rows.map(([label, value]) => (
+            <div key={label} className="status-row">
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          ))}
           <h3>Keys</h3>
           <ul className="keys">
             {keys.map(([name, set]) => (
@@ -162,15 +138,24 @@ function StatusArea({ status }: { status: Status }) {
             {status.auth === 'token' ? `This dashboard is protected by a token. Workspace: ${status.workspace}.` : 'This dashboard only answers this computer.'}
           </p>
           {status.auth === 'token' && (
-            <button className="btn btn-small" onClick={() => setToken('')}>
-              Forget the token in this browser
-            </button>
+            <button className="btn btn-small" onClick={() => setToken('')}>Forget the token in this browser</button>
           )}
         </div>
       )}
     </div>
   );
 }
+
+/** The main navigation: where each link goes and the view it is current for. */
+const NAV: [string, string, View][] = [
+  ['#/', 'New test', 'home'],
+  ['#/tests', 'Tests', 'board'],
+  ['#/ideas', 'Ideas', 'ideas'],
+  ['#/open-source', 'Open source', 'repos'],
+  ['#/approvals', 'Approvals', 'approvals'],
+  ['#/learnings', 'Learnings', 'learnings'],
+  ['#/system', 'System', 'system'],
+];
 
 export function App() {
   const route = useRoute();
@@ -183,33 +168,16 @@ export function App() {
   }, [pending]);
 
   const blocked = error && (error.status === 401 || error.status === 403 || (!status && error.status === 0));
-  const nav = (
-    <nav className="nav" aria-label="Main">
-      <a href="#/" aria-current={route.view === 'home' ? 'page' : undefined}>
-        New test
-      </a>
-      <a href="#/tests" aria-current={route.view === 'board' || route.view === 'test' ? 'page' : undefined}>
-        Tests
-      </a>
-      <a href="#/ideas" aria-current={route.view === 'ideas' ? 'page' : undefined}>
-        Ideas
-        {newIdeas > 0 && <span className="count count-quiet">{newIdeas}</span>}
-      </a>
-      <a href="#/open-source" aria-current={route.view === 'repos' ? 'page' : undefined}>
-        Open source
-      </a>
-      <a href="#/approvals" aria-current={route.view === 'approvals' ? 'page' : undefined} className={pending > 0 ? 'has-pending' : ''}>
-        Approvals
-        {pending > 0 && <span className="count">{pending}</span>}
-      </a>
-      <a href="#/learnings" aria-current={route.view === 'learnings' ? 'page' : undefined}>
-        Learnings
-      </a>
-      <a href="#/system" aria-current={route.view === 'system' ? 'page' : undefined}>
-        System
-      </a>
-    </nav>
-  );
+  const current = route.view === 'test' ? 'board' : route.view;
+  const views: Record<View, () => JSX.Element> = {
+    home: () => <Launch status={status} />,
+    board: () => <Board />,
+    ideas: () => <Ideas />,
+    repos: () => <Repos status={status} />,
+    approvals: () => <Approvals status={status} />,
+    learnings: () => <Learnings />,
+    system: () => <System status={status} />,
+  };
 
   return (
     <div className="shell">
@@ -221,14 +189,27 @@ export function App() {
           </svg>
           <span>Pivot</span>
         </a>
-        {!blocked && nav}
+        {!blocked && (
+          <nav className="nav" aria-label="Main">
+            {NAV.map(([href, label, view]) => (
+              <a
+                key={href}
+                href={href}
+                aria-current={view === current ? 'page' : undefined}
+                className={href === '#/approvals' && pending > 0 ? 'has-pending' : undefined}
+              >
+                {label}
+                {href === '#/ideas' && newIdeas > 0 && <span className="count count-quiet">{newIdeas}</span>}
+                {href === '#/approvals' && pending > 0 && <span className="count">{pending}</span>}
+              </a>
+            ))}
+          </nav>
+        )}
         {status && !blocked && <StatusArea status={status} />}
       </header>
       <div className="main">
         {error && !blocked && status && (
-          <p className="offline" role="status">
-            Lost contact with Pivot. Showing the last numbers received.
-          </p>
+          <p className="offline" role="status">Lost contact with Pivot. Showing the last numbers received.</p>
         )}
         {status && !blocked && status.sendingStopped !== null && (
           <div className="stopped-banner" role="alert">
@@ -239,22 +220,10 @@ export function App() {
         )}
         {blocked ? (
           <TokenGate error={error} />
-        ) : route.view === 'home' ? (
-          <Launch status={status} />
-        ) : route.view === 'board' ? (
-          <Board />
-        ) : route.view === 'ideas' ? (
-          <Ideas />
-        ) : route.view === 'repos' ? (
-          <Repos status={status} />
-        ) : route.view === 'approvals' ? (
-          <Approvals status={status} />
-        ) : route.view === 'learnings' ? (
-          <Learnings />
-        ) : route.view === 'system' ? (
-          <System status={status} />
-        ) : (
+        ) : route.view === 'test' ? (
           <TestDetailView key={route.id} id={route.id} tab={route.tab} status={status} />
+        ) : (
+          views[route.view]()
         )}
       </div>
     </div>
