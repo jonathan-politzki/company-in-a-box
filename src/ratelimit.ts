@@ -1,15 +1,7 @@
-// Rate limiting that holds across processes: a fixed-window counter in
-// Postgres (table rate_limits), with an in-memory fast path.
-//
-// Every allowed request is one upsert that returns the shared count. Once a
-// process has seen a key reach its limit, it refuses that key from memory
-// until the window ends, so a flood costs no writes at all. The most a key can
-// write in one window is therefore about `limit` rows-worth of upserts, plus
-// one per process.
-//
-// If the database cannot be reached the limiter falls back to what this
-// process has counted itself, so it still limits (per process) rather than
-// letting everything through or refusing everyone.
+// Rate limiting that holds across processes: a fixed-window counter in Postgres (rate_limits) with an
+// in-memory fast path. Each allowed request is one upsert returning the shared count; once a process sees a
+// key at its limit it refuses from memory until the window ends, so a flood costs no writes. If the
+// database is unreachable it limits on what this process counted, rather than allowing or refusing all.
 
 import { createHash } from 'node:crypto';
 import { one, run } from './db';
@@ -32,19 +24,12 @@ export interface RateDecision {
 }
 
 export interface RateLimiter {
-  /** Count one request for `key` in `bucket` and say whether it is within the rule. */
+  /** Count one request for `key` in `bucket`; is it within the rule? */
   hit(bucket: string, key: string, rule: RateRule): Promise<RateDecision>;
-  /** Delete windows that have ended. Returns how many rows went. Runs on its own every few minutes of use. */
+  /** Delete ended windows, returning how many rows went. Also runs on its own every few minutes of use. */
   cleanup(): Promise<number>;
   /** Forget what this process remembers (the table is left alone). */
   forget(): void;
-}
-
-interface Local {
-  windowStart: number;
-  resetAt: number;
-  hits: number;
-  denied: boolean;
 }
 
 export interface RateLimiterOptions {
@@ -61,7 +46,7 @@ export function createRateLimiter(opts: RateLimiterOptions = {}): RateLimiter {
   const clock = opts.now ?? Date.now;
   const cleanupEveryMs = opts.cleanupEveryMs ?? 5 * 60_000;
   const maxLocalKeys = opts.maxLocalKeys ?? 20_000;
-  const local = new Map<string, Local>();
+  const local = new Map<string, { windowStart: number; resetAt: number; hits: number; denied: boolean }>();
   let lastCleanup = clock();
   let lastDbWarning = 0;
 
@@ -76,10 +61,10 @@ export function createRateLimiter(opts: RateLimiterOptions = {}): RateLimiter {
     }
   }
 
-  async function cleanup(): Promise<number> {
+  const cleanup = (): Promise<number> => {
     lastCleanup = clock();
     return run('DELETE FROM rate_limits WHERE expires_at < ?', new Date(clock()).toISOString());
-  }
+  };
 
   async function hit(bucket: string, key: string, rule: RateRule): Promise<RateDecision> {
     const t = clock();
@@ -108,8 +93,7 @@ export function createRateLimiter(opts: RateLimiterOptions = {}): RateLimiter {
     if (mine.hits >= limit) return deny();
 
     // Counted here before the write, so requests racing in this process cannot all slip through.
-    mine.hits += 1;
-    let shared = mine.hits;
+    let shared = ++mine.hits;
     try {
       const row = await one<{ hits: number }>(
         `INSERT INTO rate_limits (bucket, key, window_start, hits, expires_at) VALUES (?, ?, ?, 1, ?)
@@ -120,8 +104,7 @@ export function createRateLimiter(opts: RateLimiterOptions = {}): RateLimiter {
         new Date(windowStart).toISOString(),
         new Date(resetAt).toISOString(),
       );
-      shared = Math.max(mine.hits, Number(row?.hits ?? 0));
-      mine.hits = shared;
+      shared = mine.hits = Math.max(mine.hits, Number(row?.hits ?? 0));
     } catch (e) {
       if (t - lastDbWarning > 60_000) {
         lastDbWarning = t;
