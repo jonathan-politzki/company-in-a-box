@@ -76,9 +76,7 @@ test('the brain reads every test with real, desk and synthetic evidence apart, a
   const model = fakeModel(output());
   const r = await thinkAcrossTests({ workspaceId: ws, generateJson: model.fn });
 
-  assert.equal(r.status, 'written');
-  assert.equal(r.testsRead, 2);
-  assert.equal(r.costUsd, 0.12);
+  assert.deepEqual([r.status, r.testsRead, r.costUsd], ['written', 2, 0.12]);
   const input = model.calls[0].input;
   assert.equal(model.calls[0].playbook, 'brain');
   assert.equal(model.calls[0].schema, brainSchema);
@@ -107,15 +105,10 @@ test('the brain reads every test with real, desk and synthetic evidence apart, a
   assert.deepEqual(linked.map((l) => l.test_id).sort(), [sender.id, quiet.id].sort());
 
   const memo = (await one<any>('SELECT * FROM portfolio_memos WHERE id = ?', r.memoId))!;
-  assert.equal(memo.tests_with_real_evidence, 1);
-  assert.equal(memo.cost_usd, 0.12);
+  assert.deepEqual([memo.tests_with_real_evidence, memo.cost_usd], [1, 0.12]);
   const sections = ['Real market evidence', 'Desk research (not market evidence)', 'Synthetic panels (made-up respondents played by a model; not market evidence)', 'Where to go next'];
-  let at = -1;
-  for (const s of sections) {
-    const i = memo.memo.indexOf(s);
-    assert.ok(i > at, `section "${s}" in order`);
-    at = i;
-  }
+  const at = sections.map((s) => memo.memo.indexOf(s));
+  assert.ok(at[0] >= 0 && at.every((i, k) => k === 0 || i > at[k - 1]), 'sections in order');
   const synthetic = memo.memo.slice(memo.memo.indexOf(sections[2]), memo.memo.indexOf(sections[3]));
   assert.match(synthetic, /Panels liked time/);
   const realPart = memo.memo.slice(0, memo.memo.indexOf(sections[1]));
@@ -175,8 +168,7 @@ test('when asked, suggested next tests are filed as idea candidates from the bra
   const r = await thinkAcrossTests({ workspaceId: ws, generateJson: model.fn, fileCandidates: true });
   assert.equal(r.candidates, 1);
   const c = (await one<any>('SELECT * FROM idea_candidates WHERE workspace_id = ?', ws))!;
-  assert.equal(c.source, 'brain');
-  assert.equal(c.dedupe_key, 'reports-for-freight-brokers');
+  assert.deepEqual([c.source, c.dedupe_key], ['brain', 'reports-for-freight-brokers']);
   assert.match(c.idea, /freight brokers/);
   const evidence = JSON.parse(c.evidence_json);
   assert.ok(evidence.every((e: any) => e.kind === 'brain'));

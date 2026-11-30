@@ -3,18 +3,14 @@ import { after, test } from 'node:test';
 import { all, closeDb, insert, newId, now, one } from '../db';
 import { GithubRateLimitError, type GithubClient, type GithubRepo } from '../tools/github';
 import type { IdeaCandidate, Repo } from '../types';
+import { ghRepo } from '../capabilities/testkit';
 import { addRepo, attachRepo, dismissRepo, getRepo, listRepos, reposOfTest, starsPerDay, upsertRepo } from './store';
 
 after(closeDb);
 
 let seq = 0;
-const gh = (over: Partial<GithubRepo> = {}): GithubRepo => {
-  const fullName = over.fullName ?? `Owner${++seq}/Project`;
-  return {
-    fullName, url: `https://github.com/${fullName}`, description: 'A thing', homepage: null, language: 'Rust', topics: ['infra'], stars: 1000, forks: 50, openIssues: 5,
-    licenseSpdx: 'MIT', ownerType: 'Organization', createdAt: '2020-01-01T00:00:00Z', pushedAt: '2026-11-01T00:00:00Z', archived: false, isFork: false, ...over,
-  };
-};
+const gh = (over: Partial<GithubRepo> = {}): GithubRepo =>
+  ghRepo(over.fullName ?? `Owner${++seq}/Project`, { description: 'A thing', language: 'Rust', topics: ['infra'], stars: 1000, forks: 50, openIssues: 5, createdAt: '2020-01-01T00:00:00Z', pushedAt: '2026-11-01T00:00:00Z', ...over });
 const client = (over: Partial<GithubClient>): GithubClient => ({
   authenticated: false,
   searchRepos: async () => [], getRepo: async () => null, getReadme: async () => null, listIssues: async () => [],
@@ -24,22 +20,19 @@ const client = (over: Partial<GithubClient>): GithubClient => ({
 
 test('a repo is stored once under its lower-case name, with its licence class and a snapshot for the day', async () => {
   const first = await upsertRepo(gh({ fullName: 'Acme/Widget', licenseSpdx: 'AGPL-3.0' }), { readmeExcerpt: '# Widget', at: '2026-11-01T10:00:00.000Z' });
-  assert.equal(first.full_name, 'acme/widget');
-  assert.equal(first.url, 'https://github.com/acme/widget');
-  assert.equal(first.license_class, 'restricted');
-  assert.equal(first.status, 'indexed');
-  assert.equal(first.readme_excerpt, '# Widget');
+  assert.deepEqual(
+    [first.full_name, first.url, first.license_class, first.status, first.readme_excerpt],
+    ['acme/widget', 'https://github.com/acme/widget', 'restricted', 'indexed', '# Widget'],
+  );
 
   // Pivot's own judgement survives a refresh; GitHub's facts are replaced; a missing README does not erase the stored one.
   await insert('idea_candidates', { id: newId('c'), source: 'repo', repo_id: first.id, dedupe_key: 'acme/widget', title: 't', idea: 'i', created_at: now(), updated_at: now() });
   await one("UPDATE repos SET status = 'scored', gtm_gap_score = 80 WHERE id = ? RETURNING id", first.id);
   const again = await upsertRepo(gh({ fullName: 'acme/WIDGET', licenseSpdx: 'MIT', stars: 1010 }), { at: '2026-11-01T18:00:00.000Z' });
-  assert.equal(again.id, first.id);
-  assert.equal(again.license_class, 'permissive');
-  assert.equal(again.status, 'scored');
-  assert.equal(again.gtm_gap_score, 80);
-  assert.equal(again.readme_excerpt, '# Widget');
-  assert.equal(again.first_seen_at, '2026-11-01T10:00:00.000Z');
+  assert.deepEqual(
+    [again.id, again.license_class, again.status, again.gtm_gap_score, again.readme_excerpt, again.first_seen_at],
+    [first.id, 'permissive', 'scored', 80, '# Widget', '2026-11-01T10:00:00.000Z'],
+  );
   assert.deepEqual(await all('SELECT day, stars FROM repo_snapshots WHERE repo_id = ?', first.id), [{ day: '2026-11-01', stars: 1010 }]);
   assert.equal((await all("SELECT id FROM repos WHERE full_name = 'acme/widget'")).length, 1);
 });
@@ -77,15 +70,18 @@ test('listRepos sorts and filters, and leaves out dismissed projects', async () 
   await dismissRepo(d.id);
 
   const mine = (rs: Repo[]) => rs.filter((r) => r.full_name.startsWith(`${tag}/`)).map((r) => r.full_name.split('/')[1]);
-  assert.deepEqual(mine(await listRepos({ sort: 'gap', minStars: 600000 })), ['b', 'a', 'c'], 'unscored projects come last');
-  assert.deepEqual(mine(await listRepos({ minStars: 600000 })), ['b', 'a', 'c'], 'gap is the default order');
-  assert.deepEqual(mine(await listRepos({ sort: 'growth', minStars: 600000 })), ['c', 'a', 'b']);
-  assert.deepEqual(mine(await listRepos({ sort: 'stars', minStars: 600000 })), ['a', 'b', 'c']);
-  assert.deepEqual(mine(await listRepos({ sort: 'stars', minStars: 850000 })), ['a']);
-  assert.deepEqual(mine(await listRepos({ sort: 'stars', licenseClass: 'restricted', minStars: 600000 })), ['b']);
-  assert.deepEqual(mine(await listRepos({ sort: 'stars', minStars: 600000, limit: 1, offset: 1 })), ['b']);
-  assert.deepEqual(mine(await listRepos({ sort: 'stars', minStars: 600000, includeDismissed: true })), ['d', 'a', 'b', 'c']);
-  assert.deepEqual(mine(await listRepos({ sort: 'nonsense' as any, minStars: 600000 })), ['b', 'a', 'c'], 'an unknown sort never reaches the SQL');
+  const cases: [Parameters<typeof listRepos>[0], string[]][] = [
+    [{ sort: 'gap' }, ['b', 'a', 'c']], // unscored projects come last
+    [{}, ['b', 'a', 'c']], // gap is the default order
+    [{ sort: 'growth' }, ['c', 'a', 'b']],
+    [{ sort: 'stars' }, ['a', 'b', 'c']],
+    [{ sort: 'stars', minStars: 850000 }, ['a']],
+    [{ sort: 'stars', licenseClass: 'restricted' }, ['b']],
+    [{ sort: 'stars', limit: 1, offset: 1 }, ['b']],
+    [{ sort: 'stars', includeDismissed: true }, ['d', 'a', 'b', 'c']],
+    [{ sort: 'nonsense' as any }, ['b', 'a', 'c']], // an unknown sort never reaches the SQL
+  ];
+  for (const [opts, want] of cases) assert.deepEqual(mine(await listRepos({ minStars: 600000, ...opts })), want, JSON.stringify(opts));
 });
 
 test('getRepo finds a project by id, name in any case, or URL', async () => {

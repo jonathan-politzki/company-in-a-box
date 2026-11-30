@@ -41,27 +41,18 @@ const uniq = () => `${(k++).toString(36)}${Math.random().toString(36).slice(2, 7
 
 async function identity(ws: string, email: string, over: Partial<SendingIdentity> = {}): Promise<SendingIdentity> {
   const e = email.toLowerCase();
-  return insert<SendingIdentity>('sending_identities', {
-    id: newId('si'),
-    workspace_id: ws,
-    provider: 'instantly',
-    email: e,
-    domain: e.split('@')[1],
-    status: 'ready',
-    daily_limit: 20,
-    warmup_score: 100,
-    provider_status: 'active; warm-up on, score 100',
-    pause_reason: null,
-    last_synced_at: now(),
-    created_at: now(),
-    notes: null,
-    ...over,
-  });
+  const ready = { status: 'ready' as const, daily_limit: 20, warmup_score: 100, provider_status: 'active; warm-up on, score 100', pause_reason: null };
+  const row: SendingIdentity = { id: newId('si'), workspace_id: ws, provider: 'instantly', email: e, domain: e.split('@')[1], ...ready, last_synced_at: now(), created_at: now(), notes: null };
+  return insert<SendingIdentity>('sending_identities', { ...row, ...over });
 }
 
-async function newTest(ws: string): Promise<Test> {
-  return (await seedTest(2, { workspace_id: ws })).test;
-}
+const newTest = async (ws: string): Promise<Test> => (await seedTest(2, { workspace_id: ws })).test;
+const newTests = async (ws: string, n: number): Promise<Test[]> => {
+  const out: Test[] = [];
+  for (let i = 0; i < n; i++) out.push(await newTest(ws));
+  return out;
+};
+const esc = (s: string) => s.replace('.', '\\.');
 
 // Live, each test on its own mailbox: the production defaults for the shared mailbox and no protected domain.
 const LIVE: OutboundSettings = { ...SETTINGS, sendMode: 'instantly', sharedSender: 'refuse', dailySendCap: 100_000, publicBaseUrl: 'https://pivot.example-tests.dev' };
@@ -81,12 +72,15 @@ async function draftFor(ws: string, n: number, settings: OutboundSettings = LIVE
 
 test('a mailbox is ready only when Instantly says active and the warm-up score is high enough; a protected one never is', () => {
   const a = account('pat@one.test');
-  assert.equal(statusFromProvider(a, []).status, 'ready');
-  assert.equal(statusFromProvider({ ...a, warmupScore: READY_WARMUP_SCORE - 1 }, []).status, 'warming');
-  assert.equal(statusFromProvider({ ...a, warmupScore: null }, []).status, 'warming');
-  assert.equal(statusFromProvider({ ...a, status: 2, statusText: 'paused' }, []).status, 'paused');
-  assert.equal(statusFromProvider({ ...a, status: -1, statusText: 'connection error' }, []).status, 'paused');
-  const p = statusFromProvider({ ...account('me@mail.owner.test') }, ['owner.test']);
+  const cases: [Partial<typeof a>, string][] = [
+    [{}, 'ready'],
+    [{ warmupScore: READY_WARMUP_SCORE - 1 }, 'warming'],
+    [{ warmupScore: null }, 'warming'],
+    [{ status: 2, statusText: 'paused' }, 'paused'],
+    [{ status: -1, statusText: 'connection error' }, 'paused'],
+  ];
+  for (const [over, status] of cases) assert.equal(statusFromProvider({ ...a, ...over }, []).status, status, JSON.stringify(over));
+  const p = statusFromProvider(account('me@mail.owner.test'), ['owner.test']);
   assert.equal(p.status, 'paused');
   assert.match(p.providerStatus, /protected/);
 });
@@ -101,10 +95,8 @@ test('sync records every mailbox, keeps what Pivot decided, and pauses one Insta
   assert.equal(first.ready, 1);
   const by = async () => new Map((await listIdentities(ws, { protectedDomains: [`owner-${d}.test`] })).map((i) => [i.email, i]));
   let m = await by();
-  assert.equal(m.get(`a@ready-${d}.test`)!.status, 'ready');
-  assert.equal(m.get(`b@warm-${d}.test`)!.status, 'warming');
-  assert.equal(m.get(`c@off-${d}.test`)!.status, 'paused', 'addresses are stored lower-cased');
-  assert.equal(m.get(`me@owner-${d}.test`)!.status, 'paused');
+  const statuses = ['a@ready', 'b@warm', 'c@off', 'me@owner'].map((e) => m.get(`${e}-${d}.test`)?.status);
+  assert.deepEqual(statuses, ['ready', 'warming', 'paused', 'paused'], 'addresses are stored lower-cased');
   assert.equal(m.get(`me@owner-${d}.test`)!.protected, true);
   assert.deepEqual(instantly.calls.map((c) => c.method), ['listAccounts'], 'one read, nothing changed in Instantly');
 
@@ -126,10 +118,8 @@ test('a test gets its own mailbox, keeps it, and no two active tests ever share 
   await identity(ws, `a@one-${d}.test`);
   await identity(ws, `b@one-${d}.test`);
   await identity(ws, `c@two-${d}.test`);
-  const [t1, t2, t3] = [await newTest(ws), await newTest(ws), await newTest(ws)];
-  const r1 = await assignSender(t1.id);
-  const r2 = await assignSender(t2.id);
-  const r3 = await assignSender(t3.id);
+  const [t1, t2, t3] = await newTests(ws, 3);
+  const [r1, r2, r3] = [await assignSender(t1.id), await assignSender(t2.id), await assignSender(t3.id)];
   assert.ok(r1.ok && r2.ok);
   assert.notEqual(r1.identity.domain, r2.identity.domain);
   assert.equal(r3.ok, false, 'the second mailbox on a held domain is not a free domain');
@@ -138,8 +128,9 @@ test('a test gets its own mailbox, keeps it, and no two active tests ever share 
   assert.ok(again.ok && !again.fresh && again.identity.id === r1.identity.id, 'asking again returns what it holds');
 
   // Asking for the other mailbox on a held domain by name is refused too.
-  const other = r1.identity.domain === `one-${d}.test` ? `b@one-${d}.test` : `a@one-${d}.test`;
-  const named = await assignSender(t3.id, { email: r1.identity.email === `a@one-${d}.test` ? `b@one-${d}.test` : other });
+  const holder = r1.identity.domain === `one-${d}.test` ? r1 : r2;
+  assert.ok(holder.ok);
+  const named = await assignSender(t3.id, { email: holder.identity.email === `a@one-${d}.test` ? `b@one-${d}.test` : `a@one-${d}.test` });
   assert.equal(named.ok, false);
   if (!named.ok) assert.match(named.reason, /held by the test/);
 });
@@ -207,7 +198,7 @@ test('a domain a test sent from cools down before another test may have it; one 
   const ws = await workspace();
   const d = uniq();
   await identity(ws, `a@cool-${d}.test`);
-  const [t1, t2, t3] = [await newTest(ws), await newTest(ws), await newTest(ws)];
+  const [t1, t2, t3] = await newTests(ws, 3);
   const r1 = await assignSender(t1.id);
   assert.ok(r1.ok);
   // It sent one email: a slot under the cap carries its identity.
@@ -239,7 +230,7 @@ test('a governor pause on a mailbox keeps its whole domain from every other test
   const d = uniq();
   await identity(ws, `a@gov-${d}.test`);
   await identity(ws, `b@gov-${d}.test`);
-  const [t1, t2] = [await newTest(ws), await newTest(ws)];
+  const [t1, t2] = await newTests(ws, 2);
   assert.ok((await assignSender(t1.id)).ok);
   const paused = await pauseIdentityOfTest(t1.id, 'the safety governor stopped it');
   assert.equal(paused?.status, 'paused');
@@ -282,13 +273,13 @@ test('with a mailbox, the batch names it, the campaign sends from it, and the ac
   const named = JSON.parse(approval.payload_json).sender as BatchSender;
   assert.deepEqual(named, { email: mine.email, domain: mine.domain, identityId: mine.id, shared: false });
   assert.ok(!approval.summary.startsWith(NO_MAILBOX_LINE));
-  assert.match(approval.summary, new RegExp(`from ${mine.email.replace('.', '\\.')}`));
-  assert.match(result.summary, new RegExp(mine.email.replace('.', '\\.')));
+  assert.match(approval.summary, new RegExp(`from ${esc(mine.email)}`));
+  assert.match(result.summary, new RegExp(esc(mine.email)));
 
   // Instantly holds the shared mailbox and this one; only this one may send.
   const paused = fakeInstantly({ accounts: [account(SETTINGS.instantlySendingAccount), account(mine.email, { status: 2, statusText: 'paused' })] });
   const stop = await makeSend({ instantly: paused, settings: LIVE })(await ctxFor(t, 'send'));
-  assert.match(stop.pause ?? '', new RegExp(`${mine.email.replace('.', '\\.')} is paused in Instantly`));
+  assert.match(stop.pause ?? '', new RegExp(`${esc(mine.email)} is paused in Instantly`));
   assert.deepEqual(paused.calls.map((c) => c.method), ['listAccounts']);
 
   const instantly = fakeInstantly({ accounts: [account(SETTINGS.instantlySendingAccount), account(mine.email)] });

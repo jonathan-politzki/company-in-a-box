@@ -23,7 +23,6 @@ import {
   pullStudyResults,
   requestStudySpend,
   studyEvidence,
-  type Roles,
   type SpendPayload,
   type StudyDesignOutput,
   type StudyDeps,
@@ -70,6 +69,7 @@ const output = (over: Partial<StudyDesignOutput> = {}): StudyDesignOutput => ({
 });
 
 const quiet = { log: () => {}, addCost: async () => {} };
+const credit = (availableMinor: number) => async () => ({ billingOn: true, availableMinor, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null });
 
 async function seed(): Promise<{ testId: string; hypothesisId: string }> {
   const testId = newId('t');
@@ -79,58 +79,57 @@ async function seed(): Promise<{ testId: string; hypothesisId: string }> {
   return { testId, hypothesisId: h.id };
 }
 
-interface FakeJean extends JeanClient {
-  calls: string[];
-}
+type FakeJean = JeanClient & { calls: string[]; count(k: string): number };
 
 function fakeJean(over: Partial<JeanClient> = {}): FakeJean {
   const calls: string[] = [];
   const quote: JeanQuote = { outcome: 'quoted', confirmationCode: 'CODE1', totalMinor: 3600, fromCreditMinor: 3600, creditCovers: true, availableMinor: 45400 };
+  const none = { started: 0, finished: 0, passed: 0, held: 0, inProgress: 0, screenedOut: 0 };
   const base: JeanClient = {
-    credit: async () => ({ billingOn: true, availableMinor: 45400, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null }),
-    createFromDesign: async (d) => ({ id: newId("jean"), title: d.title, status: 'draft', interviewLink: null, url: null }),
+    credit: credit(45400),
+    createFromDesign: async (d) => ({ id: newId('jean'), title: d.title, status: 'draft', interviewLink: null, url: null }),
     getStudy: async (id) => ({ id, title: 'T', status: 'draft', interviewLink: null, url: null }),
     check: async () => ({ problems: [], stopsLaunch: 0, shouldFix: 0, minutes: 10 }),
     estimate: async (_id, places) => ({ places, priceMinor: 3600, basis: 'estimate' }),
     launch: async () => ({ launched: true, interviewLink: 'https://jean.example/i/abc', problems: [] }),
     quoteRecruiting: async () => quote,
     confirmRecruiting: async () => ({ ...quote, outcome: 'published' }),
-    progress: async () => ({ people: { started: 0, finished: 0, passed: 0, held: 0, inProgress: 0, screenedOut: 0 }, synthetic: { started: 0, finished: 0, passed: 0, held: 0, inProgress: 0, screenedOut: 0 } }),
+    progress: async () => ({ people: none, synthetic: none }),
     results: async () => ({ status: 'running', from: null, themes: [], builtAt: null, counts: { finished: 0, passed: 0, synthetic: 0 } }),
     answers: async () => [],
     ...over,
   };
-  const wrapped = Object.fromEntries(
-    Object.entries(base).map(([k, fn]) => [
-      k,
-      async (...args: unknown[]) => {
-        calls.push(k);
-        return (fn as (...a: unknown[]) => unknown)(...args);
-      },
-    ]),
-  ) as unknown as JeanClient;
-  return Object.assign(wrapped, { calls });
+  const wrapped = Object.fromEntries(Object.entries(base).map(([k, fn]) => [k, async (...args: unknown[]) => (calls.push(k), (fn as (...a: unknown[]) => unknown)(...args))]));
+  return Object.assign(wrapped as unknown as JeanClient, { calls, count: (k: string) => calls.filter((c) => c === k).length });
 }
 
 function deps(jean: JeanClient, outs: StudyDesignOutput[] = [output()], live = true): Partial<StudyDeps> & { asked: unknown[] } {
   const asked: unknown[] = [];
-  return {
-    asked,
-    jean,
-    places: () => 12,
-    live: () => live,
-    generateJson: (async (opts: { input: unknown }) => {
-      asked.push(opts.input);
-      const o = outs.shift();
-      if (!o) throw new Error('the fake model ran out of answers');
-      return o;
-    }) as unknown as StudyDeps['generateJson'],
-  };
+  const generateJson = (async (opts: { input: unknown }) => {
+    asked.push(opts.input);
+    const o = outs.shift();
+    if (!o) throw new Error('the fake model ran out of answers');
+    return o;
+  }) as unknown as StudyDeps['generateJson'];
+  return { asked, jean, places: () => 12, live: () => live, generateJson };
 }
 
-test('the design keeps the playbook\'s open questions and fixes the closed ones in code, with their roles', () => {
+async function drafted(jean = fakeJean(), live = true) {
+  const { testId } = await seed();
+  const d = deps(jean, [output()], live);
+  return { testId, study: await designStudy(testId, quiet, d), d, jean };
+}
+
+/** A drafted study whose spend was asked for and approved. */
+async function approved(jean = fakeJean()) {
+  const s = await drafted(jean);
+  const a = await requestStudySpend(s.study.id, s.d);
+  await decide(a.id, 'approved');
+  return { ...s, a };
+}
+
+test("the design keeps the playbook's open questions and fixes the closed ones in code, with their roles", () => {
   const { design, roles } = buildDesign(output({ extra_question: 'What would make you switch from what you use now?' }), { ...draft, version: 1 }, 12);
-  assert.equal(design.questions.length, 7);
   assert.deepEqual(
     design.questions.map((q) => [q.id, q.kind, roles[q.id].role]),
     [
@@ -148,9 +147,7 @@ test('the design keeps the playbook\'s open questions and fixes the closed ones 
   assert.deepEqual(design.questions[3].options, ['Cut no-shows with deposits.', 'Fill gaps in the route.', NO_ANGLE]);
   assert.equal(roles.q4.options!['Fill gaps in the route.'], 'Route');
   assert.deepEqual(design.questions[4].options, INTENT_OPTIONS.map(([l]) => l));
-  assert.equal(design.audience.people, 12);
-  assert.equal(design.audience.country, 'United States');
-  assert.equal(design.lastId, 7);
+  assert.deepEqual([design.audience.people, design.audience.country, design.lastId], [12, 'United States', 7]);
   assert.ok(design.questions.every((q) => q.origin === 'assistant'));
   assert.deepEqual(designProblems(output()), []);
 });
@@ -166,10 +163,7 @@ test('a leading question, a give-away screener or a screener that admits everyon
       willingness_to_pay: 'What is your email address so we can follow up?',
     }),
   );
-  assert.ok(p.some((x) => /pain_story leads/.test(x)));
-  assert.ok(p.some((x) => /yes\/no/.test(x)));
-  assert.ok(p.some((x) => /turns nobody away/.test(x)));
-  assert.ok(p.some((x) => /identifies a person/.test(x)));
+  for (const re of [/pain_story leads/, /yes\/no/, /turns nobody away/, /identifies a person/]) assert.ok(p.some((x) => re.test(x)), String(re));
 });
 
 test('designStudy asks the model once, creates one draft on Jean, and a repeat does neither again', async () => {
@@ -177,20 +171,15 @@ test('designStudy asks the model once, creates one draft on Jean, and a repeat d
   const jean = fakeJean();
   const d = deps(jean);
   const study = await designStudy(testId, quiet, d);
-  assert.equal(study.status, 'draft');
+  assert.deepEqual([study.status, study.hypothesis_id, study.estimate_minor], ['draft', hypothesisId, 3600]);
   assert.ok(study.external_id);
-  assert.equal(study.hypothesis_id, hypothesisId);
-  assert.equal(study.estimate_minor, 3600);
   assert.ok(study.playbook_hash && /^[0-9a-f]{64}$/.test(study.playbook_hash));
-  assert.equal(d.asked.length, 1);
-  assert.equal(jean.calls.filter((c) => c === 'createFromDesign').length, 1);
-  const input = d.asked[0] as { research_notes: unknown[]; pitch_angles: unknown[] };
-  assert.equal(input.research_notes.length, 1);
+  assert.equal((d.asked[0] as { research_notes: unknown[] }).research_notes.length, 1);
 
   const again = await designStudy(testId, quiet, d);
   assert.equal(again.id, study.id);
-  assert.equal(d.asked.length, 1, 'no second model call');
-  assert.equal(jean.calls.filter((c) => c === 'createFromDesign').length, 1, 'no second draft on Jean');
+  assert.equal(d.asked.length, 1, 'one model call');
+  assert.equal(jean.count('createFromDesign'), 1, 'one draft on Jean');
   const effects = await all<{ kind: string; status: string; cost_usd: number }>('SELECT kind, status, cost_usd FROM effects WHERE test_id = ?', testId);
   assert.deepEqual(effects, [{ kind: 'jean.study.create', status: 'done', cost_usd: 0 }]);
 });
@@ -205,36 +194,28 @@ test('a design with problems is asked for once more with what was wrong, then re
   assert.equal(await one('SELECT id FROM studies WHERE test_id = ?', testId), undefined, 'nothing was stored');
 });
 
-async function drafted(jean = fakeJean(), live = true) {
-  const { testId } = await seed();
-  const d = deps(jean, [output()], live);
-  const study = await designStudy(testId, quiet, d);
-  return { testId, study, d, jean };
-}
-
 test('a spend is asked for with the price, a ceiling and the screener; a repeat returns the same approval', async () => {
   const { study, d } = await drafted();
   const a = await requestStudySpend(study.id, d);
-  assert.equal(a.kind, SPEND_KIND);
-  assert.equal(a.status, 'pending');
+  assert.deepEqual([a.kind, a.status], [SPEND_KIND, 'pending']);
   assert.match(a.summary, /^SPEND: recruit 12 real people/);
   const p = JSON.parse(a.payload_json) as SpendPayload;
-  assert.equal(p.estimateMinor, 3600);
-  assert.equal(p.maxSpendMinor, Math.ceil(3600 * 1.15));
-  assert.equal(p.screener.length, 1);
-  assert.equal(p.questions.length, 6);
+  assert.deepEqual([p.estimateMinor, p.maxSpendMinor, p.screener.length, p.questions.length], [3600, Math.ceil(3600 * 1.15), 1, 6]);
   assert.equal((await getStudy(study.id))!.status, 'awaiting_spend');
   assert.equal((await requestStudySpend(study.id, d)).id, a.id);
 });
 
 test('no spend is asked for when Jean would not launch, gives no price, or the credit is short', async () => {
-  const stops = await drafted(fakeJean({ check: async () => ({ problems: [{ severity: 'stops-launch', text: 'No open question' }], stopsLaunch: 1, shouldFix: 0, minutes: 5 }) }));
-  await assert.rejects(requestStudySpend(stops.study.id, stops.d), /would not launch.*No open question/);
-  const noPrice = await drafted(fakeJean({ estimate: async (_i, places) => ({ places, priceMinor: null, basis: 'cannot recruit' }) }));
-  await assert.rejects(requestStudySpend(noPrice.study.id, noPrice.d), /no recruitment price/);
-  const poor = await drafted(fakeJean({ credit: async () => ({ billingOn: true, availableMinor: 100, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null }) }));
-  await assert.rejects(requestStudySpend(poor.study.id, poor.d), /Add credit/);
-  assert.equal(await one("SELECT id FROM approvals WHERE kind = 'spend' AND test_id IN (?, ?, ?)", stops.testId, noPrice.testId, poor.testId), undefined);
+  const cases: [Partial<JeanClient>, RegExp][] = [
+    [{ check: async () => ({ problems: [{ severity: 'stops-launch', text: 'No open question' }], stopsLaunch: 1, shouldFix: 0, minutes: 5 }) }, /would not launch.*No open question/],
+    [{ estimate: async (_i, places) => ({ places, priceMinor: null, basis: 'cannot recruit' }) }, /no recruitment price/],
+    [{ credit: credit(100) }, /Add credit/],
+  ];
+  for (const [over, why] of cases) {
+    const s = await drafted(fakeJean(over));
+    await assert.rejects(requestStudySpend(s.study.id, s.d), why);
+    assert.equal(await one("SELECT id FROM approvals WHERE kind = 'spend' AND test_id = ?", s.testId), undefined);
+  }
 });
 
 test('nothing launches or spends before a person approves, while not live, or with the stop switch on', async () => {
@@ -243,8 +224,7 @@ test('nothing launches or spends before a person approves, while not live, or wi
   await assert.rejects(launchApprovedStudy(a.id, d), /pending, not approved/);
   await decide(a.id, 'approved');
 
-  const notLive = await launchApprovedStudy(a.id, { ...d, live: () => false });
-  assert.equal(notLive.outcome, 'held');
+  assert.equal((await launchApprovedStudy(a.id, { ...d, live: () => false })).outcome, 'held');
   await stopSending('test');
   const stopped = await launchApprovedStudy(a.id, d);
   assert.equal(stopped.outcome, 'held');
@@ -255,32 +235,23 @@ test('nothing launches or spends before a person approves, while not live, or wi
 });
 
 test('an approved spend launches, quotes and recruits once; the spend is in the ledger; a repeat does nothing', async () => {
-  const { testId, study, d, jean } = await drafted();
-  const a = await requestStudySpend(study.id, d);
-  await decide(a.id, 'approved');
-  const r = await launchApprovedStudy(a.id, d);
-  assert.deepEqual(r, { outcome: 'recruiting', spentMinor: 3600, interviewLink: 'https://jean.example/i/abc' });
+  const { testId, study, d, jean, a } = await approved();
+  assert.deepEqual(await launchApprovedStudy(a.id, d), { outcome: 'recruiting', spentMinor: 3600, interviewLink: 'https://jean.example/i/abc' });
   const s = (await getStudy(study.id))!;
-  assert.equal(s.status, 'recruiting');
-  assert.equal(s.spent_minor, 3600);
-  const effects = await all<{ kind: string; status: string; cost_usd: number; idempotency_key: string }>('SELECT kind, status, cost_usd, idempotency_key FROM effects WHERE test_id = ? ORDER BY created_at, kind', testId);
+  assert.deepEqual([s.status, s.spent_minor], ['recruiting', 3600]);
+  const effects = await all<{ kind: string; status: string; cost_usd: number; idempotency_key: string }>('SELECT kind, status, cost_usd, idempotency_key FROM effects WHERE test_id = ?', testId);
   const confirm = effects.find((e) => e.kind === 'jean.recruit.confirm')!;
-  assert.equal(confirm.idempotency_key, `jean.recruit.confirm:${s.external_id}`);
-  assert.equal(confirm.cost_usd, 36);
+  assert.deepEqual([confirm.idempotency_key, confirm.cost_usd], [`jean.recruit.confirm:${s.external_id}`, 36]);
   assert.ok(effects.some((e) => e.kind === 'jean.study.launch' && e.status === 'done'));
 
   await launchApprovedStudy(a.id, d);
-  assert.equal(jean.calls.filter((c) => c === 'launch').length, 1);
-  assert.equal(jean.calls.filter((c) => c === 'confirmRecruiting').length, 1);
-  // Spending on a study is not a test's signal.
-  assert.equal((await getTest(testId))!.signal_score, null);
+  assert.deepEqual([jean.count('launch'), jean.count('confirmRecruiting')], [1, 1]);
+  assert.equal((await getTest(testId))!.signal_score, null, 'spending on a study is not signal');
 });
 
 test('a quote above the approved ceiling is never confirmed', async () => {
   const pricey: JeanQuote = { outcome: 'quoted', confirmationCode: 'C', totalMinor: 9000, fromCreditMinor: 9000, creditCovers: true, availableMinor: 45400 };
-  const { study, d, jean } = await drafted(fakeJean({ quoteRecruiting: async () => pricey }));
-  const a = await requestStudySpend(study.id, d);
-  await decide(a.id, 'approved');
+  const { d, jean, a } = await approved(fakeJean({ quoteRecruiting: async () => pricey }));
   const r = await launchApprovedStudy(a.id, d);
   assert.equal(r.outcome, 'failed');
   assert.match((r as { reason: string }).reason, /above the approved/);
@@ -289,16 +260,7 @@ test('a quote above the approved ceiling is never confirmed', async () => {
 
 test('a recruitment whose outcome is unknown stops as uncertain and is never retried blind', async () => {
   let tries = 0;
-  const { study, d } = await drafted(
-    fakeJean({
-      confirmRecruiting: async () => {
-        tries++;
-        throw new Error('network error');
-      },
-    }),
-  );
-  const a = await requestStudySpend(study.id, d);
-  await decide(a.id, 'approved');
+  const { study, d, a } = await approved(fakeJean({ confirmRecruiting: async () => (tries++, Promise.reject(new Error('network error'))) }));
   await assert.rejects(launchApprovedStudy(a.id, d), UncertainEffectError);
   await assert.rejects(launchApprovedStudy(a.id, d), UncertainEffectError);
   assert.equal(tries, 1);
@@ -309,9 +271,7 @@ test('a recruitment whose outcome is unknown stops as uncertain and is never ret
 test('a refused recruitment fails the study cleanly, and a new approval can recruit without launching again', async () => {
   let refuse = true;
   const jean = fakeJean({ confirmRecruiting: async () => ({ outcome: refuse ? 'refused' : 'published', confirmationCode: null, totalMinor: 3600, fromCreditMinor: 3600, creditCovers: true, availableMinor: 45400 }) });
-  const { study, d } = await drafted(jean);
-  const a = await requestStudySpend(study.id, d);
-  await decide(a.id, 'approved');
+  const { study, d, a } = await approved(jean);
   assert.equal((await launchApprovedStudy(a.id, d)).outcome, 'failed');
   assert.equal((await getStudy(study.id))!.status, 'failed');
   refuse = false;
@@ -319,7 +279,7 @@ test('a refused recruitment fails the study cleanly, and a new approval can recr
   assert.notEqual(b.id, a.id);
   await decide(b.id, 'approved');
   assert.equal((await launchApprovedStudy(b.id, d)).outcome, 'recruiting');
-  assert.equal(jean.calls.filter((c) => c === 'launch').length, 1, 'launched once');
+  assert.equal(jean.count('launch'), 1, 'launched once');
 });
 
 test('a rejected spend marks the study rejected', async () => {
@@ -336,13 +296,9 @@ test('an interview maps to stored values by the roles the design gave its questi
   const { roles } = buildDesign(output(), { ...draft, version: 1 }, 12);
   const m = mapInterview(
     [ans('i1', 'q2', PAIN_OPTIONS[0][0]), ans('i1', 'q3', 'A paper diary and texts.'), ans('i1', 'q4', 'Fill gaps in the route.'), ans('i1', 'q5', 'somewhat likely'), ans('i1', 'q6', 'Maybe $30 a month; I decide.')],
-    roles as Roles,
+    roles,
   );
-  assert.equal(m.has_pain, 'yes');
-  assert.equal(m.intent, 'maybe');
-  assert.equal(m.best_angle, 'Route');
-  assert.equal(m.current_solution, 'A paper diary and texts.');
-  assert.equal(m.would_pay, 'Maybe $30 a month; I decide.');
+  assert.deepEqual([m.has_pain, m.intent, m.best_angle, m.current_solution, m.would_pay], ['yes', 'maybe', 'Route', 'A paper diary and texts.', 'Maybe $30 a month; I decide.']);
   assert.equal(mapInterview([ans('i2', 'q4', NO_ANGLE)], roles).best_angle, null);
 });
 
@@ -357,25 +313,21 @@ test('results come back real and synthetic apart, twice without doubling, and ne
     ans('p3', 'q2', PAIN_OPTIONS[0][0], false),
   ];
   const synthetic = ['s1', 's2', 's3', 's4'].map((i) => ({ ...ans(i, 'q2', PAIN_OPTIONS[0][0]), kind: 'synthetic' }));
-  const results: JeanResults = { status: 'finished', from: 'people', themes: [{ title: 'Deposits scare clients', description: 'd', count: 2, of: 2, quotes: [{ text: 'My regulars would walk.', interviewId: 'p2' }] }], builtAt: now(), counts: { finished: 3, passed: 2, synthetic: 4 } };
-  const jean = fakeJean({ answers: async (_id, kind) => (kind === 'people' ? people : synthetic), results: async () => results });
-  const { testId, study, d } = await drafted(jean);
-  const a = await requestStudySpend(study.id, d);
-  await decide(a.id, 'approved');
+  const themes = [{ title: 'Deposits scare clients', description: 'd', count: 2, of: 2, quotes: [{ text: 'My regulars would walk.', interviewId: 'p2' }] }];
+  const results: JeanResults = { status: 'finished', from: 'people', themes, builtAt: now(), counts: { finished: 3, passed: 2, synthetic: 4 } };
+  const { testId, study, d, a } = await approved(fakeJean({ answers: async (_id, kind) => (kind === 'people' ? people : synthetic), results: async () => results }));
   await launchApprovedStudy(a.id, d);
 
   const before = await testMetrics(testId);
   const r1 = await pullStudyResults(study.id, d);
-  const r2 = await pullStudyResults(study.id, d);
   assert.deepEqual(r1, { status: 'finished', real: 3, synthetic: 4, themes: 1 });
-  assert.deepEqual(r2, r1);
+  assert.deepEqual(await pullStudyResults(study.id, d), r1);
   const rows = await all<{ source: string; n: number }>('SELECT source, COUNT(*)::int AS n FROM study_responses WHERE study_id = ? GROUP BY source ORDER BY source', study.id);
   assert.deepEqual(rows, [{ source: 'real', n: 3 }, { source: 'synthetic', n: 4 }]);
   assert.equal((await all('SELECT id FROM study_themes WHERE study_id = ?', study.id)).length, 1);
 
   const ev = (await studyEvidence(testId))!;
-  assert.equal(ev.real!.label, REAL_STUDY_LABEL);
-  assert.equal(ev.synthetic!.label, SYNTHETIC_STUDY_LABEL);
+  assert.deepEqual([ev.real!.label, ev.synthetic!.label], [REAL_STUDY_LABEL, SYNTHETIC_STUDY_LABEL]);
   assert.equal(ev.real!.tally.respondents, 2, 'the interview held by the quality check is not counted');
   assert.deepEqual(ev.real!.tally.hasPain, { yes: 1, somewhat: 0, no: 1, unanswered: 0 });
   assert.deepEqual(ev.real!.tally.angles, [{ angle: 'No-shows', count: 1 }]);
@@ -387,7 +339,5 @@ test('results come back real and synthetic apart, twice without doubling, and ne
 
   assert.deepEqual(await testMetrics(testId), before, 'no reply, sign-up or event came from a study');
   const t = (await getTest(testId))!;
-  assert.equal(t.signal_score, null);
-  assert.equal(t.takeoff_at, null);
-  assert.equal(t.verdict, null);
+  assert.deepEqual([t.signal_score, t.takeoff_at, t.verdict], [null, null, null]);
 });

@@ -1,17 +1,8 @@
-// Study a project: the research stage of a 'repo' test. It refreshes the
-// project from GitHub, reads its README and recent issues, and uses the web
-// tools to learn who uses it, what they struggle with and whether anyone
-// already sells it or an alternative. It writes research_notes the same way
-// ordinary research does, and attaches the project to the test as its subject.
-//
-// The licence decides how far the test may go:
-//   none        -> stop here. Nobody has the right to offer the code.
-//   restricted  -> study it, then stop for a person to confirm that the licence
-//                  allows the intended offering. Resuming continues.
-//   permissive  -> on to the hypothesis.
-//
-// Read-only on GitHub's side, and safe to repeat: the notes of a pass are
-// written once (see writePass in src/stages/research.ts).
+// Study a project: the research stage of a 'repo' test. Refreshes the project from GitHub, reads its README and
+// recent issues, and uses the web tools to learn who uses it, what hurts and who sells it or an alternative; writes
+// research_notes like ordinary research and attaches the project as the test's subject. The licence decides how far
+// it goes: none stops here; restricted is studied, then held for a person to confirm the offering; permissive goes
+// on. Read-only on GitHub, and safe to repeat (writePass in src/stages/research.ts writes a pass once).
 
 import { getTest, one } from '../db';
 import { runAgent, type AgentTool } from '../llm';

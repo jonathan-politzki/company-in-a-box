@@ -1,22 +1,8 @@
-// Where the index looks for projects: established, growing, maintained ones.
-//
-// Trending lists surface new, small, unproven projects. What Pivot wants looks
-// like yc-software/qm: thousands of stars, still gaining, pushed this month,
-// permissively licensed, built by a team. So each run asks GitHub for
-//
-//   - category slices: a product topic within a star range, pushed in the last
-//     30 days (stars 2,000 to 100,000, in two bands so the bigger projects do
-//     not crowd out the rest);
-//   - rising slices: anything created in the last year that already has
-//     thousands of stars and was pushed this month, in star bands, two pages
-//     deep (this is where a qm is found);
-//   - organisation siblings: other maintained, adopted projects of the
-//     organisations the first two found.
-//
-// GitHub's search has no licence-set or owner-type filter worth using, so the
-// licence, the owner and the rest are judged by the gate (src/capabilities/
-// gate.ts). Forks are excluded by GitHub's search by default; archived ones
-// are excluded in the query.
+// Where the index looks: established, growing, maintained projects (thousands of stars, still gaining, pushed this
+// month), not trending lists. Each run asks GitHub for category slices (a product topic in two star bands, pushed in
+// the last 30 days), rising slices (created in the last year, already thousands of stars, two pages deep) and
+// organisation siblings of what those found. Licence, owner and the rest are judged by the gate
+// (src/capabilities/gate.ts); forks are left out by GitHub's search, archived ones by the query.
 
 const DAY_MS = 86_400_000;
 

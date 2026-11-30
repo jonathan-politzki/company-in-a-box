@@ -5,16 +5,15 @@ import type { AgentTool } from '../llm';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import { GithubRateLimitError, type GithubClient, type GithubRepo } from '../tools/github';
 import type { Hypothesis, ResearchNote, StageContext, Test } from '../types';
+import { ghRepo } from '../capabilities/testkit';
 import { getRepo, reposOfTest, upsertRepo } from './store';
 import { makeStudyRepo } from './study';
 
 after(closeDb);
 
 let seq = 0;
-const gh = (fullName: string, over: Partial<GithubRepo> = {}): GithubRepo => ({
-  fullName, url: `https://github.com/${fullName}`, description: 'A vector database', homepage: null, language: 'Rust', topics: ['database'], stars: 12000, forks: 700, openIssues: 90,
-  licenseSpdx: 'Apache-2.0', ownerType: 'Organization', createdAt: '2025-03-01T00:00:00Z', pushedAt: '2026-11-28T00:00:00Z', archived: false, isFork: false, ...over,
-});
+const gh = (fullName: string, over: Partial<GithubRepo> = {}): GithubRepo =>
+  ghRepo(fullName, { description: 'A vector database', language: 'Rust', topics: ['database'], stars: 12000, forks: 700, openIssues: 90, licenseSpdx: 'Apache-2.0', createdAt: '2025-03-01T00:00:00Z', ...over });
 
 async function setup(over: Partial<GithubRepo> = {}, opts: { attach?: boolean } = {}) {
   const name = `Acme${++seq}/VectorBase`;
@@ -70,19 +69,16 @@ test('a permissive project is refreshed, read, studied with the web tools, noted
   const result = await makeStudyRepo(deps)(ctx);
 
   assert.deepEqual(calls, [`repo ${stored.full_name}`, `readme ${name}`, `issues ${name}`], 'only reads, and each once');
-  assert.equal(result.next, 'hypothesize');
-  assert.equal(result.pause, undefined);
+  assert.deepEqual([result.next, result.pause], ['hypothesize', undefined]);
   assert.match(result.summary, /12500 stars, Apache-2\.0, permissive\): 5 notes, 3 sourced/);
 
   const given = seen[0];
+  const { project, readme, recent_issues, github_read_in_this_run, web_tools_available } = given.input;
   assert.equal(given.playbook, 'research-repo');
-  assert.equal(given.input.project.full_name, stored.full_name);
-  assert.equal(given.input.project.stars, 12500, 'the facts are the refreshed ones');
-  assert.equal(given.input.project.licence_class, 'permissive');
-  assert.match(given.input.readme.text, /Needs a GPU/);
-  assert.equal(given.input.recent_issues[0].comments, 31);
-  assert.equal(given.input.github_read_in_this_run, true);
-  assert.equal(given.input.web_tools_available, true);
+  // The facts are the refreshed ones.
+  assert.deepEqual([project.full_name, project.stars, project.licence_class], [stored.full_name, 12500, 'permissive']);
+  assert.match(readme.text, /Needs a GPU/);
+  assert.deepEqual([recent_issues[0].comments, github_read_in_this_run, web_tools_available], [31, true, true]);
   assert.deepEqual(given.tools.map((t: AgentTool) => t.name), ['web_search']);
   assert.ok(given.minBudgetUsd > 0);
 

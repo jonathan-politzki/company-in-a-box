@@ -1,20 +1,7 @@
-// The quality gate: which projects are worth a model's reading at all.
-//
-// It runs in code, before anything is carded, scored or embedded, in two
-// steps so the cheap one saves the expensive one:
-//
-//   shapeChecks(repo)          metadata only (no call): licence, fork, archived,
-//                              recent pushes, stars, and the name, description
-//                              and topics of a list, a tutorial, a course,
-//                              dotfiles or the like.
-//   decideGate(repo, extra)    adds what one or two reads tell: the README (is
-//                              this a usable product or tool?), how many
-//                              contributors, recent star growth.
-//
-// Every check is recorded, passed or not, with its reason, so a person can see
-// why a project was admitted or refused. A restricted licence is admitted and
-// marked; no licence is refused. Something that could not be read is
-// "unknown", never a refusal on its own.
+// The quality gate, in code, before anything is carded, scored or embedded. shapeChecks() reads metadata only
+// (licence, fork, archived, pushes, stars, list-or-lesson words); decideGate() adds the README, contributors and
+// growth. Every check is recorded with its reason. A restricted licence is admitted and marked; no licence is
+// refused; something that could not be read is "unknown", never a refusal on its own.
 
 import type { LicenseClass } from '../types';
 
@@ -150,10 +137,7 @@ export function teamCheck(contributors: number | null | undefined): GateCheck {
   return { name: 'team', ok: true, detail: `More than one contributor (at least ${contributors}).` };
 }
 
-/**
- * The decision. Refused when any check refuses. Pending while the README has
- * not been read and nothing refused yet: it is gated when it is read.
- */
+/** Refused when any check refuses; pending while the README is unread and nothing refused yet. */
 export function decideGate(repo: GateRepo, extra: GateExtra = {}, at: number = Date.now()): GateDecision {
   const checks = [...shapeChecks(repo, at), teamCheck(extra.contributors), productCheck(extra.readme)];
   const refused = checks.filter((c) => c.ok === false);
