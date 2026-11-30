@@ -14,32 +14,30 @@ if (!isTest) {
 
 const str = (name: string, fallback = ''): string => process.env[name]?.trim() || fallback;
 const num = (name: string, fallback: number): number => {
-  const v = Number(process.env[name]);
-  return Number.isFinite(v) && process.env[name] !== undefined && process.env[name] !== '' ? v : fallback;
+  const raw = process.env[name];
+  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : fallback;
 };
+const localhost = `http://localhost:${num('PORT', 4747)}`;
 
 export type SendMode = 'dry_run' | 'instantly';
 export type SharedSender = 'allow' | 'refuse';
 
 /** "a.com, B.com.,@c.com" -> ["a.com", "b.com", "c.com"]. Lower case, no leading @ or trailing dot, no blanks. */
-export function parseDomainList(raw: string): string[] {
-  return [
-    ...new Set(
-      String(raw ?? '')
-        .split(/[,\s]+/)
-        .map((d) => d.trim().toLowerCase().replace(/^@+/, '').replace(/\.+$/, ''))
-        .filter(Boolean),
-    ),
-  ];
-}
+export const parseDomainList = (raw: string): string[] => [
+  ...new Set(
+    String(raw ?? '')
+      .split(/[,\s]+/)
+      .map((d) => d.trim().toLowerCase().replace(/^@+/, '').replace(/\.+$/, ''))
+      .filter(Boolean),
+  ),
+];
 
 export const config = {
   isTest,
   root: ROOT,
   dataDir: str('PIVOT_DATA_DIR', join(ROOT, 'data')),
   playbooksDir: join(ROOT, 'playbooks'),
-  /** Postgres connection string. Unset: an embedded Postgres under dataDir (one process only). */
-  /** Tests use a server only when PIVOT_TEST_DATABASE_URL is set (scripts/pg-test.sh); never DATABASE_URL, never .env. */
+  /** Postgres connection string; unset, an embedded Postgres under dataDir (one process only). Tests use only PIVOT_TEST_DATABASE_URL (scripts/pg-test.sh). */
   databaseUrl: isTest ? str('PIVOT_TEST_DATABASE_URL') : str('DATABASE_URL'),
 
   anthropicApiKey: str('ANTHROPIC_API_KEY'),
@@ -81,12 +79,12 @@ export const config = {
   jobMaxAttempts: num('PIVOT_JOB_MAX_ATTEMPTS', 3),
 
   port: num('PORT', 4747),
-  publicBaseUrl: str('PUBLIC_BASE_URL', `http://localhost:${num('PORT', 4747)}`).replace(/\/$/, ''),
+  publicBaseUrl: str('PUBLIC_BASE_URL', localhost).replace(/\/$/, ''),
 
   /** Operations (read by src/preflight.ts and src/notify.ts). */
   isProduction: process.env.NODE_ENV === 'production',
   /** Slack incoming webhook for takeoffs, pauses and waiting approvals. A secret: never log it. */
   slackWebhookUrl: str('PIVOT_SLACK_WEBHOOK_URL'),
   /** Where a person opens the dashboard; used for links in notifications. Never the public edge. */
-  dashboardUrl: str('PIVOT_DASHBOARD_URL', `http://localhost:${num('PORT', 4747)}`).replace(/\/$/, ''),
+  dashboardUrl: str('PIVOT_DASHBOARD_URL', localhost).replace(/\/$/, ''),
 };

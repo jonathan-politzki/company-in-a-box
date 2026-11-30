@@ -1,20 +1,12 @@
-// The scoreboard: one page of tests, with their numbers, in a fixed number of
-// queries however many tests there are and however large the page is.
-//
-//   1. totals for the header   (one pass over the workspace's tests)
-//   2. how many tests match the filters
-//   3. the page itself         (sorted and cut by the database; flags and the
-//                               open job come along as sub-selects)
-//   4. the numbers for those tests (messages, replies, events, prospects,
-//                               grouped, in one statement)
-//
-// Every query goes through q() below, which counts them; the test asserts the
-// count does not change with the page size.
+// The scoreboard: one page of tests with their numbers, in a fixed number of queries however many tests
+// there are and however large the page: (1) header totals, (2) how many match the filters, (3) the page,
+// sorted and cut by the database, flags and open job as sub-selects, (4) the numbers for those tests,
+// grouped, in one statement. Every query goes through q(), which counts them; the test asserts the count.
 
 import { config } from './config';
 import { all } from './db';
 import { MARKET_STAGES } from './portfolio';
-import type { Counts } from './metrics';
+import { COUNT_FIELDS, countReplies, zeroCounts, type Counts } from './metrics';
 import type { Stage, Test, TestKind, TestStatus } from './types';
 
 /** How many queries this module has run. For tests and for curiosity. */
@@ -26,15 +18,16 @@ async function q<T>(sql: string, ...params: Param[]): Promise<T[]> {
   return all<T>(sql, ...params);
 }
 
-export const DESK_STAGES = ['research', 'hypothesize', 'panel', 'screen'] as const;
+const DESK_STAGES = ['research', 'hypothesize', 'panel', 'screen'] as const;
 export const STAGES: Stage[] = ['research', 'hypothesize', 'panel', 'screen', 'desk_done', 'awaiting_capacity', 'page', 'prospects', 'outreach', 'awaiting_approval', 'send', 'signal', 'learn', 'concluded'];
 const STATUSES: TestStatus[] = ['active', 'paused', 'concluded'];
+const VERDICTS = ['pull', 'no_pull', 'inconclusive'] as const;
 
 export const KINDS: TestKind[] = ['idea', 'discovery', 'repo'];
 export const SORTS = ['default', 'signal', 'desk', 'panel', 'newest', 'updated', 'spend', 'takeoff'] as const;
 export type Sort = (typeof SORTS)[number];
 
-export const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
 
 export interface ScoreboardQuery {
@@ -45,11 +38,10 @@ export interface ScoreboardQuery {
   /** Only for the single-column sorts; the default order has its own direction. */
   dir?: 'asc' | 'desc';
   status?: TestStatus;
-  /** One stage, or a group: "desk" (research, hypothesis, synthetic panel, scoring) or "market" (page through learn). */
+  /** One stage, or a group: "desk" (research through scoring) or "market" (page through learn). */
   stage?: Stage | 'desk' | 'market';
-  /** How the test started: a person's idea, a discovery test, or an open-source project. */
   kind?: TestKind;
-  /** Only tests waiting on a person: a pending approval, paused with a reason, an action whose outcome is unknown, or a finished desk check. */
+  /** Only tests waiting on a person: a pending approval, paused with a reason, an uncertain effect, or a finished desk check. */
   needsMe?: boolean;
   takeoff?: boolean;
   /** Text to find in the idea. */
@@ -80,9 +72,8 @@ export interface ScoreboardTotals {
   ideas: number;
   byStatus: Record<TestStatus, number>;
   byStage: Partial<Record<Stage, number>>;
-  /** How the tests started. */
   byKind: Record<TestKind, number>;
-  /** Active tests still at the desk: being researched, hypothesised, put to the synthetic panel or scored. */
+  /** Active tests still at the desk (research, hypothesis, synthetic panel, scoring). */
   atDesk: number;
   /** Finished desk checks waiting for a person to promote or conclude them. */
   deskDone: number;
@@ -91,9 +82,8 @@ export interface ScoreboardTotals {
   /** Active tests holding a place in the market, and the limit. */
   inMarket: number;
   maxInMarket: number;
-  /** Tests whose real signal crossed the bar. */
+  /** Tests whose real signal crossed the bar, and those of them not concluded (the ones to look at now). */
   takenOff: number;
-  /** Taken off and not concluded: the ones to look at now. */
   takenOffOpen: number;
   concluded: number;
   byVerdict: { pull: number; no_pull: number; inconclusive: number };
@@ -113,7 +103,7 @@ export interface Scoreboard {
 }
 
 /** True for a test that is waiting on a person. `t` is the tests alias. */
-export const NEEDS_SQL = `(t.status <> 'concluded' AND (
+const NEEDS_SQL = `(t.status <> 'concluded' AND (
   (t.status = 'paused' AND t.pause_reason IS NOT NULL)
   OR t.stage = 'desk_done'
   OR EXISTS (SELECT 1 FROM approvals a WHERE a.test_id = t.id AND a.status = 'pending')
@@ -128,7 +118,7 @@ const ORDER: Record<Sort, (dir: 'ASC' | 'DESC') => string> = {
      t.signal_score DESC NULLS LAST, t.desk_score DESC NULLS LAST, t.created_at DESC, t.id`,
   signal: (d) => `t.signal_score ${d} NULLS LAST, t.desk_score DESC NULLS LAST, t.id`,
   desk: (d) => `t.desk_score ${d} NULLS LAST, t.created_at DESC, t.id`,
-  // The synthetic panel's read. A sort for the desk; it is never part of the default order's evidence.
+  // The synthetic panel's read: a sort for the desk, never part of the default order's evidence.
   panel: (d) => `t.panel_score ${d} NULLS LAST, t.desk_score DESC NULLS LAST, t.id`,
   newest: (d) => `t.created_at ${d}, t.id`,
   updated: (d) => `t.updated_at ${d}, t.id`,
@@ -138,11 +128,20 @@ const ORDER: Record<Sort, (dir: 'ASC' | 'DESC') => string> = {
 
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 
-const ZERO: Counts = { sent: 0, dryRun: 0, replies: 0, positive: 0, neutral: 0, negative: 0, unsubscribes: 0, bounces: 0, autoReplies: 0, linkClicks: 0, pageViews: 0, signups: 0 };
-const FIELD: Record<string, Record<string, keyof Counts>> = {
-  out: { sent: 'sent', dry_run: 'dryRun' },
-  in: { positive: 'positive', neutral: 'neutral', negative: 'negative', unsubscribe: 'unsubscribes', bounce: 'bounces', auto_reply: 'autoReplies' },
-  ev: { link_click: 'linkClicks', page_view: 'pageViews', signup: 'signups' },
+/** The header totals: column name -> the FILTER condition it counts. */
+const TOTALS: Record<string, string> = {
+  ideas: 'true',
+  ...Object.fromEntries(STATUSES.map((s) => [s, `t.status = '${s}'`])),
+  at_desk: `t.status = 'active' AND t.stage IN (${inList(DESK_STAGES)})`,
+  desk_done: "t.status <> 'concluded' AND t.stage = 'desk_done'",
+  awaiting_capacity: "t.status = 'active' AND t.stage = 'awaiting_capacity'",
+  ...Object.fromEntries(KINDS.map((k) => [`kind_${k}`, `t.kind = '${k}'`])),
+  in_market: `t.status = 'active' AND t.stage IN (${inList(MARKET_STAGES)})`,
+  taken_off: 't.takeoff_at IS NOT NULL',
+  taken_off_open: "t.takeoff_at IS NOT NULL AND t.status <> 'concluded'",
+  ...Object.fromEntries(VERDICTS.map((v) => [v, `t.verdict = '${v}'`])),
+  needs_me: NEEDS_SQL,
+  ...Object.fromEntries(STAGES.map((s) => [`stage_${s}`, `t.stage = '${s}'`])),
 };
 
 type PageRow = Test & {
@@ -154,6 +153,15 @@ type PageRow = Test & {
   icp_json: string | null;
 };
 
+function icpSummaryOf(icpJson: string | null): string | null {
+  try {
+    const s = icpJson ? JSON.parse(icpJson)?.summary : null;
+    return typeof s === 'string' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(input.pageSize ?? DEFAULT_PAGE_SIZE)));
   const sort: Sort = input.sort && SORTS.includes(input.sort) ? input.sort : 'default';
@@ -162,47 +170,24 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
   // ---- filters
   const where: string[] = ['t.workspace_id = ?'];
   const params: Param[] = [input.workspaceId];
-  if (input.status && STATUSES.includes(input.status)) {
-    where.push('t.status = ?');
-    params.push(input.status);
-  }
-  if (input.stage === 'desk') where.push(`t.stage IN (${inList(DESK_STAGES)})`);
-  else if (input.stage === 'market') where.push(`t.stage IN (${inList(MARKET_STAGES)})`);
-  else if (input.stage && STAGES.includes(input.stage)) {
-    where.push('t.stage = ?');
-    params.push(input.stage);
-  }
-  if (input.kind && KINDS.includes(input.kind)) {
-    where.push('t.kind = ?');
-    params.push(input.kind);
-  }
-  if (input.needsMe) where.push(NEEDS_SQL);
-  if (input.takeoff) where.push('t.takeoff_at IS NOT NULL');
+  const filter = (sql: string, param?: Param) => {
+    where.push(sql);
+    if (param !== undefined) params.push(param);
+  };
+  if (input.status && STATUSES.includes(input.status)) filter('t.status = ?', input.status);
+  if (input.stage === 'desk') filter(`t.stage IN (${inList(DESK_STAGES)})`);
+  else if (input.stage === 'market') filter(`t.stage IN (${inList(MARKET_STAGES)})`);
+  else if (input.stage && STAGES.includes(input.stage)) filter('t.stage = ?', input.stage);
+  if (input.kind && KINDS.includes(input.kind)) filter('t.kind = ?', input.kind);
+  if (input.needsMe) filter(NEEDS_SQL);
+  if (input.takeoff) filter('t.takeoff_at IS NOT NULL');
   const text = input.q?.trim().slice(0, 200);
-  if (text) {
-    where.push('t.idea ILIKE ?');
-    params.push(likePattern(text));
-  }
+  if (text) filter('t.idea ILIKE ?', likePattern(text));
   const whereSql = where.join(' AND ');
 
   // ---- 1. totals for the header
   const [tot] = await q<Record<string, number | null>>(
-    `SELECT COUNT(*)::int AS ideas,
-            COUNT(*) FILTER (WHERE t.status = 'active')::int AS active,
-            COUNT(*) FILTER (WHERE t.status = 'paused')::int AS paused,
-            COUNT(*) FILTER (WHERE t.status = 'concluded')::int AS concluded,
-            COUNT(*) FILTER (WHERE t.status = 'active' AND t.stage IN (${inList(DESK_STAGES)}))::int AS at_desk,
-            COUNT(*) FILTER (WHERE t.status <> 'concluded' AND t.stage = 'desk_done')::int AS desk_done,
-            COUNT(*) FILTER (WHERE t.status = 'active' AND t.stage = 'awaiting_capacity')::int AS awaiting_capacity,
-            ${KINDS.map((k) => `COUNT(*) FILTER (WHERE t.kind = '${k}')::int AS kind_${k}`).join(',\n            ')},
-            COUNT(*) FILTER (WHERE t.status = 'active' AND t.stage IN (${inList(MARKET_STAGES)}))::int AS in_market,
-            COUNT(*) FILTER (WHERE t.takeoff_at IS NOT NULL)::int AS taken_off,
-            COUNT(*) FILTER (WHERE t.takeoff_at IS NOT NULL AND t.status <> 'concluded')::int AS taken_off_open,
-            COUNT(*) FILTER (WHERE t.verdict = 'pull')::int AS pull,
-            COUNT(*) FILTER (WHERE t.verdict = 'no_pull')::int AS no_pull,
-            COUNT(*) FILTER (WHERE t.verdict = 'inconclusive')::int AS inconclusive,
-            COUNT(*) FILTER (WHERE ${NEEDS_SQL})::int AS needs_me,
-            ${STAGES.map((s) => `COUNT(*) FILTER (WHERE t.stage = '${s}')::int AS stage_${s}`).join(',\n            ')}
+    `SELECT ${Object.entries(TOTALS).map(([name, cond]) => `COUNT(*) FILTER (WHERE ${cond})::int AS ${name}`).join(',\n            ')}
        FROM tests t WHERE t.workspace_id = ?`,
     input.workspaceId,
   );
@@ -247,10 +232,9 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
   );
 
   // ---- 4. the numbers for the tests on this page, grouped, in one statement
-  const metrics = new Map<string, Counts & { prospects: number }>(rows.map((r) => [r.id, { ...ZERO, prospects: 0 }]));
+  const metrics = new Map<string, Counts & { prospects: number }>(rows.map((r) => [r.id, { ...zeroCounts(), prospects: 0 }]));
   if (rows.length) {
-    const ids = rows.map((r) => r.id).join(','); // ids never contain a comma
-    const grouped = await q<{ src: string; test_id: string; key: string | null; n: number }>(
+    const grouped = await q<{ src: 'out' | 'in' | 'ev' | 'pr'; test_id: string; key: string | null; n: number }>(
       `WITH ids AS (SELECT unnest(string_to_array(?, ',')) AS id)
        SELECT 'out' AS src, m.test_id, m.status AS key, COUNT(*)::int AS n
          FROM messages m JOIN ids ON ids.id = m.test_id WHERE m.direction = 'out' GROUP BY m.test_id, m.status
@@ -263,18 +247,18 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
        UNION ALL
        SELECT 'pr', p.test_id, NULL::text, COUNT(*)::int
          FROM prospects p JOIN ids ON ids.id = p.test_id GROUP BY p.test_id`,
-      ids,
+      rows.map((r) => r.id).join(','), // ids never contain a comma
     );
     for (const g of grouped) {
       const m = metrics.get(g.test_id);
       if (!m) continue;
       if (g.src === 'pr') m.prospects = Number(g.n);
       else {
-        const field = g.key ? FIELD[g.src]?.[g.key] : undefined;
+        const field = g.key ? COUNT_FIELDS[g.src]?.[g.key] : undefined;
         if (field) m[field] += Number(g.n);
       }
     }
-    for (const m of metrics.values()) m.replies = m.positive + m.neutral + m.negative;
+    metrics.forEach(countReplies);
   }
 
   return {
@@ -283,16 +267,17 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
       const pending = Number(pending_approvals ?? 0);
       const uncertain = Number(uncertain_effects ?? 0);
       const open = test.status !== 'concluded';
-      const needsReason: NeedsReason | null = !open ? null : pending > 0 ? 'approval' : uncertain > 0 ? 'uncertain_effect' : test.status === 'paused' && test.pause_reason ? 'paused' : test.stage === 'desk_done' ? 'desk_done' : null;
-      let icpSummary: string | null = null;
-      if (icp_json) {
-        try {
-          const s = JSON.parse(icp_json)?.summary;
-          icpSummary = typeof s === 'string' ? s : null;
-        } catch {
-          /* leave it out */
-        }
-      }
+      const needsReason: NeedsReason | null = !open
+        ? null
+        : pending > 0
+          ? 'approval'
+          : uncertain > 0
+            ? 'uncertain_effect'
+            : test.status === 'paused' && test.pause_reason
+              ? 'paused'
+              : test.stage === 'desk_done'
+                ? 'desk_done'
+                : null;
       return {
         ...(test as Test),
         metrics: metrics.get(r.id)!,
@@ -304,7 +289,7 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
         running: job_status === 'running',
         nextRunAt: job_status === 'queued' ? job_run_at : null,
         jobAttempts: job_attempts === null ? null : Number(job_attempts),
-        icpSummary,
+        icpSummary: icpSummaryOf(icp_json),
       };
     }),
     total: Number(total),

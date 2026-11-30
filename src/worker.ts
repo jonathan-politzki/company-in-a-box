@@ -1,5 +1,5 @@
-// A worker: claims jobs, runs their handlers, keeps leases alive, and shuts
-// down cleanly. Run as many as you like; they coordinate through the database.
+// A worker: claims jobs, runs their handlers, keeps leases alive, and shuts down cleanly.
+// Run as many as you like; they coordinate through the database.
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -8,9 +8,8 @@ import { claim, fail, heartbeat, type Job } from './jobs';
 import { log } from './log';
 
 /**
- * A handler does the job's work and marks it complete itself, inside the
- * transaction that writes its results (see complete() in jobs.ts). If it
- * throws, the worker records the failure and the job is retried or dies.
+ * A handler does the job's work and marks it complete itself, inside the transaction that writes its
+ * results (complete() in jobs.ts). If it throws, the worker records the failure; the job retries or dies.
  */
 export type JobHandler = (job: Job, workerId: string) => Promise<void>;
 
@@ -22,12 +21,9 @@ export interface Worker {
   idle(): Promise<void>;
 }
 
-export function startWorker(opts: {
-  handlers: Record<string, JobHandler>;
-  concurrency?: number;
-  pollMs?: number;
-  leaseMs?: number;
-}): Worker {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function startWorker(opts: { handlers: Record<string, JobHandler>; concurrency?: number; pollMs?: number; leaseMs?: number }): Worker {
   const id = `${hostname()}-${process.pid}-${randomBytes(3).toString('hex')}`;
   const concurrency = opts.concurrency ?? config.workerConcurrency;
   const pollMs = opts.pollMs ?? 1000;
@@ -62,12 +58,7 @@ export function startWorker(opts: {
     while (!stopping) {
       let claimed = false;
       while (!stopping && inFlight.size < concurrency) {
-        let job: Job | null = null;
-        try {
-          job = await claim(id, leaseMs);
-        } catch (e) {
-          log.error('claim failed', { error: (e as Error).message });
-        }
+        const job = await claim(id, leaseMs).catch((e) => void log.error('claim failed', { error: (e as Error).message }));
         if (!job) break;
         claimed = true;
         const p: Promise<void> = runJob(job).finally(() => {
@@ -96,13 +87,11 @@ export function startWorker(opts: {
       wake?.();
       await loop;
       // Jobs still running after the grace period keep their lease until it expires; another worker then takes them.
-      await Promise.race([Promise.allSettled([...inFlight]), new Promise((r) => setTimeout(r, graceMs))]);
+      await Promise.race([Promise.allSettled([...inFlight]), sleep(graceMs)]);
     },
     async idle() {
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 20));
-        if (lastClaimEmpty && inFlight.size === 0) return;
-      }
+      do await sleep(20);
+      while (!lastClaimEmpty || inFlight.size > 0);
     },
   };
 }

@@ -13,17 +13,14 @@ export type RunnableStage =
   | 'learn'; // read the evidence; keep, sharpen, pivot or kill
 
 /**
- * awaiting_capacity: scored, waiting for the allocator to admit it to the market.
- * awaiting_approval: a batch is held for a person's decision.
+ * desk_done: a desk-only check finished; a person promotes it to the market or leaves it.
+ * awaiting_capacity: scored, waiting for the allocator to admit it. awaiting_approval: a batch is held for a person.
  */
-/** desk_done: a desk-only check finished; a person promotes it to the market or leaves it. */
 export type Stage = RunnableStage | 'desk_done' | 'awaiting_capacity' | 'awaiting_approval' | 'concluded';
 
 /**
- * How a test started.
- *   idea:      a person's idea.
- *   discovery: no idea yet. `idea` holds who to ask (a segment); the test asks them what their problems are.
- *   repo:      an open-source project (tests.repo_id) taken to market as its own company.
+ * How a test started. idea: a person's idea. discovery: `idea` holds who to ask (a segment); the test asks
+ * them what their problems are. repo: an open-source project (tests.repo_id) taken to market as its own company.
  */
 export type TestKind = 'idea' | 'discovery' | 'repo';
 
@@ -280,12 +277,8 @@ export interface Run {
 }
 
 /**
- * What a stage is given.
- *
- * A stage may run more than once for the same step (a retry after a failure or
- * a crash), so it must be safe to repeat: look for the rows it already wrote
- * before writing them again, and make every outside call through effect() in
- * src/effects.ts with a key that names the action.
+ * What a stage is given. A stage may run more than once for the same step (a retry, a crash), so it must
+ * be safe to repeat: look for rows it already wrote, and make every outside call through effect() with a key.
  */
 export interface StageContext {
   test: Test;

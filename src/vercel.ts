@@ -1,14 +1,7 @@
-// Pivot on a serverless host (Vercel). There is no long-running worker there,
-// so the queue is drained by requests to /internal/tick, each of which runs a
-// worker for a bounded time. A tick is started by:
-//   - the platform's schedule (daily on the free plan, every minute on a paid one);
-//   - any change made through the API (a new test, an approval, a resume);
-//   - the previous tick, for as long as work is due.
-// So a test runs through its stages as soon as it is created, and work that
-// was set to wait (polling for replies) is picked up at the next visit or the
-// next scheduled tick. The queue's leases make this safe: a job cut off by the
-// time limit is taken up again later, and the effects ledger keeps it from
-// acting twice.
+// Pivot on a serverless host (Vercel). With no long-running worker, the queue is drained by requests to
+// /internal/tick, each running a worker for a bounded time. A tick is started by the platform's schedule,
+// by any change through the API, and by the previous tick while work is due. The queue's leases make this
+// safe: a job cut off by the time limit is taken up again later, and the effects ledger keeps it from acting twice.
 
 import { timingSafeEqual } from 'node:crypto';
 import { getRequestListener } from '@hono/node-server';

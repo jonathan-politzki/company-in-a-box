@@ -1,13 +1,8 @@
-// What embedded Postgres cannot show: several processes, each with its own
-// connections, working one queue, one ledger and one schema at the same time.
-//
-// Runs only against a real server: scripts/pg-test.sh sets
-// PIVOT_TEST_DATABASE_URL to a fresh database. Without it every test here is
-// skipped, so `npm test` needs no Docker.
-//
-// This file is also its own helper process. Started with PIVOT_IT_ROLE set, it
-// does one thing (be a worker, decide an approval, attempt an effect, migrate)
-// and exits, so the tests can run real separate processes without extra files.
+// What embedded Postgres cannot show: several processes, each with its own connections, working one
+// queue, one ledger and one schema at once. Runs only against a real server (scripts/pg-test.sh sets
+// PIVOT_TEST_DATABASE_URL); without it every test here is skipped, so `npm test` needs no Docker.
+// This file is also its own helper process: started with PIVOT_IT_ROLE set, it does one thing (be a
+// worker, decide an approval, attempt an effect, migrate) and exits.
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
