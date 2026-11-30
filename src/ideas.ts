@@ -1,6 +1,5 @@
-// Idea candidates: ideas that came from the market instead of from a person.
-// A discovery test files the problems people described; the repo index files
-// projects worth taking to market. A person starts a test from one.
+// Idea candidates: ideas from the market (problems a discovery test heard, projects the repo index found), not
+// from a person. A person starts a test from one.
 
 import { all, getTest, insertIfAbsent, newId, now, one, run, tx, update } from './db';
 import { createTest } from './engine';
@@ -20,11 +19,7 @@ export interface NewCandidate {
   score?: number;
 }
 
-/**
- * File a candidate, or add to the one already filed under the same key:
- * new evidence is appended (by text) and the score is raised, never lowered.
- * Safe to call again with the same input.
- */
+/** File a candidate, or add to the one under the same key: new evidence appended (by text), the score only raised. */
 export async function fileCandidate(c: NewCandidate): Promise<IdeaCandidate> {
   const workspaceId = c.workspaceId ?? 'ws_default';
   const key = c.dedupeKey.trim().toLowerCase();
@@ -63,21 +58,12 @@ export function listCandidates(opts: { workspaceId?: string; status?: IdeaCandid
   return all<IdeaCandidate>(
     `SELECT * FROM idea_candidates WHERE workspace_id = ? AND (?::text IS NULL OR status = ?) AND (?::text IS NULL OR source = ?)
      ORDER BY score DESC NULLS LAST, created_at DESC LIMIT ? OFFSET ?`,
-    opts.workspaceId ?? 'ws_default',
-    opts.status ?? null,
-    opts.status ?? null,
-    opts.source ?? null,
-    opts.source ?? null,
-    Math.min(500, opts.limit ?? 100),
-    opts.offset ?? 0,
+    opts.workspaceId ?? 'ws_default', opts.status ?? null, opts.status ?? null, opts.source ?? null, opts.source ?? null,
+    Math.min(500, opts.limit ?? 100), opts.offset ?? 0,
   );
 }
 
-/**
- * Start a test from a candidate. A candidate starts one test; calling again
- * returns that test. A repo candidate becomes a 'repo' test for its project;
- * a discovery candidate becomes an ordinary idea test linked to its source.
- */
+/** Start a test from a candidate (once; again returns it): a 'repo' test for a repo candidate, else an idea test linked to its source. */
 export async function startFromCandidate(id: string, opts: { workspaceId?: string; budgetUsd?: number; deskOnly?: boolean } = {}): Promise<Test> {
   const workspaceId = opts.workspaceId ?? 'ws_default';
   return tx(async () => {

@@ -1,27 +1,9 @@
-// Discovery, first step: turn "who to ask" into something that can be
-// searched for and asked. A discovery test has no idea yet. tests.idea holds a
-// segment ("heads of operations at US freight brokers"), and this stage
-// writes the hypothesis the rest of the machine runs on:
-//
-//   icp     who to ask, specific enough to search a contact database;
-//   pain    not known. Saying so is the point: it is what is being asked;
-//   offer   nothing. There is nothing to sell yet and the email says so;
-//   angles  two or three different QUESTIONS, one email variant each;
-//   success and kill criteria as counts of replies.
-//
-// `pain` and `offer` are written here in code, not by the model, so a
-// discovery test can never claim a pain it has not heard or a product it does
-// not have. It takes the place of research, hypothesize and screen: with no
-// idea there is nothing to score from the desk, so the desk score is a neutral
-// default and the test waits for a place in the market like any other.
-//
-// Restraint: this stage narrows, it never widens. The people asked are in the
-// United States (the guards hold anything else), at work, in a role that can
-// be named. A segment that is not that ("everyone", consumers, another
-// country) pauses the test before anyone is looked for.
-//
-// Safe to repeat: an active hypothesis means an earlier attempt committed,
-// and nothing is written. The database allows one active hypothesis per test.
+// Discovery, first step: tests.idea holds a segment ("heads of operations at US freight brokers") and this stage
+// writes the hypothesis the machine runs on: an icp to search for, an unknown pain, nothing offered, two or three
+// different questions as angles, and criteria as counts of replies. Pain and offer are written in code, so a
+// discovery test never claims a pain it has not heard or a product it does not have. It replaces research,
+// hypothesize and screen, with a neutral desk score. It narrows, never widens: a nameable role at work in the
+// United States, or the test pauses. Safe to repeat: an active hypothesis means an earlier attempt committed.
 
 import { z } from 'zod';
 import { getActiveHypothesis, now, run, tx } from '../db';

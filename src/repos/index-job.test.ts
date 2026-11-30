@@ -4,11 +4,11 @@ import { all, closeDb, count, one, run } from '../db';
 import { claim, enqueue, type Job } from '../jobs';
 import { listCandidates } from '../ideas';
 import { setClientForTests } from '../llm';
-import { EMBEDDING_DIMS, normalize, type Embedder } from '../tools/embeddings';
 import { GithubRateLimitError, type GithubIndexClient, type GithubOwner, type GithubRepo } from '../tools/github';
 import type { CandidateEvidence } from '../types';
 import type { CardDraft } from '../capabilities/card';
 import { searchCapabilities } from '../capabilities/search';
+import { fakeEmbedder as embedderOf, ghRepo } from '../capabilities/testkit';
 import { discoverySearches, orgSiblingSearches } from './discover';
 import { COMMERCIAL_SCORE_CAP, finalGapScore, GAP_CANDIDATE_THRESHOLD, indexRepos, operatedHint, runRepoIndexJob, type GapJudgement, type IndexedRepo } from './index-job';
 import { getRepo, upsertRepo } from './store';
@@ -16,12 +16,7 @@ import { getRepo, upsertRepo } from './store';
 after(closeDb);
 beforeEach(async () => {
   // Each case starts from an empty index.
-  await run('DELETE FROM idea_candidates');
-  await run('DELETE FROM capability_embeddings');
-  await run('DELETE FROM capability_cards');
-  await run('DELETE FROM repo_snapshots');
-  await run('DELETE FROM test_repos');
-  await run('DELETE FROM repos');
+  for (const t of ['idea_candidates', 'capability_embeddings', 'capability_cards', 'repo_snapshots', 'test_repos', 'repos']) await run(`DELETE FROM ${t}`);
   await run("DELETE FROM jobs WHERE kind = 'system.repo_index'");
   delete process.env.PIVOT_REPO_INDEX;
 });
@@ -29,10 +24,8 @@ beforeEach(async () => {
 const NOW = Date.parse('2026-11-29T12:00:00Z');
 const pauses: number[] = [];
 const sleep = async (ms: number) => void pauses.push(ms);
-const gh = (fullName: string, over: Partial<GithubRepo> = {}): GithubRepo => ({
-  fullName, url: `https://github.com/${fullName}`, description: 'A workflow engine for teams', homepage: null, language: 'Go', topics: ['workflow'], stars: 5000, forks: 200, openIssues: 40,
-  licenseSpdx: 'Apache-2.0', ownerType: 'Organization', createdAt: '2026-08-01T00:00:00Z', pushedAt: '2026-11-28T00:00:00Z', archived: false, isFork: false, ...over,
-});
+const gh = (fullName: string, over: Partial<GithubRepo> = {}): GithubRepo =>
+  ghRepo(fullName, { description: 'A workflow engine for teams', language: 'Go', topics: ['workflow'], forks: 200, openIssues: 40, licenseSpdx: 'Apache-2.0', createdAt: '2026-08-01T00:00:00Z', ...over });
 const README = (name: string) => `# ${name}\n\nA product.\n\n## Getting started\n\n\`\`\`sh\ndocker compose up\n\`\`\`\n`.padEnd(600, '.');
 
 interface FakeOpts {
@@ -91,29 +84,7 @@ function fakeModel(cards: Record<string, Partial<CardDraft> | Error> = {}, gaps:
   return { generateJson, asked, of: (playbook: string) => asked.filter((x) => x.playbook === playbook).map((x) => x.input.project.full_name) };
 }
 
-function fakeEmbedder(): Embedder & { texts: string[] } {
-  const texts: string[] = [];
-  return {
-    texts,
-    model: 'fake-embed',
-    dims: EMBEDDING_DIMS,
-    async embed(input, ctx) {
-      texts.push(...input);
-      await ctx.addCost(0.0001, 'fake embeddings');
-      return {
-        vectors: input.map((t) => {
-          const v = new Array(EMBEDDING_DIMS).fill(0);
-          for (const w of t.toLowerCase().match(/[a-z]{3,}/g) ?? []) v[[...w].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % EMBEDDING_DIMS, 0)] += 1;
-          return normalize(v);
-        }),
-        model: 'fake-embed',
-        tokens: 1,
-        costUsd: 0,
-      };
-    },
-  };
-}
-
+const fakeEmbedder = () => embedderOf({ costEach: 0.0001 });
 const gated = (name: string) => one<IndexedRepo>('SELECT * FROM repos WHERE full_name = ?', name);
 const base = { now: () => NOW, sleep, searches: [{ name: 'test slice', q: 'stars:2000..100000', sort: 'stars' as const, pages: 1 }] };
 
@@ -172,9 +143,7 @@ test('a run gates every project with reasons, cards and embeds the admitted, sco
 
   // The gate, with reasons.
   const status = async (n: string) => (await gated(n))?.gate_status;
-  assert.equal(await status('yc-software/qm'), 'admitted');
-  assert.equal(await status('supabase/supabase'), 'admitted');
-  assert.equal(await status('copyleft/server'), 'admitted');
+  for (const n of ['yc-software/qm', 'supabase/supabase', 'copyleft/server']) assert.equal(await status(n), 'admitted', n);
   for (const n of ['sindresorhus/awesome', 'old/archived', 'some/fork', 'no/licence', 'stale/thing', 'solo/tool', 'readme/less']) assert.equal(await status(n), 'refused', n);
   const awesome = JSON.parse((await gated('sindresorhus/awesome'))!.gate_json!);
   assert.match(awesome.reasons.join(' '), /a list, a lesson/);

@@ -1,36 +1,13 @@
-// Discovery, last step: read what people wrote back and file the problems
-// they named as idea candidates (src/ideas.ts). This is where a discovery
-// test pays out: a person starts an ordinary idea test from a candidate.
-//
-// The model reads the replies and proposes problems; the rules are in code:
-//   - With no email sent there is nothing to read: no model call, no verdict,
-//     and the test is paused (the learn stage's rule).
-//   - With no reply from a person nothing is filed and no model is asked.
-//     Problems are never invented.
-//   - A problem is filed only with a quote behind it that is found, word for
-//     word, in the reply it is said to come from. A quote that is not there
-//     is dropped, and a problem left with no quote is dropped with it.
-//   - Evidence carries the quote and the id of the reply, never who wrote it:
-//     the model is not shown names, companies or addresses, and the writer's
-//     name, company, domain, and any address, link or phone number are taken
-//     out of a quote before it is stored.
-//   - The score is counted here: how many separate people named the problem,
-//     and how strongly each put it.
-//   - A verdict needs enough people asked and enough replies, and carries the
-//     counted numbers.
-//
-// Replies are text from strangers: data, delimited, never instructions.
-//
-// It reads every reply the test has had, not only the newest, so a problem
-// named by one person in the first cycle and another in the second is one
-// candidate with two people behind it. The model is shown the candidates
-// already filed and told to reuse their keys.
-//
-// Safe to repeat: everything a cycle decides is written in one transaction
-// after the model work, together with a marker learning whose id names the
-// test and the cycle (the same marker the learn stage uses). A later attempt
-// finds the marker and returns what was decided without asking the model
-// again. fileCandidate() merges by key, so even a repeat adds nothing.
+// Discovery, last step: read what people wrote back and file the problems they named as idea candidates. The model
+// proposes problems; the rules are in code:
+//   - No email sent: no model call, no verdict, the test pauses. No reply from a person: nothing filed, nothing asked.
+//   - A problem is filed only with a quote found word for word in the reply it names; others are dropped.
+//   - Evidence is the quote and the reply id, never who wrote it: the model sees no names, and the writer's name,
+//     company, domain and any address, link or phone number are taken out before storing.
+//   - The score counts separate people and how strongly each put it; a verdict needs enough sent and enough replies.
+// Replies are strangers' text: data, delimited, never instructions. Every reply so far is read, so the same problem
+// across cycles is one candidate (the model is shown the filed keys). Safe to repeat: a cycle's decisions commit in
+// one transaction with a marker learning per test and cycle (as in learn); a later attempt returns what was decided.
 
 import { z } from 'zod';
 import { all, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../db';
@@ -39,6 +16,7 @@ import { generateJson } from '../llm';
 import { getLearning } from '../memory';
 import { testMetrics, type TestMetrics } from '../metrics';
 import { delimitReply, ownWords } from '../replies';
+import { squash } from '../repos/util';
 import { cycleMarkerId, numbersLine } from '../stages/learn';
 import type { CandidateEvidence, IdeaCandidate, Learning, Message, Prospect, StageFn, StageResult, Verdict } from '../types';
 
@@ -96,22 +74,9 @@ const defaults: HarvestDeps = {
 };
 
 /** A stable key for a problem: lower case, words joined by dashes, at most six of them. */
-export const problemKey = (s: string): string =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .split('-')
-    .filter(Boolean)
-    .slice(0, 6)
-    .join('-');
+export const problemKey = (s: string): string => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 6).join('-');
 
-const flat = (s: string): string =>
-  s
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
+const flat = (s: string): string => squash(s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"'));
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export interface Identity {
@@ -122,11 +87,7 @@ export interface Identity {
   email?: string | null;
 }
 
-/**
- * A quote with whoever wrote it taken out: addresses, links and phone numbers
- * always; the writer's name, company and domain where they appear. What is
- * left says what the problem is, not whose it is.
- */
+/** A quote with its writer taken out: addresses, links and phone numbers always; their name, company and domain. */
 export function anonymize(quote: string, who: Identity = {}): string {
   let out = quote
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[address]')
@@ -135,17 +96,16 @@ export function anonymize(quote: string, who: Identity = {}): string {
   const company = (who.company ?? '').trim();
   const names = [who.name, who.first_name, ...(who.name ?? '').split(/\s+/)].map((n) => (n ?? '').replace(/[.,]/g, '').trim()).filter((n) => n.length >= 3);
   const mailbox = (who.email ?? '').split('@')[0];
-  const terms: [string, string][] = [
-    ...(company.length >= 2 ? [[company, '[company]'] as [string, string]] : []),
-    ...(who.domain?.trim() ? [[who.domain.trim(), '[company]'] as [string, string]] : []),
-    ...names.map((n) => [n, '[name]'] as [string, string]),
-    ...(mailbox.length >= 3 ? [[mailbox, '[name]'] as [string, string]] : []),
-  ];
+  const terms: [string, string][] = [];
+  if (company.length >= 2) terms.push([company, '[company]']);
+  if (who.domain?.trim()) terms.push([who.domain.trim(), '[company]']);
+  for (const n of names) terms.push([n, '[name]']);
+  if (mailbox.length >= 3) terms.push([mailbox, '[name]']);
   // Longest first, so a full name goes before the first name inside it.
   for (const [term, tag] of terms.sort((a, b) => b[0].length - a[0].length)) {
     out = out.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRe(term)}(?![A-Za-z0-9])`, 'gi'), tag);
   }
-  return out.replace(/\s+/g, ' ').trim();
+  return squash(out);
 }
 
 export interface ReplyRead {
@@ -169,10 +129,8 @@ export interface FoundProblem {
 }
 
 /**
- * Turn what the model proposed into what may be filed. Mentions of the same
- * problem are merged by key; a quote must be in the reply it names, word for
- * word; a person counts once per problem, at their strongest; a problem with
- * no quote left is dropped.
+ * What may be filed of what the model proposed: mentions merged by key; a quote must be in the reply it names, word
+ * for word; a person counts once per problem, at their strongest; a problem with no quote left is dropped.
  */
 export function problemsFrom(out: Harvest, replies: ReplyRead[]): { problems: FoundProblem[]; dropped: string[] } {
   const byRef = new Map(replies.map((r) => [r.ref.toLowerCase(), r]));
@@ -215,14 +173,8 @@ export function problemsFrom(out: Harvest, replies: ReplyRead[]): { problems: Fo
     }
     // The title and the idea are the model's words, but it read the replies: the writers are taken out of those too.
     const clean = (text: string) => e.whos.reduce((t, who) => anonymize(t, who), text);
-    problems.push({
-      key,
-      title: clean(e.title),
-      idea: clean(e.idea),
-      evidence: people.flatMap((p) => p.quotes),
-      people: people.length,
-      score: Math.min(100, people.reduce((sum, p) => sum + STRENGTH_POINTS[p.strength], 0)),
-    });
+    const score = Math.min(100, people.reduce((sum, p) => sum + STRENGTH_POINTS[p.strength], 0));
+    problems.push({ key, title: clean(e.title), idea: clean(e.idea), evidence: people.flatMap((p) => p.quotes), people: people.length, score });
   }
   problems.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
   return { problems: problems.slice(0, MAX_PROBLEMS), dropped };
@@ -290,8 +242,7 @@ export function makeHarvest(overrides: Partial<HarvestDeps> = {}): StageFn {
     const rows = await all<Message>(
       `SELECT * FROM messages WHERE test_id = ? AND direction = 'in' AND classification IN ('positive', 'neutral', 'negative')
        ORDER BY created_at DESC, id DESC LIMIT ?`,
-      test.id,
-      MAX_REPLIES,
+      test.id, MAX_REPLIES,
     );
     const prospectIds = [...new Set(rows.map((r) => r.prospect_id).filter((id): id is string => !!id))];
     const prospects = prospectIds.length
@@ -311,23 +262,12 @@ export function makeHarvest(overrides: Partial<HarvestDeps> = {}): StageFn {
     let found: FoundProblem[] = [];
     let said = '';
     if (replies.length) {
-      const out = await deps.generateJson({
-        ctx,
-        playbook: 'discovery-harvest',
-        schema: harvestSchema,
-        effort: 'high',
-        input: harvestInput({
-          segment: test.idea,
-          who: hypothesis?.icp.summary ?? test.idea,
-          questions: (hypothesis?.angles ?? []).map((a) => a.pitch),
-          replies,
-          filed: filedBefore,
-          numbers,
-        }),
-      });
+      const questions = (hypothesis?.angles ?? []).map((a) => a.pitch);
+      const input = harvestInput({ segment: test.idea, who: hypothesis?.icp.summary ?? test.idea, questions, replies, filed: filedBefore, numbers });
+      const out = await deps.generateJson({ ctx, playbook: 'discovery-harvest', schema: harvestSchema, effort: 'high', input });
       const res = problemsFrom(out, replies);
       found = res.problems;
-      said = out.summary.replace(/\s+/g, ' ').trim();
+      said = squash(out.summary);
       for (const d of res.dropped) ctx.log(`not filed: ${d}`);
     } else {
       ctx.log(`no reply from a person yet (${numbers}); nothing was filed and nothing was made up`);

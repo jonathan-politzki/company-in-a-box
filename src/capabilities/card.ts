@@ -1,26 +1,13 @@
-// Capability cards: what a project can do, in a shape an agent can search.
-//
-// One model call per admitted project (the fast model, playbook
-// 'capability-card') over the README excerpt and the metadata. The card says
-// what the project does, what it takes and gives, who uses it, what it
-// replaces, how it is run, how mature it is, and who would pay for a hosted,
-// managed or supported version and why the maintainers are not already
-// selling one.
-//
-// The maintainers block (the partner route) is filled in code from GitHub,
-// never by the model: who owns the project and where they can be reached in
-// public, so a person can choose to approach them instead of competing.
-//
-// Everything the model writes rests on the README and metadata it was shown;
-// what it knows only from memory begins with "Guess:". The card's sources are
-// the repository and README URLs.
+// Capability cards: what a project can do, in a shape an agent can search. One fast-model call per admitted project
+// (playbook 'capability-card') over the README excerpt and metadata; what the model knows only from memory begins
+// with "Guess:". The maintainers block (the partner route) is filled in code from GitHub, never by the model.
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { now, one, run } from '../db';
-import type { CostSink, generateJson as GenerateJson } from '../llm';
-import { loadPlaybook, playbookHash } from '../llm';
+import { loadPlaybook, playbookHash, type CostSink, type generateJson as GenerateJson } from '../llm';
 import { repoFacts } from '../repos/store';
+import { squash as flat, topicsOf } from '../repos/util';
 import type { GithubOwner } from '../tools/github';
 import type { Repo } from '../types';
 
@@ -88,12 +75,7 @@ export interface CapabilityCard extends CardDraft {
 export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
 /** The model's input for one project. Text fields are GitHub's: data, never instructions. */
-export function cardInput(repo: Repo, readme: string | null) {
-  return {
-    project: repoFacts(repo),
-    readme_excerpt: readme ? readme.slice(0, CARD_README_CHARS) : null,
-  };
-}
+export const cardInput = (repo: Repo, readme: string | null) => ({ project: repoFacts(repo), readme_excerpt: readme ? readme.slice(0, CARD_README_CHARS) : null });
 
 export function maintainersOf(repo: Repo & { owner_login?: string | null }, owner: GithubOwner | null): CardMaintainers {
   const login = owner?.login ?? repo.owner_login ?? repo.full_name.split('/')[0];
@@ -110,21 +92,18 @@ export function maintainersOf(repo: Repo & { owner_login?: string | null }, owne
   };
 }
 
-const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+const unguess = (s: string) => flat(s.replace(/^guess:\s*/i, ''));
 
 /** The text that is embedded and searched: what it does in the card's words, then GitHub's. */
 export function cardText(card: Pick<CapabilityCard, 'summary' | 'capabilities' | 'inputs' | 'outputs' | 'users' | 'replaces' | 'deploy_kinds'>, repo: Pick<Repo, 'full_name' | 'description' | 'topics_json'>): string {
-  let topics: string[] = [];
-  try {
-    topics = JSON.parse(repo.topics_json);
-  } catch {}
+  const topics = topicsOf(repo);
   return [
     flat(card.summary),
     `Capabilities: ${card.capabilities.map((c) => flat(`${c.verb} ${c.object}`)).join('; ')}.`,
     card.inputs.length ? `Inputs: ${card.inputs.map(flat).join('; ')}.` : '',
     card.outputs.length ? `Outputs: ${card.outputs.map(flat).join('; ')}.` : '',
-    `Used by: ${card.users.map((u) => flat(u.replace(/^guess:\s*/i, ''))).join('; ')}.`,
-    card.replaces.length ? `Replaces or competes with: ${card.replaces.map((r) => flat(r.replace(/^guess:\s*/i, ''))).join('; ')}.` : '',
+    `Used by: ${card.users.map(unguess).join('; ')}.`,
+    card.replaces.length ? `Replaces or competes with: ${card.replaces.map(unguess).join('; ')}.` : '',
     `Runs as: ${card.deploy_kinds.join(', ').replace(/_/g, ' ')}.`,
     repo.description ? `Description: ${flat(repo.description)}` : '',
     topics.length ? `Topics: ${topics.join(', ')}.` : '',
@@ -142,15 +121,8 @@ export interface WriteCardDeps {
 
 /** One model call: the card for one project, with the maintainers block filled from GitHub. */
 export async function draftCard(repo: Repo & { owner_login?: string | null }, readme: { url: string | null; text: string } | null, owner: GithubOwner | null, deps: WriteCardDeps): Promise<CapabilityCard> {
-  const draft = await deps.generateJson({
-    ctx: deps.ctx,
-    playbook: 'capability-card',
-    input: cardInput(repo, readme?.text ?? null),
-    schema: cardSchema,
-    model: 'fast',
-    effort: 'low',
-    maxTokens: 3000,
-  });
+  const input = cardInput(repo, readme?.text ?? null);
+  const draft = await deps.generateJson({ ctx: deps.ctx, playbook: 'capability-card', input, schema: cardSchema, model: 'fast', effort: 'low', maxTokens: 3000 });
   // The API does not enforce list lengths, so they are held here. One deploy kind of each, in the order given.
   return {
     ...draft,
@@ -189,6 +161,7 @@ export interface CardRow {
 export async function saveCard(repo: Repo, card: CapabilityCard, opts: { readmeHash?: string | null; model?: string | null } = {}): Promise<CardRow> {
   const t = now();
   const ph = playbookHash(await loadPlaybook('capability-card'));
+  const deploy = `,${card.deploy_kinds.join(',')},`;
   return (await one<CardRow>(
     `INSERT INTO capability_cards (repo_id, card_json, summary, search_text, deploy_kinds, maturity, readme_hash, playbook_hash, model, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -196,17 +169,7 @@ export async function saveCard(repo: Repo, card: CapabilityCard, opts: { readmeH
        deploy_kinds = EXCLUDED.deploy_kinds, maturity = EXCLUDED.maturity, readme_hash = EXCLUDED.readme_hash, playbook_hash = EXCLUDED.playbook_hash,
        model = EXCLUDED.model, updated_at = EXCLUDED.updated_at
      RETURNING repo_id, card_json, summary, search_text, deploy_kinds, maturity, readme_hash, playbook_hash, model, created_at, updated_at`,
-    repo.id,
-    JSON.stringify(card),
-    flat(card.summary).slice(0, 500),
-    cardText(card, repo),
-    `,${card.deploy_kinds.join(',')},`,
-    card.maturity,
-    opts.readmeHash ?? null,
-    ph,
-    opts.model ?? null,
-    t,
-    t,
+    repo.id, JSON.stringify(card), flat(card.summary).slice(0, 500), cardText(card, repo), deploy, card.maturity, opts.readmeHash ?? null, ph, opts.model ?? null, t, t,
   ))!;
 }
 
@@ -224,7 +187,7 @@ export async function updateMaintainers(repoId: string, maintainers: CardMaintai
 
 /** The idea a candidate is filed with: the card's sell angle, as a sentence a person could drop into Pivot. */
 export function sellAngleIdea(card: Pick<CapabilityCard, 'full_name' | 'sell_angle' | 'summary'>): string {
-  const clean = (s: string) => flat(s.replace(/^guess:\s*/i, '')).replace(/[.\s]+$/, '');
+  const clean = (s: string) => unguess(s).replace(/[.\s]+$/, '');
   const s = card.sell_angle;
   return `${clean(s.offer)}, built on the open-source ${card.full_name}, for ${clean(s.buyer)}. ${clean(s.why_pay)}.`.slice(0, 1000);
 }

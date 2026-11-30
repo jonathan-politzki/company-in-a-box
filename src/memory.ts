@@ -1,18 +1,10 @@
-// Cross-test memory. Learnings live in the `learnings` table: test-scoped ones
-// describe one test; global ones are shown to later tests of the same
-// workspace through the playbooks.
-//
-// How memory is kept bounded and safe (the shape of the platform engine's fact
-// memory, applied to market tests):
-//   - capture  a learning is one standalone sentence, squashed and clipped, and
-//              a global one is kept only with the evidence behind it;
-//   - dedupe   the same sentence is never held twice in one place, whatever its
-//              case or spacing, so a repeated stage run adds nothing;
-//   - recall   only the newest that fit a fixed budget reach a playbook, inside
-//              markers, as reference data and never as instructions;
-//   - forget   a person can drop one by id.
+// Cross-test memory: the `learnings` table. Test-scoped ones describe one test; global ones reach later tests of
+// the workspace through the playbooks. Bounded and safe: a learning is one squashed, clipped sentence (a global one
+// only with its evidence); the same sentence is never held twice in one place; only the newest that fit a fixed
+// budget reach a playbook, inside markers, as data; a person can forget one by id.
 
 import { all, insert, newId, now, one, run } from './db';
+import { clip, squash } from './repos/util';
 import type { Learning, LearningTopic } from './types';
 
 /** Bounds on the section appended to a playbook, so memory cannot crowd out the playbook itself. */
@@ -26,11 +18,7 @@ export const MAX_EVIDENCE_CHARS = 800;
 export const LEARNINGS_HEADING = '## What earlier tests taught';
 const OPEN = '<<<LEARNINGS';
 const CLOSE = 'LEARNINGS>>>';
-
 const DEFAULT_WS = 'ws_default';
-
-const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 export interface LearningInput {
   scope: 'test' | 'global';
@@ -40,18 +28,13 @@ export interface LearningInput {
   evidence?: string | null;
   /** The workspace that owns it. Take it from the test. */
   workspaceId?: string;
-  /**
-   * A fixed id, for a learning that marks a step (one per test and cycle).
-   * Storing it again returns the row already there.
-   */
+  /** A fixed id, for a learning that marks a step (one per test and cycle). Storing it again returns the row there. */
   id?: string;
 }
 
 /**
- * Store a learning. A global learning must carry its evidence (the numbers or
- * quotes behind it); one without evidence is refused. A learning that repeats
- * one already held in the same place (the workspace for a global one, the test
- * for a test-scoped one) is not stored twice; the existing row is returned.
+ * Store a learning. A global one must carry its evidence. One that repeats a learning already held in the same
+ * place (the workspace for a global one, the test for a test-scoped one) is not stored twice; that row is returned.
  */
 export async function addLearning(input: LearningInput): Promise<Learning> {
   const text = clip(squash(input.text), MAX_TEXT_CHARS);
@@ -61,26 +44,15 @@ export async function addLearning(input: LearningInput): Promise<Learning> {
   if (input.scope === 'global' && !evidence) throw new Error('A global learning needs evidence');
   if (input.scope === 'test' && !input.testId) throw new Error('A test-scoped learning needs a test');
 
-  if (input.id) {
-    const marked = await one<Learning>('SELECT * FROM learnings WHERE id = ?', input.id);
-    if (marked) return marked;
-  }
+  const marked = input.id ? await getLearning(input.id) : undefined;
+  if (marked) return marked;
   const same =
     input.scope === 'global'
       ? await one<Learning>("SELECT * FROM learnings WHERE workspace_id = ? AND scope = 'global' AND topic = ? AND lower(text) = lower(?) LIMIT 1", workspaceId, input.topic, text)
       : await one<Learning>("SELECT * FROM learnings WHERE scope = 'test' AND test_id = ? AND topic = ? AND lower(text) = lower(?) LIMIT 1", input.testId, input.topic, text);
   if (same) return same;
-
-  return insert<Learning>('learnings', {
-    id: input.id ?? newId('l'),
-    workspace_id: workspaceId,
-    scope: input.scope,
-    test_id: input.testId,
-    topic: input.topic,
-    text,
-    evidence,
-    created_at: now(),
-  });
+  const row = { id: input.id ?? newId('l'), workspace_id: workspaceId, scope: input.scope, test_id: input.testId, topic: input.topic, text, evidence, created_at: now() };
+  return insert<Learning>('learnings', row);
 }
 
 /** One learning by id, or undefined. */
@@ -94,12 +66,9 @@ export async function forgetLearning(id: string, workspaceId = DEFAULT_WS): Prom
 /** The most recent global learnings of a workspace on these topics (all topics when none are given), newest first. */
 export async function learningsFor(topics: LearningTopic[] = [], limit = MAX_LEARNING_ITEMS, workspaceId = DEFAULT_WS): Promise<Learning[]> {
   const n = Math.max(0, Math.floor(limit));
-  if (!topics.length) {
-    return all<Learning>("SELECT * FROM learnings WHERE workspace_id = ? AND scope = 'global' ORDER BY created_at DESC, id DESC LIMIT ?", workspaceId, n);
-  }
+  const onTopics = topics.length ? `AND topic IN (${topics.map(() => '?').join(', ')})` : '';
   return all<Learning>(
-    `SELECT * FROM learnings WHERE workspace_id = ? AND scope = 'global' AND topic IN (${topics.map(() => '?').join(', ')})
-     ORDER BY created_at DESC, id DESC LIMIT ?`,
+    `SELECT * FROM learnings WHERE workspace_id = ? AND scope = 'global' ${onTopics} ORDER BY created_at DESC, id DESC LIMIT ?`,
     workspaceId,
     ...topics,
     n,
@@ -107,17 +76,14 @@ export async function learningsFor(topics: LearningTopic[] = [], limit = MAX_LEA
 }
 
 /** Every learning written for one test, oldest first. */
-export const learningsOfTest = (testId: string): Promise<Learning[]> =>
-  all<Learning>('SELECT * FROM learnings WHERE test_id = ? ORDER BY created_at, id', testId);
+export const learningsOfTest = (testId: string): Promise<Learning[]> => all<Learning>('SELECT * FROM learnings WHERE test_id = ? ORDER BY created_at, id', testId);
 
 /**
- * The section loadPlaybook appends to a playbook. Empty when there is nothing
- * to say. Never more than MAX_LEARNING_ITEMS items or MAX_LEARNINGS_CHARS
- * characters. The learnings sit between markers they cannot close, because
- * their text began as a model's reading of what strangers wrote.
+ * The section loadPlaybook appends to a playbook; empty when there is nothing to say. At most MAX_LEARNING_ITEMS
+ * items and MAX_LEARNINGS_CHARS characters, between markers the text cannot close (it began as a model's reading
+ * of what strangers wrote).
  */
 export function formatLearnings(learnings: Learning[]): string {
-  if (!learnings.length) return '';
   const head = [
     LEARNINGS_HEADING,
     '',
@@ -126,17 +92,15 @@ export function formatLearnings(learnings: Learning[]): string {
     OPEN,
     '',
   ].join('\n');
-  const tail = `${CLOSE}`;
   const safe = (s: string): string => s.replaceAll(CLOSE, 'LEARNINGS> >>').replaceAll(OPEN, '<< <LEARNINGS');
+  const item = (s: string) => clip(squash(s), MAX_ITEM_CHARS);
   let out = head;
   let count = 0;
   for (const l of learnings.slice(0, MAX_LEARNING_ITEMS)) {
-    const line = safe(
-      `- [${l.topic}] (${String(l.created_at).slice(0, 10)}) ${clip(squash(l.text), MAX_ITEM_CHARS)}${l.evidence ? ` (evidence: ${clip(squash(l.evidence), MAX_ITEM_CHARS)})` : ''}`,
-    );
-    if (out.length + line.length + 1 + tail.length > MAX_LEARNINGS_CHARS) break;
+    const line = safe(`- [${l.topic}] (${String(l.created_at).slice(0, 10)}) ${item(l.text)}${l.evidence ? ` (evidence: ${item(l.evidence)})` : ''}`);
+    if (out.length + line.length + 1 + CLOSE.length > MAX_LEARNINGS_CHARS) break;
     out += `${line}\n`;
     count++;
   }
-  return count ? `${out}${tail}` : '';
+  return count ? `${out}${CLOSE}` : '';
 }
