@@ -1,9 +1,9 @@
 // Small shared pieces. Everything that came from a model, the web or a reply
 // is rendered as React text children, never as HTML.
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 import { ApiError, post } from './api';
-import type { Effect, Test, TestFlags } from './api';
+import type { Effect, NeedsReason, Test, TestFlags } from './api';
 
 export const money = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const count = (n: number): string => n.toLocaleString();
@@ -68,10 +68,32 @@ export function hostOf(url: string): string {
 export function ExternalLink({ href, children }: { href: string | null | undefined; children: ReactNode }) {
   const safe = safeHref(href);
   if (!safe) return <span>{children}</span>;
-  return (
-    <a href={safe} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
+  return <a href={safe} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
+// ---------- opening a new test ----------
+
+/** Ideas started in this session, by slug: lets a new test's page open on its idea at once. */
+export const started = new Map<string, string>();
+
+/**
+ * Go to a new test's page. With `morph`, where the browser can, the idea typed
+ * moves across and becomes the page's title, so the box visibly turns into the test.
+ */
+export function openTest(test: { slug: string; idea: string }, morph = false) {
+  started.set(test.slug, test.idea);
+  const go = () => {
+    window.location.hash = `#/tests/${test.slug}`;
+  };
+  const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
+  if (!morph || !doc.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
+  doc.startViewTransition(
+    () =>
+      new Promise<void>((done) => {
+        go();
+        // The route changes on the hashchange event; give React two frames to draw the test page.
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
   );
 }
 
@@ -93,8 +115,7 @@ export function parseDesk(reason: string): { headline: string; parts: DeskPart[]
   const at = reason.lastIndexOf(' Notes: ');
   const body = at >= 0 ? reason.slice(0, at) : reason;
   const tail = at >= 0 ? reason.slice(at + 8) : '';
-  const re = /(?:^|\s)([A-Z][A-Za-z]{2,20}) (\d{1,3})\/(\d{1,3}):\s/g;
-  const marks = [...body.matchAll(re)];
+  const marks = [...body.matchAll(/(?:^|\s)([A-Z][A-Za-z]{2,20}) (\d{1,3})\/(\d{1,3}):\s/g)];
   if (marks.length < 2) return null;
   const parts = marks.map((m, i) => ({
     name: m[1],
@@ -138,44 +159,34 @@ export const STAGE_NAME: Record<string, string> = {
   concluded: 'Concluded',
 };
 
-const STAGE_SHORT: Record<string, string> = {
-  research: 'Research',
-  hypothesize: 'Hypothesis',
-  panel: 'Panel',
-  screen: 'Score',
-  awaiting_capacity: 'Queue',
-  page: 'Page',
-  prospects: 'People',
-  outreach: 'Drafts',
-  awaiting_approval: 'Approval',
-  send: 'Send',
-  signal: 'Signal',
-  learn: 'Learn',
-};
+export const stageName = (stage: string) => STAGE_NAME[stage] ?? stage;
 
 /** Where a test is in its loop: one segment per stage, filled up to the current one. The two narrow ones are waits. */
-export function StageStrip({ test, labels = false }: { test: Test & Partial<TestFlags>; labels?: boolean }) {
+export function StageStrip({ test }: { test: Test & Partial<TestFlags> }) {
   // A finished desk check stands at the gate after scoring, waiting for a person instead of for a place.
   const deskDone = test.stage === 'desk_done';
   const at = TRACK.indexOf((deskDone ? 'awaiting_capacity' : test.stage) as (typeof TRACK)[number]);
   const done = test.stage === 'concluded';
   const tone = done ? `v-${test.verdict ?? 'inconclusive'}` : test.status === 'paused' ? 'is-paused' : '';
   return (
-    <div className={`strip ${tone} ${labels ? 'strip-labelled' : ''}`} role="img" aria-label={`Stage: ${STAGE_NAME[test.stage] ?? test.stage}`}>
+    <div className={`strip ${tone}`} role="img" aria-label={`Stage: ${stageName(test.stage)}`}>
       {TRACK.map((s, i) => {
-        const state = done ? 'past' : i < at ? 'past' : i === at ? 'now' : 'ahead';
-        const live = state === 'now' && test.running;
-        return (
-          <span key={s} className={`seg seg-${state} ${deskDone && s === 'awaiting_capacity' ? 'seg-gate seg-you' : (GATES[s] ?? '')} ${live ? 'seg-live' : ''}`}>
-            {labels && <span className="seg-label">{STAGE_SHORT[s]}</span>}
-          </span>
-        );
+        const state = done || i < at ? 'past' : i === at ? 'now' : 'ahead';
+        const gate = deskDone && s === 'awaiting_capacity' ? 'seg-gate seg-you' : (GATES[s] ?? '');
+        return <span key={s} className={`seg seg-${state} ${gate} ${state === 'now' && test.running ? 'seg-live' : ''}`} />;
       })}
     </div>
   );
 }
 
 const VERDICT_NAME: Record<string, string> = { pull: 'Pull', no_pull: 'No pull', inconclusive: 'Inconclusive' };
+/** What each reason a test needs a person says, and where it links (null: the test's own page). */
+const NEEDS: Record<NeedsReason, [string, string | null]> = {
+  approval: ['Needs your approval', '#/approvals'],
+  uncertain_effect: ['Needs you: check an action', null],
+  paused: ['Stopped, needs you', null],
+  desk_done: ['Desk check done: read it', null],
+};
 
 /** The one-line answer to "what is this test doing". */
 export function StateTag({ test }: { test: Test & TestFlags }) {
@@ -183,33 +194,9 @@ export function StateTag({ test }: { test: Test & TestFlags }) {
     const v = test.verdict ?? 'inconclusive';
     return <span className={`tag tag-${v}`}>{VERDICT_NAME[v]}</span>;
   }
-  if (test.needsReason === 'approval') {
-    return (
-      <a className="tag tag-needs" href="#/approvals">
-        Needs your approval
-      </a>
-    );
-  }
-  if (test.needsReason === 'uncertain_effect') {
-    return (
-      <a className="tag tag-needs" href={`#/tests/${test.slug}`}>
-        Needs you: check an action
-      </a>
-    );
-  }
-  if (test.needsReason === 'paused') {
-    return (
-      <a className="tag tag-needs" href={`#/tests/${test.slug}`}>
-        Stopped, needs you
-      </a>
-    );
-  }
-  if (test.needsReason === 'desk_done') {
-    return (
-      <a className="tag tag-needs" href={`#/tests/${test.slug}`}>
-        Desk check done: read it
-      </a>
-    );
+  const need = test.needsReason ? NEEDS[test.needsReason] : undefined;
+  if (need) {
+    return <a className="tag tag-needs" href={need[1] ?? `#/tests/${test.slug}`}>{need[0]}</a>;
   }
   if (test.status === 'paused') return <span className="tag tag-paused">Paused</span>;
   if (test.running) return <span className="tag tag-running">Running now</span>;
@@ -221,20 +208,13 @@ export function StateTag({ test }: { test: Test & TestFlags }) {
 }
 
 /** Real responses crossed the bar. */
-export function TakeoffTag() {
-  return <span className="tag tag-takeoff">Took off</span>;
-}
+export const TakeoffTag = () => <span className="tag tag-takeoff">Took off</span>;
 
 export function Spend({ spent, budget }: { spent: number; budget: number }) {
-  const pct = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
   return (
     <span className="spend">
-      <span className="spend-text">
-        <b>{money(spent)}</b> of {money(budget)}
-      </span>
-      <span className={`meter ${pct >= 100 ? 'meter-full' : ''}`} aria-hidden="true">
-        <span style={{ width: `${pct}%` }} />
-      </span>
+      <span className="spend-text"><b>{money(spent)}</b> of {money(budget)}</span>
+      <Meter value={spent} of={budget} />
     </span>
   );
 }
@@ -248,17 +228,30 @@ export function Meter({ value, of, wide = false }: { value: number; of: number; 
   );
 }
 
+// ---------- state, errors and messages ----------
+
 export function Problem({ error }: { error: ApiError | Error | null }) {
   if (!error) return null;
-  return (
-    <p className="problem" role="alert">
-      {error.message}
-    </p>
-  );
+  return <p className="problem" role="alert">{error.message}</p>;
 }
 
-/** Runs an async action, showing a busy state and any error next to the control that caused it. */
-export function useAction(): { busy: boolean; error: Error | null; run: (fn: () => Promise<unknown>) => Promise<boolean>; clear: () => void } {
+/** While a poll has no data yet: its error, or a quiet loading line. */
+export const Loading = ({ error, text = 'Loading…' }: { error: Error | null; text?: string }) =>
+  error ? <Problem error={error} /> : <p className="muted">{text}</p>;
+
+/** What an action just did, in a sentence. */
+export const Said = ({ text }: { text: ReactNode }) =>
+  text ? (
+    <p className="said" role="status">{text}</p>
+  ) : null;
+
+/** Runs an async action, showing a busy state and any error next to the control that caused it. `after` runs on success. */
+export function useAction(after?: () => void): {
+  busy: boolean;
+  error: Error | null;
+  run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  clear: () => void;
+} {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const run = async (fn: () => Promise<unknown>) => {
@@ -266,6 +259,7 @@ export function useAction(): { busy: boolean; error: Error | null; run: (fn: () 
     setError(null);
     try {
       await fn();
+      after?.();
       return true;
     } catch (e) {
       setError(e instanceof Error ? e : new Error(String(e)));
@@ -286,18 +280,156 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+// ---------- layout pieces ----------
+
+/** A titled section; `n` is the count beside the title. */
+export function Block({ id, title, n, className = 'block', children }: { id: string; title: ReactNode; n?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={className} id={id} aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>
+        {title}
+        {n !== undefined && <span className="h-count">{n}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** One figure in a `dl`: label, value, then anything else and a small line under it. */
+export function Stat(p: { label: ReactNode; value: ReactNode; sub?: ReactNode; className?: string; ddClass?: string; children?: ReactNode }) {
+  return (
+    <div className={p.className}>
+      <dt>{p.label}</dt>
+      <dd className={p.ddClass}>{p.value}</dd>
+      {p.children}
+      {p.sub && <span className="sub">{p.sub}</span>}
+    </div>
+  );
+}
+
+/** Headed paragraphs side by side. A null item is left out. */
+export function Grid({ items }: { items: ([string, ReactNode, string?] | null)[] }) {
+  return (
+    <div className="hyp-grid">
+      {items.flatMap((x) => (x ? [x] : [])).map(([h, text, className]) => (
+        <div key={h} className={className}>
+          <h3>{h}</h3>
+          <p>{text}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+/** What would prove and what would kill a hypothesis, for a Grid. */
+export const criteria = (win: ReactNode, kill: ReactNode): [string, ReactNode, string][] => [
+  ['Proves it', win, 'crit crit-win'],
+  ['Kills it', kill, 'crit crit-kill'],
+];
+
+export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One thing that waits on a person, with the button that goes to it. */
+export function Need({ href, button, needs = false, children }: { href: string; button: string; needs?: boolean; children: ReactNode }) {
+  return (
+    <li className="need">
+      <div className="need-what">{children}</div>
+      <a className={`btn btn-small ${needs ? 'btn-needs' : ''}`} href={href}>{button}</a>
+    </li>
+  );
+}
+
+// ---------- form pieces ----------
+
+/** A form whose submit never reloads the page. */
+export function Form({ onSubmit, ...rest }: Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> & { onSubmit: () => void }) {
+  return (
+    <form
+      {...rest}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    />
+  );
+}
+
+/** Pressed-button group: one of a few values. */
+export function Seg<T extends string>(p: { label: string; value: T; set: (v: T) => void; options: readonly (readonly [T, ReactNode])[]; wrap?: boolean }) {
+  return (
+    <div className={`seg-control ${p.wrap ? 'seg-wrap' : ''}`} role="group" aria-label={p.label}>
+      {p.options.map(([v, text]) => <button key={v} type="button" aria-pressed={p.value === v} onClick={() => p.set(v)}>{text}</button>)}
+    </div>
+  );
+}
+
+/** A select whose label is read aloud only, unless `shown`. */
+export function Select(p: { label: string; value: string; set: (v: string) => void; options: [string, string][]; shown?: boolean; className?: string }) {
+  return (
+    <label className={`filter-select ${p.className ?? ''}`}>
+      <span className={p.shown ? undefined : 'sr-only'}>{p.label}</span>
+      <select value={p.value} onChange={(e) => p.set(e.target.value)}>
+        {p.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Radio choices; with `tone`, each choice carries its value as a class. */
+export function Choices<T extends string>(p: { legend: string; name: string; value: T; set: (v: T) => void; options: [T, string][]; tone?: boolean }) {
+  return (
+    <fieldset className="choices">
+      <legend>{p.legend}</legend>
+      {p.options.map(([v, text]) => (
+        <label key={v} className={p.tone ? `choice choice-${v}` : 'choice'}>
+          <input type="radio" name={p.name} value={v} checked={p.value === v} onChange={() => p.set(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function MoneyField({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="field field-inline">
+      <span>{label}</span>
+      <span className="money-input">
+        <span aria-hidden="true">$</span>
+        <input type="number" inputMode="decimal" min="0.5" step="0.5" {...input} />
+      </span>
+    </label>
+  );
+}
+
+/** A button that asks once more before it acts. `note` shows beside the question. */
+export function Confirm(p: { ask: string; yes: string; no?: string; tone?: string; small?: boolean; busy: boolean; onYes: () => Promise<boolean>; note?: ReactNode }) {
+  const [on, setOn] = useState(false);
+  const size = p.small ? 'btn-small' : '';
+  if (!on) {
+    return <button className={`btn ${size}`} onClick={() => setOn(true)}>{p.ask}</button>;
+  }
+  return (
+    <>
+      <button className={`btn ${p.tone ?? 'btn-primary'} ${size}`} disabled={p.busy} onClick={() => void p.onYes().then((ok) => ok && setOn(false))}>
+        {p.yes}
+      </button>
+      <button className={`btn ${size}`} onClick={() => setOn(false)}>{p.no ?? 'Go back'}</button>
+      {p.note}
+    </>
+  );
+}
+
 /** An email, laid out the way a mail client shows one, with the text exactly as it would go out. */
-export function EmailPreview({
-  to,
-  subject,
-  body,
-  meta,
-}: {
-  to: ReactNode;
-  subject: string | null;
-  body: string;
-  meta?: ReactNode;
-}) {
+export function EmailPreview({ to, subject, body, meta }: { to: ReactNode; subject: string | null; body: string; meta?: ReactNode }) {
   return (
     <article className="email">
       <dl className="email-head">
@@ -354,12 +486,7 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
           <button
             className="btn btn-primary btn-small"
             disabled={action.busy}
-            onClick={() =>
-              void action.run(async () => {
-                await post(`/tests/${test.id}/resume`);
-                onDone();
-              })
-            }
+            onClick={() => void action.run(() => post(`/tests/${test.id}/resume`)).then((ok) => ok && onDone())}
           >
             Resume the test
           </button>
@@ -369,19 +496,14 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
     );
   }
 
+  const submit = () =>
+    action.run(async () => {
+      const r = await post<Resolved>('/effects/resolve', { key: effect.key, outcome, response: parsed });
+      if (r.test && r.test.status === 'paused') setAfter(r);
+      else onDone();
+    });
   return (
-    <form
-      className="resolve"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!outcome || badJson) return;
-        void action.run(async () => {
-          const r = await post<Resolved>('/effects/resolve', { key: effect.key, outcome, response: parsed });
-          if (r.test && r.test.status === 'paused') setAfter(r);
-          else onDone();
-        });
-      }}
-    >
+    <Form className="resolve" onSubmit={() => outcome && !badJson && void submit()}>
       <h3>Check first</h3>
       <p className="resolve-check">{effect.check}</p>
       {effect.request && (
@@ -390,17 +512,13 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
           <pre className="log">{effect.request}</pre>
         </details>
       )}
-      <fieldset className="choices">
-        <legend>What you found</legend>
-        <label className="choice">
-          <input type="radio" name={`outcome-${effect.id}`} checked={outcome === 'done'} onChange={() => setOutcome('done')} />
-          <span>It happened</span>
-        </label>
-        <label className="choice">
-          <input type="radio" name={`outcome-${effect.id}`} checked={outcome === 'failed'} onChange={() => setOutcome('failed')} />
-          <span>It did not happen</span>
-        </label>
-      </fieldset>
+      <Choices
+        legend="What you found"
+        name={`outcome-${effect.id}`}
+        value={outcome}
+        set={setOutcome}
+        options={[['done', 'It happened'], ['failed', 'It did not happen']]}
+      />
       {outcome === 'done' && (
         <label className="field">
           <span>What it produced, as JSON, if a later step needs it (an id, for example). Leave empty if you are not sure.</span>
@@ -416,7 +534,7 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
         </button>
       </div>
       <Problem error={action.error} />
-    </form>
+    </Form>
   );
 }
 
@@ -429,11 +547,7 @@ export function EffectList({ effects, onChange, showTest = false }: { effects: E
           <div className="effect-head">
             <span className={`tag tag-e-${e.status}`}>{EFFECT_STATUS[e.status] ?? e.status}</span>
             <b>{effectName(e)}</b>
-            {showTest && e.test?.slug && (
-              <span>
-                for <a href={`#/tests/${e.test.slug}`}>{e.test.idea ?? e.test.slug}</a>
-              </span>
-            )}
+            {showTest && e.test?.slug && <span>for <a href={`#/tests/${e.test.slug}`}>{e.test.idea ?? e.test.slug}</a></span>}
             <span className="muted effect-when">
               {e.costUsd > 0 && <>{money(e.costUsd)}, </>}
               {dateTime(e.createdAt)}

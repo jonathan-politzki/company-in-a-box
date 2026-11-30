@@ -7,9 +7,7 @@
 // strangers is always rendered as React text children, never as HTML.
 import type { ReactNode } from 'react';
 import type { LicenseClass, RepoView, SenderProfile } from './api';
-import { count, ExternalLink, hostOf } from './ui';
-
-// ---------- kinds ----------
+import { count, ExternalLink, hostOf, Stat } from './ui';
 
 export const KIND_NAME: Record<string, string> = { idea: 'Idea', discovery: 'Discovery', repo: 'Open source' };
 
@@ -26,17 +24,13 @@ export function KindTag({ kind, deskOnly }: { kind: string; deskOnly?: boolean |
 // ---------- synthetic ----------
 
 /** The stamp that goes on every synthetic number and quote. */
-export function SyntheticStamp({ children = 'Synthetic' }: { children?: ReactNode }) {
-  return <span className="syn-stamp">{children}</span>;
-}
+export const SyntheticStamp = ({ children = 'Synthetic' }: { children?: ReactNode }) => <span className="syn-stamp">{children}</span>;
 
 /** A panel answer as three counts out of n, drawn as hatched bars so it cannot be read as a real reply rate. */
 export function SyntheticTally({ label, parts, of }: { label: string; parts: { name: string; n: number }[]; of: number }) {
   return (
     <div className="syn-tally">
-      <p className="syn-tally-label">
-        {label} <SyntheticStamp />
-      </p>
+      <p className="syn-tally-label">{label} <SyntheticStamp /></p>
       <div className="syn-bar" role="img" aria-label={`Synthetic: ${parts.map((p) => `${p.name} ${p.n}`).join(', ')} of ${of}`}>
         {parts.map((p, i) => (p.n > 0 ? <span key={p.name} className={`syn-bar-part syn-bar-${i}`} style={{ flexGrow: p.n }} /> : null))}
       </div>
@@ -49,6 +43,17 @@ export function SyntheticTally({ label, parts, of }: { label: string; parts: { n
         ))}
         <li className="muted">of {count(of)} made-up respondents</li>
       </ul>
+    </div>
+  );
+}
+
+/** The panel's two questions, as tallies of n made-up respondents. */
+export function SyntheticTallies({ of, hasPain, wouldReply }: { of: number; hasPain: Record<string, number>; wouldReply: Record<string, number> }) {
+  const parts = (t: Record<string, number>, names: string[]) => names.map((name) => ({ name, n: t[name] }));
+  return (
+    <div className="syn-tallies">
+      <SyntheticTally label="Do they have the pain?" of={of} parts={parts(hasPain, ['yes', 'somewhat', 'no'])} />
+      <SyntheticTally label="Would they reply to a cold email?" of={of} parts={parts(wouldReply, ['yes', 'maybe', 'no'])} />
     </div>
   );
 }
@@ -100,16 +105,56 @@ export function Sells({ value }: { value: number | null }) {
   return value ? <span>Already sells something</span> : <b>Nothing for sale yet</b>;
 }
 
+/** Licence and commercial offering; `full` adds stars and the go-to-market gap. */
+export function RepoFacts({ repo, full = false }: { repo: RepoView; full?: boolean }) {
+  return (
+    <dl className="repo-facts">
+      <Stat label="Licence" value={<Licence repo={repo} meaning />} />
+      {full && (
+        <Stat
+          label="Stars"
+          value={
+            <>
+              {count(repo.stars)}
+              {repo.stars_per_day != null && <span className="muted">, {starsPerDay(repo.stars_per_day)} a day</span>}
+            </>
+          }
+        />
+      )}
+      <Stat label="Commercial offering" value={<Sells value={repo.has_commercial_offering} />} />
+      {full && repo.gtm_gap_score != null && (
+        <Stat
+          label="Gap between pull and go-to-market"
+          value={
+            <>
+              <b>{Math.round(repo.gtm_gap_score)}</b> of 100{repo.gtm_gap_reason ? `. ${repo.gtm_gap_reason}` : ''}
+            </>
+          }
+        />
+      )}
+    </dl>
+  );
+}
+
+/** What starting as a desk check does, for a button's title. */
+export const DESK_CHECK_TITLE = 'Research, hypothesis, synthetic panel and score. Costs cents, sends nothing.';
+
+/** A restricted licence needs a person to say they read it before a test may start. */
+export function LicenceReviewed({ checked, set }: { checked: boolean; set: (v: boolean) => void }) {
+  return (
+    <label className="choice repo-reviewed">
+      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+      <span>I have read the licence and what I would offer fits it</span>
+    </label>
+  );
+}
+
 // ---------- sources ----------
 
 /** A claim's source: a link to the page it was read on, or a plain mark that it is a guess. */
 export function Source({ url, title, guess }: { url: string | null; title?: string | null; guess: boolean }) {
   if (guess || !url) return <span className="guess-mark">Guess, no source</span>;
-  return (
-    <span className="note-source">
-      <ExternalLink href={url}>{title || hostOf(url)}</ExternalLink>
-    </span>
-  );
+  return <span className="note-source"><ExternalLink href={url}>{title || hostOf(url)}</ExternalLink></span>;
 }
 
 // ---------- the sender ----------

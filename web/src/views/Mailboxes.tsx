@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { del, post, usePoll } from '../api';
 import type { BatchSender, Mailbox, MailboxesAnswer, SendsFrom } from '../api';
-import { count, dateTime, Meter, Problem, timeAgo, useAction } from '../ui';
+import { Block, Confirm, count, dateTime, Form, Loading, Meter, Problem, Said, Stat, Table, timeAgo, useAction } from '../ui';
 
 const STATUS_TAG: Record<Mailbox['status'], string> = { ready: 'tag tag-r-ok', warming: 'tag tag-quiet', paused: 'tag tag-paused', retired: 'tag tag-quiet' };
 const STATUS_NAME: Record<Mailbox['status'], string> = { ready: 'Ready', warming: 'Warming', paused: 'Paused', retired: 'Retired' };
@@ -18,7 +18,7 @@ export function senderText(s: BatchSender | null | undefined): string {
 }
 
 function MailboxRow({ m, reload }: { m: Mailbox; reload: () => void }) {
-  const action = useAction();
+  const action = useAction(reload);
   const [retiring, setRetiring] = useState(false);
   const [reason, setReason] = useState('');
   return (
@@ -45,49 +45,32 @@ function MailboxRow({ m, reload }: { m: Mailbox; reload: () => void }) {
       <td>
         {m.status !== 'retired' &&
           (retiring ? (
-            <form
+            <Form
               className="stop-confirm"
-              onSubmit={(e) => {
-                e.preventDefault();
+              onSubmit={() =>
                 void action.run(async () => {
                   await post('/senders/retire', { email: m.email, reason: reason.trim() || undefined });
                   setRetiring(false);
-                  reload();
-                });
-              }}
+                })
+              }
             >
               <label className="field">
                 <span>Why (for example, the domain is burned)</span>
                 <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus />
               </label>
               <div className="decide-buttons">
-                <button className="btn btn-danger btn-small" type="submit" disabled={action.busy}>
-                  Retire for good
-                </button>
-                <button className="btn btn-small" type="button" onClick={() => setRetiring(false)}>
-                  Go back
-                </button>
+                <button className="btn btn-danger btn-small" type="submit" disabled={action.busy}>Retire for good</button>
+                <button className="btn btn-small" type="button" onClick={() => setRetiring(false)}>Go back</button>
               </div>
-            </form>
+            </Form>
           ) : (
             <span className="version-actions">
               {m.pauseReason && (
-                <button
-                  className="btn btn-small"
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      await post('/senders/resume', { email: m.email });
-                      reload();
-                    })
-                  }
-                >
+                <button className="btn btn-small" disabled={action.busy} onClick={() => void action.run(() => post('/senders/resume', { email: m.email }))}>
                   Lift the pause
                 </button>
               )}
-              <button className="btn btn-small" onClick={() => setRetiring(true)}>
-                Retire
-              </button>
+              <button className="btn btn-small" onClick={() => setRetiring(true)}>Retire</button>
             </span>
           ))}
         <Problem error={action.error} />
@@ -96,37 +79,34 @@ function MailboxRow({ m, reload }: { m: Mailbox; reload: () => void }) {
   );
 }
 
+type Sync = { sync: { added: string[]; updated: number; missing: string[]; ready: number } };
+
 /** The System section: every mailbox, its domain, status, warm-up score, the test holding it, and sends today against its limit. */
 export function MailboxesSection({ operator }: { operator: boolean }) {
   const { data, error, reload } = usePoll<MailboxesAnswer>('/senders', 15000, true);
-  const action = useAction();
+  const action = useAction(reload);
   const [said, setSaid] = useState<string | null>(null);
 
   if (!data) {
-    return (
-      <section className="block" aria-labelledby="sys-mail-h">
-        <h2 id="sys-mail-h">Sending mailboxes</h2>
-        {error ? <Problem error={error} /> : <p className="muted">Loading…</p>}
-      </section>
-    );
+    return <Block id="sys-mail" title="Sending mailboxes"><Loading error={error} /></Block>;
   }
   const r = data.rules;
-  const live = data.mailboxes.filter((m) => m.status !== 'retired');
-  const ready = live.filter((m) => m.status === 'ready' && !m.protected).length;
+  const ready = data.mailboxes.filter((m) => m.status === 'ready' && !m.protected).length;
+  const sync = () =>
+    action.run(async () => {
+      const { sync: s } = await post<Sync>('/senders/sync');
+      const gone = s.missing.length ? ` ${s.missing.length} no longer there, paused.` : '';
+      setSaid(`Read ${s.added.length + s.updated} mailboxes from Instantly: ${s.added.length} new, ${s.ready} ready.${gone} Nothing was changed in Instantly.`);
+    });
   return (
-    <section className="block" aria-labelledby="sys-mail-h">
-      <h2 id="sys-mail-h">
-        Sending mailboxes
-        <span className="h-count">{ready} ready</span>
-      </h2>
+    <Block id="sys-mail" title="Sending mailboxes" n={`${ready} ready`}>
       <p className="lede">
-        Each test sends from its own mailbox, on a domain no other test uses, so bounces or complaints one idea earns stay on its own domain. A mailbox is ready once Instantly says it is active and its warm-up score is at least {r.readyWarmupScore}.
-        When a test that sent lets its mailbox go, the domain rests {r.cooldownDays} days before another test may have it.
+        Each test sends from its own mailbox, on a domain no other test uses, so bounces or complaints one idea earns stay on its own domain. A mailbox is ready
+        once Instantly says it is active and its warm-up score is at least {r.readyWarmupScore}. When a test that sent lets its mailbox go, the domain rests{' '}
+        {r.cooldownDays} days before another test may have it.
       </p>
       {r.protectedDomains.length ? (
-        <p className="muted">
-          Never sends: <b>{r.protectedDomains.join(', ')}</b> and every subdomain (PIVOT_PROTECTED_DOMAINS).
-        </p>
+        <p className="muted">Never sends: <b>{r.protectedDomains.join(', ')}</b> and every subdomain (PIVOT_PROTECTED_DOMAINS).</p>
       ) : (
         <p className="problem">No protected domains are set. Set PIVOT_PROTECTED_DOMAINS to your own company's domains so no cold email can ever go from them.</p>
       )}
@@ -137,52 +117,21 @@ export function MailboxesSection({ operator }: { operator: boolean }) {
       </p>
       {operator && (
         <div className="controls-row">
-          <button
-            className="btn"
-            disabled={action.busy}
-            onClick={() =>
-              void action.run(async () => {
-                const res = await post<{ sync: { added: string[]; updated: number; missing: string[]; ready: number } }>('/senders/sync');
-                setSaid(`Read ${res.sync.added.length + res.sync.updated} mailboxes from Instantly: ${res.sync.added.length} new, ${res.sync.ready} ready.${res.sync.missing.length ? ` ${res.sync.missing.length} no longer there, paused.` : ''} Nothing was changed in Instantly.`);
-                reload();
-              })
-            }
-          >
+          <button className="btn" disabled={action.busy} onClick={() => void sync()}>
             {action.busy ? 'Reading Instantly…' : 'Sync from Instantly'}
           </button>
         </div>
       )}
-      {said && (
-        <p className="said" role="status">
-          {said}
-        </p>
-      )}
+      <Said text={said} />
       <Problem error={action.error} />
       {data.mailboxes.length === 0 ? (
         <p className="muted">No mailboxes yet. In Instantly, add a mailbox on a domain of its own (never your company's), turn warm-up on, then sync.</p>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Mailbox</th>
-                <th>Domain</th>
-                <th>Status</th>
-                <th>Warm-up</th>
-                <th>Sent today</th>
-                <th>Held by</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {data.mailboxes.map((m) => (
-                <MailboxRow key={m.id} m={m} reload={reload} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table head={['Mailbox', 'Domain', 'Status', 'Warm-up', 'Sent today', 'Held by', '']}>
+          {data.mailboxes.map((m) => <MailboxRow key={m.id} m={m} reload={reload} />)}
+        </Table>
       )}
-    </section>
+    </Block>
   );
 }
 
@@ -200,41 +149,37 @@ export function SendsFromLine({ sf }: { sf: SendsFrom | undefined }) {
 
 /** The Outreach tab: the test's mailbox, and how to give it one or take it away. */
 export function SendsFromPanel({ testId, sf, concluded, reload }: { testId: string; sf: SendsFrom; concluded: boolean; reload: () => void }) {
-  const action = useAction();
+  const action = useAction(reload);
   const [picking, setPicking] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const { data } = usePoll<MailboxesAnswer>(picking ? '/senders' : null, 30000, true);
   const free = (data?.mailboxes ?? []).filter((m) => !m.unavailable);
   const own = sf.sender && !sf.sender.shared;
+  const assign = (body: { email?: string }) => action.run(() => post(`/tests/${testId}/sender`, body));
 
   return (
     <div className="hyp">
       {sf.sender ? (
         <dl className="numbers numbers-4">
-          <div>
-            <dt>Mailbox</dt>
-            <dd className="dd-text">{sf.sender.email}</dd>
-            <span className="sub">{sf.sender.shared ? 'the shared mailbox (PIVOT_SHARED_SENDER=allow)' : `domain ${sf.sender.domain}, used by this test only`}</span>
-          </div>
+          <Stat
+            label="Mailbox"
+            value={sf.sender.email}
+            ddClass="dd-text"
+            sub={sf.sender.shared ? 'the shared mailbox (PIVOT_SHARED_SENDER=allow)' : `domain ${sf.sender.domain}, used by this test only`}
+          />
           {own && (
             <>
-              <div>
-                <dt>Status</dt>
-                <dd>{sf.status ? STATUS_NAME[sf.status] : '-'}</dd>
-                <span className="sub">warm-up {sf.warmupScore ?? 'none'}</span>
-              </div>
-              <div>
-                <dt>Sent today</dt>
-                <dd>
-                  {count(sf.sentToday)} <span className="dd-of">of {count(sf.dailyLimit ?? 0)}</span>
-                </dd>
+              <Stat label="Status" value={sf.status ? STATUS_NAME[sf.status] : '-'} sub={`warm-up ${sf.warmupScore ?? 'none'}`} />
+              <Stat
+                label="Sent today"
+                value={
+                  <>
+                    {count(sf.sentToday)} <span className="dd-of">of {count(sf.dailyLimit ?? 0)}</span>
+                  </>
+                }
+              >
                 <Meter value={sf.sentToday} of={sf.dailyLimit ?? 0} wide />
-              </div>
-              <div>
-                <dt>Since</dt>
-                <dd>{timeAgo(sf.assignedAt)}</dd>
-                <span className="sub">{dateTime(sf.assignedAt)}</span>
-              </div>
+              </Stat>
+              <Stat label="Since" value={timeAgo(sf.assignedAt)} sub={dateTime(sf.assignedAt)} />
             </>
           )}
         </dl>
@@ -249,51 +194,24 @@ export function SendsFromPanel({ testId, sf, concluded, reload }: { testId: stri
       )}
       {!concluded && (
         <div className="controls-row">
-          {!own && (
+          {own ? (
+            <Confirm
+              ask="Take the mailbox away"
+              yes="Yes, take it away"
+              no="Keep it"
+              tone="btn-danger"
+              busy={action.busy}
+              onYes={() => action.run(() => del(`/tests/${testId}/sender`))}
+              note={<span className="muted">The test sends nothing until it has another. If it sent from this domain, the domain rests before another test may have it.</span>}
+            />
+          ) : (
             <>
-              <button
-                className="btn btn-primary"
-                disabled={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    await post(`/tests/${testId}/sender`, {});
-                    reload();
-                  })
-                }
-              >
+              <button className="btn btn-primary" disabled={action.busy} onClick={() => void assign({})}>
                 Give it the best free mailbox
               </button>
-              <button className="btn" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                Choose one
-              </button>
+              <button className="btn" aria-expanded={picking} onClick={() => setPicking(!picking)}>Choose one</button>
             </>
           )}
-          {own &&
-            (confirm ? (
-              <>
-                <button
-                  className="btn btn-danger"
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      await del(`/tests/${testId}/sender`);
-                      setConfirm(false);
-                      reload();
-                    })
-                  }
-                >
-                  Yes, take it away
-                </button>
-                <button className="btn" onClick={() => setConfirm(false)}>
-                  Keep it
-                </button>
-                <span className="muted">The test sends nothing until it has another. If it sent from this domain, the domain rests before another test may have it.</span>
-              </>
-            ) : (
-              <button className="btn" onClick={() => setConfirm(true)}>
-                Take the mailbox away
-              </button>
-            ))}
         </div>
       )}
       {picking && !own && (
@@ -305,13 +223,7 @@ export function SendsFromPanel({ testId, sf, concluded, reload }: { testId: stri
               <button
                 className="btn btn-small"
                 disabled={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    await post(`/tests/${testId}/sender`, { email: m.email });
-                    setPicking(false);
-                    reload();
-                  })
-                }
+                onClick={() => void assign({ email: m.email }).then((ok) => ok && setPicking(false))}
               >
                 Use this one
               </button>

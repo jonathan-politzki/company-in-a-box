@@ -1,16 +1,6 @@
-// The dashboard's view of the API. Row types come from the server's own types.
+// The dashboard's view of the API: the fields it reads. Row types come from the server's own types.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  Approval,
-  Hypothesis,
-  Learning,
-  Message,
-  Prospect,
-  ResearchNote,
-  Run,
-  Test,
-  Variant,
-} from '../../src/types';
+import type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant } from '../../src/types';
 
 export type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant };
 
@@ -19,25 +9,12 @@ export interface Counts {
   dryRun: number;
   replies: number;
   positive: number;
-  neutral: number;
-  negative: number;
-  unsubscribes: number;
-  bounces: number;
-  autoReplies: number;
   linkClicks: number;
-  pageViews: number;
   signups: number;
-}
-export interface VariantMetrics extends Counts {
-  variantId: string;
-  label: string;
-  angle: string;
-  subject: string;
 }
 /** desk_done: a desk check finished; it waits for a person to read it and promote or conclude it. */
 export type NeedsReason = 'approval' | 'uncertain_effect' | 'paused' | 'desk_done';
 export interface TestFlags {
-  pendingApprovals: number;
   uncertainEffects: number;
   needsMe: boolean;
   needsReason: NeedsReason | null;
@@ -45,18 +22,17 @@ export interface TestFlags {
   running: boolean;
   /** When the test's queued job is due; null when nothing is queued. */
   nextRunAt: string | null;
-  jobAttempts: number | null;
 }
-export type TestSummary = Test & TestFlags & { metrics: Counts & { prospects: number }; icpSummary: string | null };
+export type TestSummary = Test & TestFlags & { metrics: Counts & { prospects: number } };
+
+/** A test as other rows refer to it. */
+type TestRef = { id: string; slug: string | null; idea: string | null };
+type TestLink = { id: string; slug: string; idea: string; stage: string; status: string };
 
 export interface Totals {
   ideas: number;
   byStatus: { active: number; paused: number; concluded: number };
-  byStage: Record<string, number>;
-  byKind: { idea: number; discovery: number; repo: number };
   atDesk: number;
-  /** Finished desk checks waiting to be read. */
-  deskDone: number;
   awaitingCapacity: number;
   inMarket: number;
   maxInMarket: number;
@@ -73,14 +49,11 @@ export interface Board {
   page: number;
   pageSize: number;
   pages: number;
-  sort: string;
-  dir: 'asc' | 'desc';
   totals: Totals;
 }
 
 export interface SignalExplained {
   sent: number;
-  responses: number;
   rate: number | null;
   lower: number | null;
   text: string;
@@ -97,27 +70,19 @@ export interface Effect {
   error: string | null;
   costUsd: number;
   request: string | null;
-  hasResult: boolean;
   createdAt: string;
-  finishedAt: string | null;
   /** What to look at before resolving. Only for an uncertain effect. */
   check: string | null;
-  test: { id: string; slug: string | null; idea: string | null } | null;
-}
-
-export interface Domain {
-  hostname: string;
-  test_id: string;
-  status: 'pending' | 'active';
-  created_at: string;
+  test: TestRef | null;
 }
 
 export interface Attention {
-  takeoffs: { id: string; slug: string; idea: string; stage: string; status: string; takeoffAt: string; signalScore: number | null; positive: number; signups: number; signal: SignalExplained }[];
-  approvals: { count: number; items: { id: string; kind: string; summary: string; createdAt: string; test: { id: string; slug: string | null; idea: string | null } | null }[] };
+  takeoffs: (TestLink & { takeoffAt: string; signalScore: number | null; signal: SignalExplained })[];
+  approvals: { count: number; items: { id: string; kind: string; summary: string; createdAt: string; test: TestRef | null }[] };
   paused: { count: number; items: { id: string; slug: string; idea: string; stage: string; reason: string | null; since: string }[] };
   uncertain: { count: number; items: Effect[] };
-  deskDone: { count: number; items: { id: string; slug: string; idea: string; kind: string; deskScore: number | null; panelScore: number | null; since: string }[] };
+  /** Finished desk checks waiting to be read. */
+  deskDone: { count: number; items: { id: string; slug: string; idea: string; deskScore: number | null; since: string }[] };
 }
 
 // ---------- the paths: desk checks, the synthetic panel, ideas from the market, open-source projects ----------
@@ -129,31 +94,23 @@ export interface RepoView {
   full_name: string;
   url: string;
   description: string | null;
-  homepage: string | null;
   language: string | null;
   topics: string[];
   stars: number;
   forks: number;
-  open_issues: number;
   stars_per_day: number | null;
   license_spdx: string | null;
   license_class: LicenseClass;
   /** What the licence class lets Pivot do, in a sentence. */
   licenseMeaning: string;
   canStart: boolean;
-  owner_type: string | null;
   has_commercial_offering: number | null;
   gtm_gap_score: number | null;
   gtm_gap_reason: string | null;
-  repo_created_at: string | null;
-  pushed_at: string | null;
-  status: string;
-  fetched_at: string;
 }
 
 export interface RepoList {
-  repos: (RepoView & { candidate: { id: string; status: string; testId: string | null; testSlug: string | null } | null })[];
-  sort: 'growth' | 'gap' | 'stars';
+  repos: (RepoView & { candidate: { testSlug: string | null } | null })[];
   totals: { indexed: number; byLicense: Record<LicenseClass, number> };
   index: { running: boolean; queued: boolean; nextRunAt: string | null; lastFetchedAt: string | null };
   licenseMeaning: Record<LicenseClass, string>;
@@ -170,10 +127,9 @@ export interface IdeaView {
   score: number | null;
   status: 'new' | 'started' | 'dismissed';
   created_at: string;
-  updated_at: string;
   repo: RepoView | null;
-  sourceTest: { id: string; slug: string; idea: string; stage: string; status: string } | null;
-  test: { id: string; slug: string; idea: string; stage: string; status: string } | null;
+  sourceTest: TestLink | null;
+  test: TestLink | null;
 }
 
 export interface IdeaList {
@@ -181,31 +137,16 @@ export interface IdeaList {
   totals: { new: number; started: number; dismissed: number; bySource: { discovery: number; repo: number } };
 }
 
-type Tally3<A extends string> = Record<A, number>;
+type Pain = 'yes' | 'somewhat' | 'no';
+type Reply = 'yes' | 'maybe' | 'no';
+type Persona = { name: string | null; title: string | null; company: string | null };
 
 /** The synthetic panel: made-up members of the customer profile, played by a model. Never market evidence. */
 export interface PanelView {
   synthetic: true;
-  note: string;
-  score: number | null;
-  summary: string | null;
-  hypothesisVersion: number | null;
   size: number;
-  hasPain: Tally3<'yes' | 'somewhat' | 'no'>;
-  wouldReply: Tally3<'yes' | 'maybe' | 'no'>;
-  angles: { name: string; count: number }[];
-  objections: string[];
-  responses: {
-    id: string;
-    seat: number;
-    persona: { name: string; title: string | null; company: string | null; context: string | null };
-    hasPain: 'yes' | 'somewhat' | 'no';
-    currentSolution: string | null;
-    wouldReply: 'yes' | 'maybe' | 'no';
-    bestAngle: string | null;
-    objection: string | null;
-    quote: string;
-  }[];
+  score: number | null;
+  responses: { id: string; persona: Persona; hasPain: Pain; currentSolution: string | null; wouldReply: Reply; objection: string | null; quote: string }[];
 }
 
 export interface SourcedClaim {
@@ -215,29 +156,26 @@ export interface SourcedClaim {
   guess: boolean;
 }
 
-export type DeskVerdict = 'promising' | 'unclear' | 'shoot_down';
-
 export interface DeskReport {
   available: boolean;
   unavailableReason: string | null;
   finished: boolean;
-  verdict: DeskVerdict | null;
+  verdict: 'promising' | 'unclear' | 'shoot_down' | null;
   verdictName: string | null;
   reasons: string[];
   desk: { score: number | null; summary: string | null; factors: { factor: string; rating: number; max: number; reason: string }[]; forActiveHypothesis: boolean };
-  buyer: { summary: string | null; titles: string[]; industries: string[]; companySizes: string[]; pain: string | null; offer: string | null; notes: SourcedClaim[] } | null;
+  buyer: { summary: string | null; titles: string[]; industries: string[]; pain: string | null; offer: string | null; notes: SourcedClaim[] } | null;
   competitors: (SourcedClaim & { charges: string | null })[];
+  /** The synthetic panel in short. Never market evidence. */
   panel: {
     synthetic: true;
-    label: string;
     size: number;
     score: number | null;
-    summary: string | null;
-    hasPain: Tally3<'yes' | 'somewhat' | 'no'>;
-    wouldReply: Tally3<'yes' | 'maybe' | 'no'>;
+    hasPain: Record<Pain, number>;
+    wouldReply: Record<Reply, number>;
     angles: { angle: string; count: number }[];
     objections: { label: string | null; count: number; example: string | null }[];
-    quotes: { text: string; name: string | null; title: string | null; company: string | null; hasPain: string | null; wouldReply: string | null }[];
+    quotes: (Persona & { text: string })[];
   } | null;
   marketTest: { successCriteria: string | null; killCriteria: string | null; note: string } | null;
 }
@@ -254,49 +192,40 @@ export interface SenderAnswer {
   limits?: { maxFacts: number; maxFactChars: number };
 }
 
-export interface Origin {
-  kind: 'idea' | 'discovery' | 'repo';
-  deskOnly: boolean;
-  parent: { id: string; slug: string; idea: string; kind: string } | null;
-  candidate: { id: string; title: string; source: 'discovery' | 'repo'; score: number | null } | null;
-  repo: RepoView | null;
-}
-
 /** Where a batch goes from. shared: the one INSTANTLY_SENDING_ACCOUNT names, allowed by PIVOT_SHARED_SENDER=allow. */
 export interface BatchSender {
   email: string;
   domain: string;
-  identityId: string | null;
   shared: boolean;
 }
+
+type MailboxStatus = 'warming' | 'ready' | 'paused' | 'retired';
 
 /** A test's sending mailbox, or why it has none. */
 export interface SendsFrom {
   sender: BatchSender | null;
-  status: 'warming' | 'ready' | 'paused' | 'retired' | null;
+  status: MailboxStatus | null;
   warmupScore: number | null;
   dailyLimit: number | null;
   sentToday: number;
   assignedAt: string | null;
   problem: string | null;
-  lastRelease: { email: string; domain: string; releasedAt: string; cooldownUntil: string; reason: string } | null;
+  lastRelease: { email: string; releasedAt: string; reason: string } | null;
 }
 
 export interface Mailbox {
   id: string;
   email: string;
   domain: string;
-  status: 'warming' | 'ready' | 'paused' | 'retired';
+  status: MailboxStatus;
   protected: boolean;
   warmupScore: number | null;
   dailyLimit: number;
   providerStatus: string | null;
   pauseReason: string | null;
-  lastSyncedAt: string | null;
-  notes: string | null;
   sentToday: number;
-  heldBy: { testId: string; slug: string; idea: string; status: string; assignedAt: string; assignedBy: string } | null;
-  cooldownUntil: string | null;
+  heldBy: { slug: string; idea: string } | null;
+  /** Why no test may have it now, or null when it is free. */
   unavailable: string | null;
 }
 
@@ -310,41 +239,35 @@ export interface TestDetail {
   portfolio: {
     deskScore: number | null;
     deskScoreReason: string | null;
-    signalScore: number | null;
     signal: SignalExplained;
     takeoffAt: string | null;
-    promotedAt: string | null;
     takeoffRule: { minSent: number; bar: number };
-    inMarket: boolean;
   };
-  job: { status: 'queued' | 'running'; runAt: string; attempts: number; maxAttempts: number; lastError: string | null } | null;
+  job: { status: 'queued' | 'running'; runAt: string; attempts: number; maxAttempts: number } | null;
   /** Why the test is not moving right now, in a sentence. Null when concluded. */
   waiting: string | null;
   hypotheses: Hypothesis[];
   notes: ResearchNote[];
-  page: { id: string; slug: string; title: string; status: string; url: string; created_at: string } | null;
+  page: { id: string; title: string; status: string; url: string } | null;
   prospects: Omit<Prospect, 'raw_json'>[];
-  variants: (Variant & { metrics: VariantMetrics | null })[];
-  metrics: Counts & { prospects: number; byVariant: VariantMetrics[] };
-  messages: (Message & {
-    prospect: { id: string; name: string | null; title: string | null; company: string | null; email: string | null } | null;
-    variantLabel: string | null;
-  })[];
-  events: {
-    pageViews: number;
-    linkClicks: number;
-    signups: number;
-    recent: { id: string; kind: string; variant_id: string | null; prospect_id: string | null; data: Record<string, unknown> | null; created_at: string }[];
-  };
+  variants: (Variant & { metrics: Counts | null })[];
+  metrics: Counts & { prospects: number };
+  messages: (Message & { prospect: { name: string | null; title: string | null; company: string | null; email: string | null } | null; variantLabel: string | null })[];
+  events: { recent: { id: string; kind: string; data: Record<string, unknown> | null; created_at: string }[] };
   runs: Run[];
-  approvals: (Omit<Approval, 'payload_json'> & { messageCount: number | null; sender: BatchSender | null })[];
   learnings: Learning[];
   effects: Effect[];
-  domains: Domain[];
+  domains: { hostname: string; status: 'pending' | 'active' }[];
   /** The mailbox this test's email goes from (its own; one test per domain), or why it has none. */
   sendsFrom: SendsFrom;
   /** How the test started and what it came from. */
-  origin: Origin;
+  origin: {
+    kind: 'idea' | 'discovery' | 'repo';
+    deskOnly: boolean;
+    parent: { slug: string; idea: string } | null;
+    candidate: { title: string } | null;
+    repo: RepoView | null;
+  };
   /** Projects attached to it: the one being sold (subject) and ones it could build on (foundation). */
   repos: { relation: 'subject' | 'foundation'; reason: string | null; repo: RepoView }[];
   /** The synthetic panel. Null before it ran. */
@@ -352,20 +275,19 @@ export interface TestDetail {
   /** For a discovery test: the problems people named, filed as ideas. */
   candidates: IdeaView[];
   /** Tests started from this one's ideas. */
-  children: { id: string; slug: string; idea: string; stage: string; status: string; desk_score: number | null; signal_score: number | null }[];
-  operator: boolean;
+  children: TestLink[];
 }
 
 export interface SystemReport {
   operator: boolean;
   stop: { stopped: boolean; reason: string | null };
-  sends: { today: number; cap: number; mode: string; live: boolean };
+  sends: { today: number; cap: number; live: boolean };
   spend: { todayUsd: number; totalUsd: number; budgetUsd: number };
-  llm: { calls: number; failed: number; costUsd: number; callsToday: number; costTodayUsd: number };
+  llm: { calls: number; failed: number; costUsd: number; callsToday: number };
   effects: Record<string, number>;
   uncertain: Effect[];
   queue: { queued: number; due: number; running: number; dead: number; oldestDueSeconds: number } | null;
-  deadJobs: { id: string; kind: string; attempts: number; maxAttempts: number; lastError: string | null; finishedAt: string | null; test: { id: string; slug: string | null; idea: string | null } | null }[] | null;
+  deadJobs: { id: string; kind: string; attempts: number; maxAttempts: number; lastError: string | null; finishedAt: string | null; test: TestRef | null }[] | null;
   breakers: { provider: string; open: boolean; openUntil: string | null; recentFailures: number; updatedAt: string }[] | null;
   time: string;
 }
@@ -375,17 +297,15 @@ export interface BatchMessage {
   subject: string | null;
   body: string;
   status: string;
-  channel: string;
-  trackedUrl: string;
-  recipient: { name: string | null; title: string | null; company: string | null; email: string | null; country: string | null; linkedin_url: string | null } | null;
+  recipient: { name: string | null; title: string | null; company: string | null; email: string | null } | null;
   variant: { id: string; label: string; angle: string } | null;
 }
 export type ApprovalDetail = Omit<Approval, 'payload_json'> & {
-  test: { id: string; slug: string; idea: string; status: string } | null;
+  test: { slug: string; idea: string } | null;
   batch: {
     messages: BatchMessage[];
-    variants: { id: string; label: string; angle: string; subject: string; body: string }[];
-    page: { id: string; title: string; slug: string; url: string } | null;
+    variants: { id: string; label: string; angle: string }[];
+    page: { title: string; url: string } | null;
     heldCount: number;
     /** The mailbox it was drafted to go from; null when the test had none. */
     sender: BatchSender | null;
@@ -396,14 +316,13 @@ export type ApprovalDetail = Omit<Approval, 'payload_json'> & {
 };
 
 export interface Status {
-  sendMode: 'dry_run' | 'instantly';
   live: boolean;
   /** The reason all sending is stopped, or null when it is not. */
   sendingStopped: string | null;
-  limits: { dailySendCap: number; batchSize: number; testBudgetUsd: number; maxCycles: number; signalWindowHours: number; maxInMarket: number; takeoffMinSent: number; takeoffBar: number; maxBulkIdeas: number };
+  limits: { dailySendCap: number; batchSize: number; testBudgetUsd: number; maxCycles: number; maxInMarket: number; takeoffMinSent: number; takeoffBar: number; maxBulkIdeas: number };
   sentToday: number;
   keys: { anthropic: boolean; exa: boolean; apollo: boolean; instantly: boolean };
-  sending: { sendingAccount: boolean; sharedSender: 'allow' | 'refuse'; protectedDomains: number; readyMailboxes: number; postalAddress: boolean; senderName: boolean; missing: string[] };
+  sending: { missing: string[] };
   auth: 'token' | 'loopback';
   workspace: string;
   /** True when this session may change what every workspace shares: the queue, circuit breakers, the stop switch. */
@@ -411,7 +330,6 @@ export interface Status {
   pendingApprovals: number;
   /** Ideas from the market that nobody has started or dismissed. */
   newIdeas?: number;
-  time: string;
 }
 
 export type LearningRow = Learning & { test_slug: string | null; test_idea: string | null };
@@ -472,15 +390,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         : 'This page loaded but could not reach its own API. If this address sits behind a login (a Vercel preview or team address does), open the public address of the deployment instead.',
     );
   }
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch {
-    /* not JSON */
-  }
+  const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const message = data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string' ? (data as { error: string }).error : `Request failed (${res.status})`;
-    throw new ApiError(res.status, message);
+    const error = (data as { error?: unknown } | null)?.error;
+    throw new ApiError(res.status, typeof error === 'string' ? error : `Request failed (${res.status})`);
   }
   return data as T;
 }
@@ -508,7 +421,6 @@ export function usePoll<T>(path: string | null, everyMs = 4000, keep = false): {
   useEffect(() => {
     if (!path) return;
     let stopped = false;
-    let timer: number | undefined;
     const load = async () => {
       if (document.visibilityState === 'hidden') return;
       try {
@@ -524,10 +436,8 @@ export function usePoll<T>(path: string | null, everyMs = 4000, keep = false): {
       }
     };
     void load();
-    timer = window.setInterval(load, everyMs);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
+    const timer = window.setInterval(load, everyMs);
+    const onVisible = () => document.visibilityState === 'visible' && void load();
     const onToken = () => void load();
     document.addEventListener('visibilitychange', onVisible);
     listeners.add(onToken);
