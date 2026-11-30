@@ -35,16 +35,14 @@ describe('workspace tokens', () => {
     const b = await createToken('ci');
     assert.match(a.token, /^pvt_[A-Za-z0-9_-]{43}$/);
     assert.notEqual(a.token, b.token);
-    assert.equal(a.label, 'my laptop');
-    assert.equal(a.workspaceId, 'ws_default');
+    assert.deepEqual([a.label, a.workspaceId], ['my laptop', 'ws_default']);
 
     const rows = await all<Record<string, string | null>>('SELECT * FROM api_tokens ORDER BY created_at, id');
     assert.equal(rows.length, 2);
     const stored = rows.find((r) => r.id === a.id)!;
     assert.equal(stored.token_hash, hashToken(a.token));
     assert.match(stored.token_hash!, /^[0-9a-f]{64}$/);
-    assert.ok(!JSON.stringify(rows).includes(a.token), 'the token itself is nowhere in the table');
-    assert.ok(!JSON.stringify(rows).includes(a.token.slice(4)));
+    assert.ok(!JSON.stringify(rows).includes(a.token.slice(4)), 'the token itself is nowhere in the table');
 
     // The listing never carries a hash either.
     const listed = await listTokens();
@@ -66,10 +64,7 @@ describe('workspace tokens', () => {
   test('a token is found by its value until it is revoked', async () => {
     const t = await createToken('one');
     assert.equal((await findToken(t.token))!.id, t.id);
-    assert.equal(await findToken(t.token + 'x'), undefined);
-    assert.equal(await findToken(t.token.slice(0, -1)), undefined);
-    assert.equal(await findToken(''), undefined);
-    assert.equal(await findToken('x'.repeat(5000)), undefined);
+    for (const wrong of [t.token + 'x', t.token.slice(0, -1), '', 'x'.repeat(5000)]) assert.equal(await findToken(wrong), undefined, wrong.slice(0, 12));
     assert.equal(await revokeToken(t.id), true);
     assert.equal(await revokeToken(t.id), false, 'already revoked');
     assert.equal(await revokeToken('tok_missing'), false);
@@ -77,10 +72,8 @@ describe('workspace tokens', () => {
   });
 
   test('secrets are compared whole, whatever their lengths', () => {
-    assert.equal(secretsEqual('correct-horse', 'correct-horse'), true);
-    assert.equal(secretsEqual('correct-horse', 'correct-hors'), false);
-    assert.equal(secretsEqual('', 'correct-horse'), false);
-    assert.equal(secretsEqual('a', 'a'.repeat(1000)), false);
+    const cases: [string, string, boolean][] = [['correct-horse', 'correct-horse', true], ['correct-horse', 'correct-hors', false], ['', 'correct-horse', false], ['a', 'a'.repeat(1000), false]];
+    for (const [a, b, same] of cases) assert.equal(secretsEqual(a, b), same, `${a} ${b.slice(0, 12)}`);
   });
 });
 
@@ -89,10 +82,8 @@ describe('who a request is', () => {
     const r = await ask();
     assert.equal(r.status, 200);
     assert.deepEqual(r.json, { workspaceId: 'ws_default', via: 'loopback', operator: true });
-    assert.equal((await ask({}, from('203.0.113.9'))).status, 403);
-    assert.equal((await ask({ 'x-forwarded-for': '1.2.3.4' })).status, 403);
-    assert.equal((await ask({ host: 'pivot.example.com' })).status, 403);
-    assert.equal((await ask({}, from('127.0.0.1.evil'))).status, 403);
+    const refused: [Record<string, string>, object?][] = [[{}, from('203.0.113.9')], [{ 'x-forwarded-for': '1.2.3.4' }], [{ host: 'pivot.example.com' }], [{}, from('127.0.0.1.evil')]];
+    for (const [headers, env] of refused) assert.equal((await ask(headers, env)).status, 403, JSON.stringify([headers, env]));
   });
 
   test('a workspace token scopes the request to its workspace, from anywhere, and is not an operator', async () => {
@@ -122,9 +113,9 @@ describe('who a request is', () => {
   test('a token does not excuse a cross-origin write', async () => {
     const t = await createToken('one');
     const auth = { authorization: `Bearer ${t.token}` };
-    assert.equal((await ask({ ...auth, origin: 'https://evil.example' }, from('127.0.0.1'), 'POST')).status, 403);
-    assert.equal((await ask({ ...auth, 'sec-fetch-site': 'cross-site' }, from('127.0.0.1'), 'POST')).status, 403);
-    assert.equal((await ask({ ...auth, origin: 'http://localhost:4747' }, from('127.0.0.1'), 'POST')).status, 200);
+    for (const [h, status] of [[{ origin: 'https://evil.example' }, 403], [{ 'sec-fetch-site': 'cross-site' }, 403], [{ origin: 'http://localhost:4747' }, 200]] as const) {
+      assert.equal((await ask({ ...auth, ...h }, undefined, 'POST')).status, status, JSON.stringify(h));
+    }
     assert.equal((await ask(auth, from('203.0.113.9'), 'POST')).status, 200, 'a non-browser client sends no Origin');
   });
 });

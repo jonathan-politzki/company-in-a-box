@@ -42,11 +42,8 @@ export interface ApiTokenRow {
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** Constant-time comparison. Both sides are hashed first, so length leaks nothing either. */
-export function secretsEqual(given: string, expected: string): boolean {
-  const a = createHash('sha256').update(given).digest();
-  const b = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(a, b);
-}
+export const secretsEqual = (given: string, expected: string): boolean =>
+  timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(expected).digest());
 
 // ---------- workspace tokens ----------
 
@@ -116,20 +113,22 @@ function crossOriginRefusal(c: Context): Refusal | null {
   const site = c.req.header('sec-fetch-site');
   if (site && site !== 'same-origin' && site !== 'none') return no;
   const origin = c.req.header('origin');
-  if (origin !== undefined) {
-    let originHost = '';
-    try {
-      originHost = new URL(origin).host;
-    } catch {
-      /* "null" or malformed: refuse */
-    }
-    if (!originHost || originHost.toLowerCase() !== hostOf(c).toLowerCase()) return no;
+  if (origin === undefined) return null;
+  let originHost = '';
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    /* "null" or malformed: refuse */
   }
-  return null;
+  return originHost && originHost.toLowerCase() === hostOf(c).toLowerCase() ? null : no;
 }
 
+type Answer = { principal: Principal } | { refusal: Refusal };
+const refuse = (status: Refusal['status'], error: string): Answer => ({ refusal: { status, error } });
+const NEED_TOKEN = 'A valid token is required.';
+
 /** Who is asking, or why they are refused. */
-export async function authenticate(c: Context): Promise<{ principal: Principal } | { refusal: Refusal }> {
+export async function authenticate(c: Context): Promise<Answer> {
   const header = c.req.header('authorization') ?? '';
   const given = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim() ?? '';
   const owner = dashboardToken();
@@ -143,26 +142,23 @@ export async function authenticate(c: Context): Promise<{ principal: Principal }
       if (row) principal = { workspaceId: row.workspace_id, via: 'api_token', operator: false, tokenId: row.id };
     }
     // A token that was sent and is wrong is never excused by where the request came from.
-    if (!principal) return { refusal: { status: 401, error: 'A valid token is required.' } };
-  } else if (header.trim()) {
-    return { refusal: { status: 401, error: 'A valid token is required.' } };
-  } else if (owner) {
-    return { refusal: { status: 401, error: 'A valid token is required.' } };
+    if (!principal) return refuse(401, NEED_TOKEN);
+  } else if (header.trim() || owner) {
+    return refuse(401, NEED_TOKEN);
   } else {
     // No token configured and none sent: only a direct request from this machine, addressed to this machine.
     const addr = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
     if (!isLoopbackAddress(addr)) {
-      return { refusal: { status: 403, error: 'The dashboard API only answers this machine. Set PIVOT_DASHBOARD_TOKEN, or use a workspace token, to reach it from elsewhere.' } };
+      return refuse(403, 'The dashboard API only answers this machine. Set PIVOT_DASHBOARD_TOKEN, or use a workspace token, to reach it from elsewhere.');
     }
     if (FORWARD_HEADERS.some((h) => c.req.header(h) !== undefined)) {
-      return { refusal: { status: 403, error: 'This request came through a proxy. Set PIVOT_DASHBOARD_TOKEN to use the dashboard through one.' } };
+      return refuse(403, 'This request came through a proxy. Set PIVOT_DASHBOARD_TOKEN to use the dashboard through one.');
     }
     // Stops another site from reaching the API by pointing its own name at 127.0.0.1.
-    if (!isLocalHostName(hostOf(c))) return { refusal: { status: 403, error: 'The dashboard API only answers requests addressed to localhost.' } };
+    if (!isLocalHostName(hostOf(c))) return refuse(403, 'The dashboard API only answers requests addressed to localhost.');
     principal = { workspaceId: DEFAULT_WORKSPACE, via: 'loopback', operator: true };
   }
 
   const cross = crossOriginRefusal(c);
-  if (cross) return { refusal: cross };
-  return { principal };
+  return cross ? { refusal: cross } : { principal };
 }
