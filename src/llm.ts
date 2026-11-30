@@ -145,7 +145,9 @@ const PLAYBOOK_TOPICS: Record<string, LearningTopic[]> = Object.fromEntries([
 /** The playbook in force, with the workspace's shared learnings on its topics appended (src/memory.ts). */
 export async function loadPlaybook(name: string, workspaceId = 'ws_default'): Promise<string> {
   const text = await currentPlaybook(name);
-  const section = formatLearnings(await learningsFor(PLAYBOOK_TOPICS[name] ?? ALL_TOPICS, undefined, workspaceId));
+  const topics = PLAYBOOK_TOPICS[name] ?? ALL_TOPICS;
+  // learningsFor([]) means "every topic", so a playbook shown no topics must skip the lookup.
+  const section = topics.length ? formatLearnings(await learningsFor(topics, undefined, workspaceId)) : '';
   return section ? `${text}\n\n${section}\n` : `${text}\n`;
 }
 

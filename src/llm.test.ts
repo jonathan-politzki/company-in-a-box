@@ -250,6 +250,7 @@ test('loadPlaybook appends global learnings on its topics, and rejects bad names
   assert.ok(!research.includes('Short pages convert'), 'a page learning is not shown to the research playbook');
   assert.ok((await loadPlaybook('learn')).includes('Short pages convert'));
   assert.ok(!(await loadPlaybook('learn', 'ws_other')).includes('Short pages convert'), 'another workspace does not see it');
+  assert.ok(!(await loadPlaybook('panel-interview')).includes(LEARNINGS_HEADING), 'checks and role-play see no learnings');
   await assert.rejects(loadPlaybook('../.env'), /Bad playbook name/);
   await assert.rejects(loadPlaybook('no-such-playbook'), /No playbook/);
 });
