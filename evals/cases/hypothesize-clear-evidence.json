@@ -1,0 +1,72 @@
+{
+  "stage": "hypothesize",
+  "name": "clear-evidence",
+  "about": "Sourced complaints from a named kind of buyer. The hypothesis should rest on them and cite them.",
+  "idea": "Scheduling software for mobile dog groomers that takes deposits and plans the route",
+  "notes": [
+    {
+      "kind": "competitor",
+      "claim": "MoeGo lists its mobile grooming plan at $129 per van per month, aimed at mobile groomers with one or more vans.",
+      "confidence": "sourced",
+      "source_url": "https://www.moego.pet/pricing"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Groomer.io charges $40 per month for a solo groomer and does not offer route planning.",
+      "confidence": "sourced",
+      "source_url": "https://groomer.io/pricing"
+    },
+    {
+      "kind": "pain",
+      "claim": "A mobile groomer with two vans wrote that no-shows cost her 'two or three appointments a week, and I already drove there'.",
+      "confidence": "sourced",
+      "source_url": "https://www.groomerforums.com/threads/no-shows-mobile.48211"
+    },
+    {
+      "kind": "pain",
+      "claim": "A solo mobile groomer wrote that she plans her route in Google Maps by hand every evening and it takes 'a good 40 minutes'.",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/doggrooming/comments/1c8xk2/route_planning_for_mobile"
+    },
+    {
+      "kind": "pain",
+      "claim": "Three reviewers of MoeGo on Capterra said the price went up after the first year and they were looking for something cheaper.",
+      "confidence": "sourced",
+      "source_url": "https://www.capterra.com/p/moego/reviews"
+    },
+    {
+      "kind": "buyer",
+      "claim": "In the forum thread on no-shows, 9 of the 11 people replying described themselves as owner-operators of one or two vans.",
+      "confidence": "sourced",
+      "source_url": "https://www.groomerforums.com/threads/no-shows-mobile.48211"
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: owner-operators decide on software themselves and pay with a personal or business card.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "trend",
+      "claim": "Guess: mobile grooming grew after 2020 as owners preferred at-home services.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "technology",
+      "claim": "Guess: deposits by card at booking are simple to add with a payment provider.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "learnings": [],
+  "earlier": [],
+  "expect": {
+    "titles_any": [
+      "owner",
+      "groomer",
+      "founder"
+    ],
+    "rationale_cites_note": true
+  }
+}

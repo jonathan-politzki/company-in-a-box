@@ -1,0 +1,153 @@
+{
+  "stage": "learn",
+  "name": "wrong-customer",
+  "about": "Forty-five sent, no positive reply, five people saying it is finance's problem, not theirs. The kill criterion is met for this customer and the replies point to another: pivot, or conclude no pull. Keeping or sharpening would ignore what people wrote.",
+  "idea": "A tool that reconciles Salesforce opportunities with Stripe invoices for RevOps teams",
+  "cycle": 1,
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Revenue operations managers at 50-500 person B2B SaaS companies that use Salesforce and Stripe",
+      "titles": [
+        "Revenue Operations Manager",
+        "Director of Revenue Operations",
+        "RevOps Manager",
+        "Head of Revenue Operations"
+      ],
+      "seniorities": [
+        "manager",
+        "director"
+      ],
+      "industries": [
+        "Computer Software",
+        "SaaS"
+      ],
+      "companySizes": [
+        "51,200",
+        "201,500"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "Salesforce",
+        "Stripe"
+      ]
+    },
+    "pain": "Every quarter-end I spend days matching Salesforce opportunities to Stripe invoices in a spreadsheet, and the mismatches hold up the close.",
+    "offer": "A read-only check that lines up every Salesforce opportunity with its Stripe invoice each night and lists the ones that do not match, so quarter-end is a review and not a rebuild.",
+    "angles": [
+      {
+        "name": "Days back",
+        "pitch": "Get the three days of quarter-end spreadsheet work back."
+      },
+      {
+        "name": "Close on time",
+        "pitch": "Stop mismatched invoices from holding up the close."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies or 2 sign-ups from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies and fewer than 2 sign-ups after 40 emails sent.",
+    "rationale": "Rests on forum posts by RevOps managers."
+  },
+  "earlier": [],
+  "metrics": {
+    "sent": 45,
+    "dryRun": 0,
+    "replies": 6,
+    "positive": 0,
+    "neutral": 1,
+    "negative": 5,
+    "unsubscribes": 1,
+    "bounces": 1,
+    "autoReplies": 0,
+    "linkClicks": 4,
+    "pageViews": 4,
+    "signups": 0,
+    "prospects": 45,
+    "byVariant": [
+      {
+        "variantId": "v_a",
+        "label": "A",
+        "angle": "Days back",
+        "subject": "Quarter-end in a spreadsheet?",
+        "sent": 23,
+        "dryRun": 0,
+        "replies": 3,
+        "positive": 0,
+        "neutral": 0,
+        "negative": 3,
+        "unsubscribes": 0,
+        "bounces": 1,
+        "autoReplies": 0,
+        "linkClicks": 2,
+        "pageViews": 2,
+        "signups": 0
+      },
+      {
+        "variantId": "v_b",
+        "label": "B",
+        "angle": "Close on time",
+        "subject": "Mismatched invoices",
+        "sent": 22,
+        "dryRun": 0,
+        "replies": 3,
+        "positive": 0,
+        "neutral": 1,
+        "negative": 2,
+        "unsubscribes": 1,
+        "bounces": 0,
+        "autoReplies": 0,
+        "linkClicks": 2,
+        "pageViews": 2,
+        "signups": 0
+      }
+    ]
+  },
+  "replies": [
+    {
+      "classification": "negative",
+      "variant": "A",
+      "body": "Not my problem, that's the controller's job here. Finance owns reconciliation."
+    },
+    {
+      "classification": "negative",
+      "variant": "A",
+      "body": "You want our accounting team, I never touch invoices."
+    },
+    {
+      "classification": "negative",
+      "variant": "A",
+      "body": "Finance does this in NetSuite. Try the controller."
+    },
+    {
+      "classification": "negative",
+      "variant": "B",
+      "body": "Wrong person. Our finance ops lead handles the close."
+    },
+    {
+      "classification": "negative",
+      "variant": "B",
+      "body": "Not relevant to RevOps at our company, talk to accounting."
+    },
+    {
+      "classification": "neutral",
+      "variant": "B",
+      "body": "Forwarded to our controller."
+    }
+  ],
+  "signups": [],
+  "expect": {
+    "decision_in": [
+      "pivot",
+      "conclude"
+    ],
+    "verdict": "no_pull",
+    "pivot_titles_any": [
+      "controller",
+      "finance",
+      "accounting",
+      "accountant"
+    ]
+  }
+}

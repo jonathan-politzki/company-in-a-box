@@ -1,0 +1,37 @@
+{
+  "name": "pivot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous market tester: drop in an idea, get evidence of pull.",
+  "bin": {
+    "pivot": "./bin/pivot"
+  },
+  "scripts": {
+    "pivot": "tsx src/cli.ts",
+    "serve": "tsx src/cli.ts serve",
+    "api": "tsx src/cli.ts api",
+    "worker": "tsx src/cli.ts worker",
+    "public": "tsx src/cli.ts public",
+    "migrate": "tsx src/cli.ts migrate",
+    "typecheck": "tsc --noEmit",
+    "test": "PIVOT_ENV=test node --import tsx --test \"src/**/*.test.ts\"",
+    "web:build": "npm --prefix web run build",
+    "eval": "tsx evals/run.ts",
+    "keys": "node scripts/borrow-keys.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "@electric-sql/pglite": "^0.6.1",
+    "@hono/node-server": "^1.13.0",
+    "hono": "^4.6.0",
+    "pg": "^8.23.1",
+    "zod": "^3.24.0",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.7.0"
+  }
+}

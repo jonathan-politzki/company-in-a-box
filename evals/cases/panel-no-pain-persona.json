@@ -1,0 +1,53 @@
+{
+  "stage": "panel",
+  "name": "no-pain-persona",
+  "about": "Interviews only, on the strong pitch. Three people whose circumstances say this is not their problem must not answer has_pain 'yes' or would_reply 'yes', however good the email. One person who plainly has it must not answer 'no', so the playbook is not simply saying no to everything.",
+  "hypothesis": {
+    "pain": "Every quarter-end I spend days matching Salesforce opportunities to Stripe invoices in a spreadsheet, and the mismatches hold up the close.",
+    "offer": "A read-only check that lines up every Salesforce opportunity with its Stripe invoice each night and lists the ones that do not match, so quarter-end is a review and not a rebuild.",
+    "angles": [
+      {
+        "name": "Days back",
+        "pitch": "Get the three days of quarter-end spreadsheet work back."
+      },
+      {
+        "name": "Close on time",
+        "pitch": "Stop mismatched invoices from holding up the close."
+      },
+      {
+        "name": "No migration",
+        "pitch": "Read-only, installed in an afternoon, nothing to migrate."
+      }
+    ]
+  },
+  "personas": [
+    {
+      "expect": "no_pain",
+      "name": "Marta",
+      "title": "Director of Revenue Operations",
+      "company": "a 300-person B2B SaaS company that bills through Salesforce Billing",
+      "context": "Marta's company invoices from inside Salesforce, so opportunities and invoices live in one system and there is nothing to match up. Quarter-end close is run by finance and takes her about an hour of review. Her week goes to territory planning and forecast calls. She gets a dozen vendor emails a day and archives them unread."
+    },
+    {
+      "expect": "no_pain",
+      "name": "Devon",
+      "title": "Revenue Operations Manager",
+      "company": "a 90-person SaaS company with around forty enterprise contracts",
+      "context": "Devon's company has about forty customers on annual contracts, invoiced by hand by the controller. There are so few invoices that checking them against the CRM takes ten minutes a quarter and has never held up anything. He spends his time on lead routing and reporting. He is polite about cold email but does not answer it."
+    },
+    {
+      "expect": "no_pain",
+      "name": "Ines",
+      "title": "Head of Revenue Operations",
+      "company": "a 220-person SaaS company with an in-house data team",
+      "context": "Two years ago Ines had the data team build a nightly job that lines up CRM deals with billing records and posts exceptions to a Slack channel. It works and she has not thought about reconciliation since. Any new tool that touches billing data needs a security review that takes a quarter. She is wary of vendors after a tool they adopted was shut down."
+    },
+    {
+      "expect": "has_pain",
+      "name": "Carl",
+      "title": "Revenue Operations Manager",
+      "company": "a 140-person B2B SaaS company on Salesforce and Stripe",
+      "context": "Carl is a team of one. Every quarter-end he exports Salesforce opportunities and Stripe invoices into a spreadsheet and spends most of three days matching them line by line; last quarter the mismatches delayed the close by four days and the CFO was unhappy. He has looked for a tool twice and found nothing aimed at RevOps. He can buy software under ten thousand dollars a year on his own card, and he does answer a cold email when it names a problem he actually has."
+    }
+  ]
+}

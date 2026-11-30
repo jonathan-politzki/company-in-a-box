@@ -1,0 +1,20 @@
+# Nothing personal, secret or rebuilt goes into the build context.
+.git
+.github
+.env
+.env.*
+data
+companies
+node_modules
+web/node_modules
+web/dist
+docs
+scripts
+*.md
+!playbooks/*.md
+**/*.test.ts
+**/*.log
+.DS_Store
+Dockerfile
+docker-compose.yml
+.dockerignore

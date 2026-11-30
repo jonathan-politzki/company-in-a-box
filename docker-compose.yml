@@ -1,0 +1,167 @@
+# Pivot on one machine: Postgres, a one-shot migration, the API, the public
+# edge and workers. See docs/DEPLOY.md.
+#
+#   docker compose up -d --build                  start everything
+#   docker compose up -d --scale worker=3         more workers
+#   docker compose run --rm api list              any `pivot` command
+#   docker compose logs -f worker                 logs (one JSON object per line)
+#
+# Configuration comes from one env file, .env by default (PIVOT_ENV_FILE picks
+# another). It must set POSTGRES_PASSWORD (letters and digits only, since it
+# goes into a URL: `openssl rand -hex 24`) and the variables in docs/DEPLOY.md.
+#
+# Nothing here listens on a public address. The public edge (8080) and the API
+# (4747) are bound to this machine only. Put a TLS proxy in front of the public
+# edge; reach the API through an SSH tunnel or a private network. Never expose
+# the API or Postgres.
+
+name: pivot
+
+x-pivot: &pivot
+  image: pivot:${PIVOT_IMAGE_TAG:-local}
+  build:
+    context: .
+  env_file:
+    - ${PIVOT_ENV_FILE:-.env}
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+# Set after env_file, so the file cannot point a container at another database
+# or switch production checks off by accident.
+x-pivot-env: &pivot-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  DATABASE_URL: postgres://pivot:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the env file}@postgres:5432/pivot
+
+x-after-migrate: &after-migrate
+  postgres:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pivot
+      POSTGRES_DB: pivot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the env file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No ports: only the other services reach it, over the compose network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pivot -d pivot -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    shm_size: 256m
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  # Applies migrations and exits. Everything else waits for it to succeed.
+  migrate:
+    <<: *pivot
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      <<: *pivot-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+  # The dashboard and its API. For you only: bound to this machine.
+  api:
+    <<: *pivot
+    command: ["api"]
+    environment:
+      <<: *pivot-env
+      PORT: "4747"
+    ports:
+      - "127.0.0.1:${PIVOT_API_PORT:-4747}:4747"
+    volumes:
+      - playbooks:/app/playbooks
+    depends_on: *after-migrate
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+  # The only part strangers reach: pages, tracked links, sign-ups, webhooks.
+  # Bound to this machine; the TLS proxy on the host forwards to it.
+  public:
+    <<: *pivot
+    command: ["public"]
+    environment:
+      <<: *pivot-env
+      PUBLIC_PORT: "8080"
+      PUBLIC_HOST: 0.0.0.0
+      # The proxy in front is the only thing that can reach this port, so its
+      # X-Forwarded-* headers are believed (rate limits per visitor, custom domains).
+      PIVOT_TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:${PIVOT_PUBLIC_PORT:-8080}:8080"
+    depends_on: *after-migrate
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+  # Runs the stages. Scale with: docker compose up -d --scale worker=N
+  worker:
+    <<: *pivot
+    command: ["worker"]
+    environment:
+      <<: *pivot-env
+    volumes:
+      - playbooks:/app/playbooks
+    depends_on: *after-migrate
+    # Longer than the worker's own 30 seconds of grace, so a stage that is
+    # nearly done can finish before the container is killed.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+
+volumes:
+  # The database. Back it up (scripts/backup.sh); losing it loses every test.
+  pgdata:
+  # Playbooks, shared by the API (which writes an approved change) and the
+  # workers (which read it). Starts as a copy of the image's playbooks and is
+  # NOT replaced by a new image: see "Playbooks in containers" in docs/DEPLOY.md.
+  playbooks:

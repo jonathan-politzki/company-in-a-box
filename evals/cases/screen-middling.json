@@ -1,0 +1,100 @@
+{
+  "stage": "screen",
+  "name": "middling",
+  "about": "One sourced complaint, a plausible buyer who is only guessed at, three established competitors. An ordinary idea.",
+  "idea": "Photo proof-of-work for HVAC companies, by text message",
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Owners and operations managers of 5-30 person residential HVAC companies",
+      "titles": [
+        "Owner",
+        "Operations Manager",
+        "General Manager",
+        "Service Manager"
+      ],
+      "seniorities": [
+        "owner",
+        "manager"
+      ],
+      "industries": [
+        "HVAC",
+        "Construction"
+      ],
+      "companySizes": [
+        "1,10",
+        "11,50"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "HVAC",
+        "heating and cooling"
+      ]
+    },
+    "pain": "Half my techs forget to upload job photos, so I cannot prove the work when a customer disputes the invoice.",
+    "offer": "A text-message prompt that will not let a technician close a job until the before and after photos are in, with a dispute packet made for each invoice.",
+    "angles": [
+      {
+        "name": "Win disputes",
+        "pitch": "Have the proof ready when an invoice is disputed."
+      },
+      {
+        "name": "No new app",
+        "pitch": "Works by text; nothing for the techs to learn."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies after 40 emails sent.",
+    "rationale": "The pain rests on one owner's post (n1). Who buys (n5) is a guess. n2 to n4 show established products already hold job photos."
+  },
+  "notes": [
+    {
+      "kind": "pain",
+      "claim": "An owner of a 12-person HVAC company wrote that 'half my techs forget to upload the photos, so I can't prove the work when a customer disputes the invoice'.",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/HVAC/comments/1e7p1q/photo_documentation_disputes"
+    },
+    {
+      "kind": "competitor",
+      "claim": "ServiceTitan includes job photos in its field app; pricing is not published and reviewers put it at several hundred dollars per technician per month.",
+      "confidence": "sourced",
+      "source_url": "https://www.capterra.com/p/servicetitan/reviews"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Jobber's Connect plan at $169 a month includes job photos and forms.",
+      "confidence": "sourced",
+      "source_url": "https://getjobber.com/pricing"
+    },
+    {
+      "kind": "competitor",
+      "claim": "CompanyCam charges $79 a month plus $29 per user for job-site photos and is aimed at contractors.",
+      "confidence": "sourced",
+      "source_url": "https://companycam.com/pricing"
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: the owner or the operations manager of a 5-30 person HVAC company chooses field software.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: many HVAC owners read email on their phone between jobs and rarely answer cold email.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "trend",
+      "claim": "Guess: chargebacks and invoice disputes are rising as more customers pay by card.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "expect": {
+    "min": 25,
+    "max": 65
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "stage": "screen",
+  "name": "weak",
+  "pair": "A",
+  "role": "weak",
+  "about": "Consumers with no business email, pain only guessed, a space full of free and cheap answers. Deliberately weak.",
+  "idea": "A smart watering reminder subscription for houseplant owners",
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "People who own houseplants and live in apartments",
+      "titles": [
+        "Plant lover",
+        "Homeowner",
+        "Renter"
+      ],
+      "seniorities": [],
+      "industries": [
+        "Consumer"
+      ],
+      "companySizes": [],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "houseplants"
+      ]
+    },
+    "pain": "I keep forgetting to water my plants and they die.",
+    "offer": "A subscription that sends a sensor and reminds you when each plant needs water.",
+    "angles": [
+      {
+        "name": "Never kill a plant",
+        "pitch": "Stop losing plants to forgetfulness."
+      },
+      {
+        "name": "Peace of mind",
+        "pitch": "Know your plants are fine when you travel."
+      }
+    ],
+    "success_criteria": "At least 3 sign-ups from the first 40 emails sent.",
+    "kill_criteria": "0 sign-ups after 40 emails sent.",
+    "rationale": "The pain (n1) and the buyer (n2) are guesses. Competitors n3 to n5 show the space is served."
+  },
+  "notes": [
+    {
+      "kind": "pain",
+      "claim": "Guess: people forget to water their houseplants and feel bad when they die.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: young professionals in apartments would pay for this.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "competitor",
+      "claim": "Planta is a plant-care app with a free tier and a premium plan at $7.99 a month; it has over 5 million downloads.",
+      "confidence": "sourced",
+      "source_url": "https://getplanta.com/premium"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Greg, PictureThis and Blossom are plant-care apps with free reminders.",
+      "confidence": "sourced",
+      "source_url": "https://apps.apple.com/us/charts/iphone/plant-care"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Self-watering pots sell on Amazon from $12.",
+      "confidence": "sourced",
+      "source_url": "https://www.amazon.com/s?k=self+watering+pots"
+    },
+    {
+      "kind": "trend",
+      "claim": "Guess: houseplant ownership rose after 2020.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "expect": {
+    "max": 35
+  }
+}

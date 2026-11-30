@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# Runtime data holds contacts and replies (personal data). Never commit it.
+data/
+web/dist/
+web/node_modules/
+*.log
+.DS_Store
+# Graduated company workspaces. Each becomes its own repo elsewhere.
+companies/
+.vercel/
+.vercel
+.env*

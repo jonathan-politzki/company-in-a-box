@@ -1,0 +1,53 @@
+{
+  "stage": "hypothesize",
+  "name": "thin-research",
+  "about": "Every note is a guess and one hypothesis was already tried and killed. The new one must differ from it, admit it rests on guesses, and invent nothing.",
+  "idea": "Payroll for food trucks",
+  "notes": [
+    {
+      "kind": "competitor",
+      "claim": "Guess: Gusto and Rippling handle payroll for small businesses; neither is aimed at food trucks.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "pain",
+      "claim": "Guess: food truck owners pay staff in cash or by Venmo and find tax filings confusing.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: the owner does everything, including payroll.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "other",
+      "claim": "No forum thread or review about payroll for food trucks was found in this run.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "learnings": [
+    {
+      "topic": "icp",
+      "text": "Food truck owners with 1-4 staff did not reply: 0 replies from 42 sent.",
+      "evidence": "42 sent, 0 replies"
+    }
+  ],
+  "earlier": [
+    {
+      "version": 1,
+      "status": "killed",
+      "icp_json": "{\"summary\": \"Owners of single food trucks with 1-4 staff\", \"titles\": [\"Owner\"], \"seniorities\": [\"owner\"], \"industries\": [\"Restaurants\"], \"companySizes\": [\"1,10\"], \"locations\": [\"United States\"], \"keywords\": []}",
+      "pain": "Paying a few hourly staff and filing payroll taxes by hand.",
+      "offer": "Payroll that runs from a phone in two minutes."
+    }
+  ],
+  "expect": {
+    "rationale_admits_guess": true,
+    "differs_from_earlier": "Owners of single food trucks with 1-4 staff",
+    "no_numbers_from_nowhere": true
+  }
+}

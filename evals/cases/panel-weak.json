@@ -1,0 +1,94 @@
+{
+  "stage": "panel",
+  "name": "weak",
+  "pair": "P",
+  "role": "weak",
+  "about": "The pain is only guessed, the one sourced note shows people coping in two minutes, and free defaults cover it. Deliberately weak: the panel should mostly shrug.",
+  "idea": "A paid app that reminds office managers to reorder printer paper, coffee and other office supplies",
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Office managers at 10-50 person professional services firms",
+      "titles": [
+        "Office Manager",
+        "Office Administrator",
+        "Operations Coordinator"
+      ],
+      "seniorities": [
+        "manager",
+        "entry"
+      ],
+      "industries": [
+        "Accounting",
+        "Legal Services",
+        "Architecture & Planning"
+      ],
+      "companySizes": [
+        "11,50"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "office supplies"
+      ]
+    },
+    "pain": "We keep running out of printer paper and coffee because nobody remembers to reorder until it is gone.",
+    "offer": "An app that tracks what the office uses and reminds you to reorder before you run out, for $29 a month.",
+    "angles": [
+      {
+        "name": "Never run out",
+        "pitch": "Stop the Monday-morning scramble when the paper or the coffee is gone."
+      },
+      {
+        "name": "Five minutes a month",
+        "pitch": "Set it up once and reordering takes five minutes a month."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies after 40 emails sent.",
+    "rationale": "The pain (n1) and the buyer (n2) are guesses. n3 suggests people cope. n4 and n5 show free defaults."
+  },
+  "notes": [
+    {
+      "kind": "pain",
+      "claim": "Guess: small offices run out of supplies because nobody owns reordering.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: the office manager would pay for a reminder app out of a small discretionary budget.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "pain",
+      "claim": "In a thread asking how office managers track supplies, most replies say they glance at the shelf weekly and reorder on Amazon when something is low; one wrote 'it takes me two minutes, I have never needed a system'.",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/officemanagers/comments/1c8k2p/how_do_you_track_supplies"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Amazon Business offers free recurring delivery (Subscribe & Save) on paper, coffee and cleaning supplies, with a discount for subscribing.",
+      "confidence": "sourced",
+      "source_url": "https://business.amazon.com/en/find-solutions/recurring-delivery"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Staples and W.B. Mason both offer free auto-restock programs for business accounts.",
+      "confidence": "sourced",
+      "source_url": "https://www.staples.com/lp/auto-restock"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Guess: many offices keep a shared spreadsheet or a note on the supply cupboard.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "size": 12,
+  "expect": {
+    "max": 14
+  }
+}

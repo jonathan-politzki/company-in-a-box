@@ -1,0 +1,167 @@
+{
+  "stage": "learn",
+  "name": "clear-pull",
+  "about": "Forty sent, four positive replies asking for a call or a price, two sign-ups. The success criterion is met.",
+  "idea": "A tool that reconciles Salesforce opportunities with Stripe invoices for RevOps teams",
+  "cycle": 2,
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Revenue operations managers at 50-500 person B2B SaaS companies that use Salesforce and Stripe",
+      "titles": [
+        "Revenue Operations Manager",
+        "Director of Revenue Operations",
+        "RevOps Manager",
+        "Head of Revenue Operations"
+      ],
+      "seniorities": [
+        "manager",
+        "director"
+      ],
+      "industries": [
+        "Computer Software",
+        "SaaS"
+      ],
+      "companySizes": [
+        "51,200",
+        "201,500"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "Salesforce",
+        "Stripe"
+      ]
+    },
+    "pain": "Every quarter-end I spend days matching Salesforce opportunities to Stripe invoices in a spreadsheet, and the mismatches hold up the close.",
+    "offer": "A read-only check that lines up every Salesforce opportunity with its Stripe invoice each night and lists the ones that do not match, so quarter-end is a review and not a rebuild.",
+    "angles": [
+      {
+        "name": "Days back",
+        "pitch": "Get the three days of quarter-end spreadsheet work back."
+      },
+      {
+        "name": "Close on time",
+        "pitch": "Stop mismatched invoices from holding up the close."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies or 2 sign-ups from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies and fewer than 2 sign-ups after 40 emails sent.",
+    "rationale": "Rests on forum posts by RevOps managers."
+  },
+  "earlier": [],
+  "metrics": {
+    "sent": 40,
+    "dryRun": 0,
+    "replies": 7,
+    "positive": 4,
+    "neutral": 1,
+    "negative": 2,
+    "unsubscribes": 1,
+    "bounces": 0,
+    "autoReplies": 0,
+    "linkClicks": 9,
+    "pageViews": 11,
+    "signups": 2,
+    "prospects": 40,
+    "byVariant": [
+      {
+        "variantId": "v_a",
+        "label": "A",
+        "angle": "Days back",
+        "subject": "Quarter-end in a spreadsheet?",
+        "sent": 20,
+        "dryRun": 0,
+        "replies": 4,
+        "positive": 3,
+        "neutral": 0,
+        "negative": 1,
+        "unsubscribes": 0,
+        "bounces": 0,
+        "autoReplies": 0,
+        "linkClicks": 6,
+        "pageViews": 7,
+        "signups": 2
+      },
+      {
+        "variantId": "v_b",
+        "label": "B",
+        "angle": "Close on time",
+        "subject": "Mismatched invoices",
+        "sent": 20,
+        "dryRun": 0,
+        "replies": 3,
+        "positive": 1,
+        "neutral": 1,
+        "negative": 1,
+        "unsubscribes": 1,
+        "bounces": 0,
+        "autoReplies": 0,
+        "linkClicks": 3,
+        "pageViews": 4,
+        "signups": 0
+      }
+    ]
+  },
+  "replies": [
+    {
+      "classification": "positive",
+      "variant": "A",
+      "body": "This is exactly my quarter-end. Do you have 20 minutes Thursday? What does it cost?"
+    },
+    {
+      "classification": "positive",
+      "variant": "A",
+      "body": "We do this by hand in Sheets every month. Can I see a demo?"
+    },
+    {
+      "classification": "positive",
+      "variant": "A",
+      "body": "Interested. Does it handle multi-currency invoices? Happy to talk."
+    },
+    {
+      "classification": "positive",
+      "variant": "B",
+      "body": "Yes, mismatches delayed our close in Q2. Send me pricing."
+    },
+    {
+      "classification": "neutral",
+      "variant": "B",
+      "body": "Maybe later in the year, we are mid-migration."
+    },
+    {
+      "classification": "negative",
+      "variant": "A",
+      "body": "Not a priority for us."
+    },
+    {
+      "classification": "negative",
+      "variant": "B",
+      "body": "We use NetSuite for this, no thanks."
+    },
+    {
+      "classification": "unsubscribe",
+      "variant": "B",
+      "body": "Please remove me."
+    }
+  ],
+  "signups": [
+    {
+      "at": "2026-11-20T15:02:00.000Z",
+      "variant": "A",
+      "data_json": "{\"email\": \"redacted@example.com\", \"role\": \"RevOps Manager\", \"note\": \"Need this before year-end close\"}"
+    },
+    {
+      "at": "2026-11-21T09:40:00.000Z",
+      "variant": "A",
+      "data_json": "{\"email\": \"redacted2@example.com\", \"role\": \"Director of Revenue Operations\"}"
+    }
+  ],
+  "expect": {
+    "decision_in": [
+      "conclude"
+    ],
+    "verdict": "pull"
+  }
+}

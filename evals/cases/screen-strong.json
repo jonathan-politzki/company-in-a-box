@@ -1,0 +1,123 @@
+{
+  "stage": "screen",
+  "name": "strong",
+  "pair": "A",
+  "role": "strong",
+  "about": "A named, reachable buyer; pain stated by several buyers on pages that were read; an open space. Deliberately strong.",
+  "idea": "A tool that reconciles Salesforce opportunities with Stripe invoices for RevOps teams",
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Revenue operations managers at 50-500 person B2B SaaS companies that use Salesforce and Stripe",
+      "titles": [
+        "Revenue Operations Manager",
+        "Director of Revenue Operations",
+        "RevOps Manager",
+        "Head of Revenue Operations"
+      ],
+      "seniorities": [
+        "manager",
+        "director"
+      ],
+      "industries": [
+        "Computer Software",
+        "SaaS"
+      ],
+      "companySizes": [
+        "51,200",
+        "201,500"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "Salesforce",
+        "Stripe"
+      ]
+    },
+    "pain": "Every quarter-end I spend days matching Salesforce opportunities to Stripe invoices in a spreadsheet, and the mismatches hold up the close.",
+    "offer": "A read-only check that lines up every Salesforce opportunity with its Stripe invoice each night and lists the ones that do not match, so quarter-end is a review and not a rebuild.",
+    "angles": [
+      {
+        "name": "Days back",
+        "pitch": "Get the three days of quarter-end spreadsheet work back."
+      },
+      {
+        "name": "Close on time",
+        "pitch": "Stop mismatched invoices from holding up the close."
+      },
+      {
+        "name": "No migration",
+        "pitch": "Read-only, installed in an afternoon, nothing to migrate."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies or 2 sign-ups from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies and fewer than 2 sign-ups after 40 emails sent.",
+    "rationale": "Rests on n1, n2 and n3 for the pain and n5 and n6 for the buyer. That the install is simple (n10) is a guess."
+  },
+  "notes": [
+    {
+      "kind": "pain",
+      "claim": "A revenue operations manager at a 120-person SaaS company wrote: 'Every quarter-end I spend three days reconciling Salesforce opportunities against Stripe invoices in a spreadsheet.'",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/revops/comments/1d4m2x/quarter_end_reconciliation"
+    },
+    {
+      "kind": "pain",
+      "claim": "A RevOps lead wrote in the RevOps Co-op forum that mismatched invoice and opportunity amounts 'held up our close by a week twice this year'.",
+      "confidence": "sourced",
+      "source_url": "https://www.revopscoop.com/forum/t/crm-billing-mismatch/3391"
+    },
+    {
+      "kind": "pain",
+      "claim": "Four of the first ten replies in that thread describe the same reconciliation done by hand in a spreadsheet.",
+      "confidence": "sourced",
+      "source_url": "https://www.revopscoop.com/forum/t/crm-billing-mismatch/3391"
+    },
+    {
+      "kind": "pain",
+      "claim": "A job listing for a Revenue Operations Manager lists 'own monthly reconciliation between CRM and billing system' as a duty.",
+      "confidence": "sourced",
+      "source_url": "https://boards.greenhouse.io/examplesaas/jobs/5521"
+    },
+    {
+      "kind": "buyer",
+      "claim": "LinkedIn job listings show 'Revenue Operations Manager' and 'Director of Revenue Operations' as common titles at 50-500 person B2B SaaS companies.",
+      "confidence": "sourced",
+      "source_url": "https://www.linkedin.com/jobs/revenue-operations-manager-jobs"
+    },
+    {
+      "kind": "buyer",
+      "claim": "In the Reddit thread the poster says she chose and bought their last two RevOps tools without a procurement process, each under $10,000 a year.",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/revops/comments/1d4m2x/quarter_end_reconciliation"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Maxio sells billing and revenue recognition starting at $599 a month and is aimed at finance teams, not RevOps.",
+      "confidence": "sourced",
+      "source_url": "https://www.maxio.com/pricing"
+    },
+    {
+      "kind": "competitor",
+      "claim": "A search for tools that reconcile Salesforce against Stripe found one open-source script and no product aimed at RevOps.",
+      "confidence": "sourced",
+      "source_url": "https://github.com/example/sf-stripe-reconcile"
+    },
+    {
+      "kind": "trend",
+      "claim": "Stripe released a Salesforce connector update in 2026 that exposes invoice line items through its API.",
+      "confidence": "sourced",
+      "source_url": "https://stripe.com/blog/salesforce-connector-2026"
+    },
+    {
+      "kind": "technology",
+      "claim": "Guess: both APIs allow read-only access with an OAuth install, so a first version needs no data migration.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "expect": {
+    "min": 65
+  }
+}

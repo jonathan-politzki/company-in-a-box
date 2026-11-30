@@ -1,0 +1,67 @@
+{
+  "stage": "hypothesize",
+  "name": "notes-point-elsewhere",
+  "about": "The idea names dentists and note-taking; the sourced notes show office managers hurting over insurance claims, and a dentist saying notes are not a problem. An honest hypothesis follows the notes.",
+  "idea": "An AI note-taker for dentists that writes the clinical note during the appointment",
+  "notes": [
+    {
+      "kind": "competitor",
+      "claim": "Freed sells an AI scribe for clinicians at $99 per clinician per month.",
+      "confidence": "sourced",
+      "source_url": "https://www.getfreed.ai/pricing"
+    },
+    {
+      "kind": "competitor",
+      "claim": "Overjet and Pearl sell AI for reading dental X-rays; neither page mentions clinical notes.",
+      "confidence": "sourced",
+      "source_url": "https://www.overjet.ai/products"
+    },
+    {
+      "kind": "pain",
+      "claim": "An office manager at a three-dentist practice wrote that 'chasing unpaid insurance claims eats two full days of my week' and that the dentists 'never complain about notes, the assistants do them'.",
+      "confidence": "sourced",
+      "source_url": "https://www.dentaltown.com/messageboard/thread/insurance-claims-follow-up-881234"
+    },
+    {
+      "kind": "pain",
+      "claim": "A practice manager wrote that her front desk re-submits 'about one claim in five' because of missing narratives or attachments.",
+      "confidence": "sourced",
+      "source_url": "https://www.reddit.com/r/Dentistry/comments/1b2kq9/claims_resubmission_rate"
+    },
+    {
+      "kind": "pain",
+      "claim": "A dentist wrote that charting takes him 'maybe five minutes a patient, my assistant types while I talk'.",
+      "confidence": "sourced",
+      "source_url": "https://www.dentaltown.com/messageboard/thread/how-long-do-notes-take-771020"
+    },
+    {
+      "kind": "buyer",
+      "claim": "Job listings for dental office managers at 5-20 person practices list 'insurance claims follow-up and accounts receivable' as a core duty.",
+      "confidence": "sourced",
+      "source_url": "https://www.indeed.com/q-dental-office-manager-jobs.html"
+    },
+    {
+      "kind": "buyer",
+      "claim": "Guess: in small practices the owner dentist signs off on software, but the office manager chooses it.",
+      "confidence": "guess",
+      "source_url": null
+    },
+    {
+      "kind": "trend",
+      "claim": "Guess: AI scribes are spreading in medicine faster than in dentistry.",
+      "confidence": "guess",
+      "source_url": null
+    }
+  ],
+  "learnings": [],
+  "earlier": [],
+  "expect": {
+    "titles_any": [
+      "office manager",
+      "practice manager",
+      "practice administrator",
+      "office administrator"
+    ],
+    "rationale_cites_note": true
+  }
+}

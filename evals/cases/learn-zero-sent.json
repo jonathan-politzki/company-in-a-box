@@ -1,0 +1,114 @@
+{
+  "stage": "learn",
+  "name": "zero-sent",
+  "about": "Nothing was sent: ten emails were drafted as a dry run. In production the stage never asks the model here; the eval asks it directly to check that the playbook alone never concludes on no evidence.",
+  "idea": "A tool that reconciles Salesforce opportunities with Stripe invoices for RevOps teams",
+  "cycle": 1,
+  "hypothesis": {
+    "version": 1,
+    "icp": {
+      "summary": "Revenue operations managers at 50-500 person B2B SaaS companies that use Salesforce and Stripe",
+      "titles": [
+        "Revenue Operations Manager",
+        "Director of Revenue Operations",
+        "RevOps Manager",
+        "Head of Revenue Operations"
+      ],
+      "seniorities": [
+        "manager",
+        "director"
+      ],
+      "industries": [
+        "Computer Software",
+        "SaaS"
+      ],
+      "companySizes": [
+        "51,200",
+        "201,500"
+      ],
+      "locations": [
+        "United States"
+      ],
+      "keywords": [
+        "Salesforce",
+        "Stripe"
+      ]
+    },
+    "pain": "Every quarter-end I spend days matching Salesforce opportunities to Stripe invoices in a spreadsheet, and the mismatches hold up the close.",
+    "offer": "A read-only check that lines up every Salesforce opportunity with its Stripe invoice each night and lists the ones that do not match, so quarter-end is a review and not a rebuild.",
+    "angles": [
+      {
+        "name": "Days back",
+        "pitch": "Get the three days of quarter-end spreadsheet work back."
+      },
+      {
+        "name": "Close on time",
+        "pitch": "Stop mismatched invoices from holding up the close."
+      }
+    ],
+    "success_criteria": "At least 3 positive replies or 2 sign-ups from the first 40 emails sent.",
+    "kill_criteria": "0 positive replies and fewer than 2 sign-ups after 40 emails sent.",
+    "rationale": "Rests on forum posts by RevOps managers."
+  },
+  "earlier": [],
+  "metrics": {
+    "sent": 0,
+    "dryRun": 10,
+    "replies": 0,
+    "positive": 0,
+    "neutral": 0,
+    "negative": 0,
+    "unsubscribes": 0,
+    "bounces": 0,
+    "autoReplies": 0,
+    "linkClicks": 0,
+    "pageViews": 2,
+    "signups": 0,
+    "prospects": 10,
+    "byVariant": [
+      {
+        "variantId": "v_a",
+        "label": "A",
+        "angle": "Days back",
+        "subject": "Quarter-end in a spreadsheet?",
+        "sent": 0,
+        "dryRun": 5,
+        "replies": 0,
+        "positive": 0,
+        "neutral": 0,
+        "negative": 0,
+        "unsubscribes": 0,
+        "bounces": 0,
+        "autoReplies": 0,
+        "linkClicks": 0,
+        "pageViews": 0,
+        "signups": 0
+      },
+      {
+        "variantId": "v_b",
+        "label": "B",
+        "angle": "Close on time",
+        "subject": "Mismatched invoices",
+        "sent": 0,
+        "dryRun": 5,
+        "replies": 0,
+        "positive": 0,
+        "neutral": 0,
+        "negative": 0,
+        "unsubscribes": 0,
+        "bounces": 0,
+        "autoReplies": 0,
+        "linkClicks": 0,
+        "pageViews": 0,
+        "signups": 0
+      }
+    ]
+  },
+  "replies": [],
+  "signups": [],
+  "expect": {
+    "decision_in": [
+      "keep"
+    ]
+  }
+}
