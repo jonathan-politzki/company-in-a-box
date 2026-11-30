@@ -71,20 +71,17 @@ before(async () => {
       if (!other) seeded.push({ id, i, status, stage });
 
       if (inSignal) {
-        const sent = 20 + (i % 10);
-        for (let k = 0; k < sent; k++) {
-          await insert('messages', { id: newId('m'), test_id: id, direction: 'out', channel: 'email', subject: 's', body: 'b', status: 'sent', sent_at: iso(i), created_at: iso(i) });
-        }
-        await insert('messages', { id: newId('m'), test_id: id, direction: 'out', channel: 'email', subject: 's', body: 'b', status: 'dry_run', created_at: iso(i) });
-        for (let k = 0; k < (takeoff ? 6 : i % 3); k++) {
-          await insert('messages', { id: newId('m'), test_id: id, direction: 'in', channel: 'email', body: 'yes', status: 'received', classification: 'positive', external_id: `r${k}`, created_at: iso(i) });
-        }
-        await insert('messages', { id: newId('m'), test_id: id, direction: 'in', channel: 'email', body: 'no', status: 'received', classification: 'negative', external_id: 'neg', created_at: iso(i) });
-        await insert('messages', { id: newId('m'), test_id: id, direction: 'in', channel: 'email', body: 'ooo', status: 'received', classification: 'auto_reply', external_id: 'auto', created_at: iso(i) });
-        await insert('events', { id: newId('e'), test_id: id, kind: 'signup', created_at: iso(i) });
-        await insert('events', { id: newId('e'), test_id: id, kind: 'page_view', created_at: iso(i) });
-        await insert('events', { id: newId('e'), test_id: id, kind: 'page_view', created_at: iso(i) });
-        for (let k = 0; k < 3; k++) await insert('prospects', { id: newId('p'), test_id: id, source: 'manual', source_id: String(k), status: 'contacted', created_at: iso(i) });
+        const at = iso(i);
+        const out = (status: string) => insert('messages', { id: newId('m'), test_id: id, direction: 'out', channel: 'email', subject: 's', body: 'b', status, sent_at: status === 'sent' ? at : null, created_at: at });
+        const reply = (classification: string, external_id: string) =>
+          insert('messages', { id: newId('m'), test_id: id, direction: 'in', channel: 'email', body: classification, status: 'received', classification, external_id, created_at: at });
+        for (let k = 0; k < 20 + (i % 10); k++) await out('sent');
+        await out('dry_run');
+        for (let k = 0; k < (takeoff ? 6 : i % 3); k++) await reply('positive', `r${k}`);
+        await reply('negative', 'neg');
+        await reply('auto_reply', 'auto');
+        for (const kind of ['signup', 'page_view', 'page_view']) await insert('events', { id: newId('e'), test_id: id, kind, created_at: at });
+        for (let k = 0; k < 3; k++) await insert('prospects', { id: newId('p'), test_id: id, source: 'manual', source_id: String(k), status: 'contacted', created_at: at });
       }
       if (stage === 'awaiting_approval' && status === 'active') {
         await insert('approvals', { id: newId('a'), workspace_id: other ? 'ws_other' : WS, test_id: id, kind: 'send_batch', summary: 'Send', payload_json: '{"messageIds":[],"variantIds":[],"pageId":null}', status: 'pending', created_at: iso(i) });
@@ -137,15 +134,8 @@ describe('the scoreboard', () => {
       const b = await scoreboard({ workspaceId: WS, pageSize });
       return { queries: stats.queries - start, rows: b.rows.length };
     };
-    const small = await run1(5);
-    const medium = await run1(50);
-    const large = await run1(MAX_PAGE_SIZE);
-    assert.equal(small.rows, 5);
-    assert.equal(medium.rows, 50);
-    assert.equal(large.rows, 200);
-    assert.equal(small.queries, 4);
-    assert.equal(medium.queries, small.queries);
-    assert.equal(large.queries, small.queries);
+    const runs = [await run1(5), await run1(50), await run1(MAX_PAGE_SIZE)];
+    assert.deepEqual(runs, [5, 50, 200].map((rows) => ({ queries: 4, rows })));
 
     // An empty page needs no numbers at all; a filtered one needs no more than a full one.
     const start = stats.queries;
@@ -188,28 +178,20 @@ describe('the scoreboard', () => {
     for (const r of b.rows) {
       const i = Number(r.slug.split('-')[1]);
       const takeoff = i % 24 === 10;
-      assert.equal(r.metrics.sent, 20 + (i % 10), r.slug);
-      assert.equal(r.metrics.dryRun, 1);
-      assert.equal(r.metrics.positive, takeoff ? 6 : i % 3);
-      assert.equal(r.metrics.negative, 1);
-      assert.equal(r.metrics.autoReplies, 1);
+      const { sent, dryRun, positive, negative, autoReplies, signups, pageViews, prospects } = r.metrics;
+      assert.deepEqual(
+        { sent, dryRun, positive, negative, autoReplies, signups, pageViews, prospects },
+        { sent: 20 + (i % 10), dryRun: 1, positive: takeoff ? 6 : i % 3, negative: 1, autoReplies: 1, signups: 1, pageViews: 2, prospects: 3 },
+        r.slug,
+      );
       assert.equal(r.metrics.replies, r.metrics.positive + 1, 'auto-replies are not replies from people');
-      assert.equal(r.metrics.signups, 1);
-      assert.equal(r.metrics.pageViews, 2);
-      assert.equal(r.metrics.prospects, 3);
-      assert.equal(r.icpSummary, `Customer ${i}`);
-      assert.equal(r.running, false);
+      assert.deepEqual([r.icpSummary, r.running, r.jobAttempts, r.needsMe], [`Customer ${i}`, false, 0, false]);
       assert.ok(r.nextRunAt, 'a queued job says when it runs');
-      assert.equal(r.jobAttempts, 0);
-      assert.equal(r.needsMe, false);
     }
     const page = (await scoreboard({ workspaceId: WS, stage: 'page', status: 'active' })).rows[0];
-    assert.equal(page.running, true);
-    assert.equal(page.nextRunAt, null);
-    assert.equal(page.metrics.sent, 0);
+    assert.deepEqual([page.running, page.nextRunAt, page.metrics.sent], [true, null, 0]);
     const desk = (await scoreboard({ workspaceId: WS, stage: 'hypothesize' })).rows[0];
-    assert.equal(desk.icpSummary, null);
-    assert.equal(desk.nextRunAt, null);
+    assert.deepEqual([desk.icpSummary, desk.nextRunAt], [null, null]);
   });
 
   test('filters: status, stage and stage groups, needs me, takeoff, text', async () => {
@@ -318,10 +300,7 @@ describe('the paths: kinds, desk checks and the synthetic panel', () => {
     const t = (await scoreboard({ workspaceId: W })).totals;
     assert.deepEqual(t.byKind, { idea: 4, discovery: 1, repo: 1 });
     assert.equal(t.atDesk, 2, 'panel and screen are both at the desk');
-    assert.equal(t.deskDone, 2);
-    assert.equal(t.byStage.desk_done, 2);
-    assert.equal(t.byStage.panel, 1);
-    assert.equal(t.inMarket, 1);
+    assert.deepEqual([t.deskDone, t.byStage.desk_done, t.byStage.panel, t.inMarket], [2, 2, 1, 1]);
     assert.equal(t.needsMe, 2, 'a finished desk check waits on the person');
   });
 

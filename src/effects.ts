@@ -1,16 +1,10 @@
-// The effects ledger: every action on the outside world goes through effect().
-//
-// Before the call, a row is written under a key that names the action
-// ("instantly.campaign.create:<test>:<variant>"). Then:
-//   - the call succeeds      -> the result is stored; any later call with the
-//                               same key returns that result and does nothing
+// The effects ledger: every action on the outside world goes through effect(). Before the call a row
+// is written under a key that names the action ("instantly.campaign.create:<test>:<variant>"). Then:
+//   - the call succeeds      -> the result is stored; a later call with the same key returns it and does nothing
 //   - the call is refused    -> recorded as failed; a retry may try again
-//   - the outcome is unknown -> (timeout, crash mid-call) an action that is
-//                               safe to repeat is retried; one that is not
-//                               (creating a campaign, sending) is marked
-//                               "uncertain" and stops until a person has
-//                               looked. Pivot never guesses about a send.
-//
+//   - the outcome is unknown -> (timeout, crash mid-call) a repeatable action is retried; one that is not
+//                               (creating a campaign, sending) is marked "uncertain" and stops until a
+//                               person has looked. Pivot never guesses about a send.
 // The ledger is also the audit log and the record of money spent.
 
 import { config } from './config';
@@ -50,11 +44,7 @@ export class EffectInFlightError extends Error {
   }
 }
 
-/**
- * An error that proves nothing happened on the other side (the request was
- * refused or never left). Throw it, or an error with `definite: true`, from
- * the action to allow a clean retry.
- */
+/** An error that proves nothing happened on the other side (refused, or never left). Throw one with `definite: true` to allow a clean retry. */
 export const isDefiniteFailure = (e: unknown): boolean => !!(e && typeof e === 'object' && (e as { definite?: boolean }).definite === true);
 
 export interface EffectOptions<T> {
@@ -66,16 +56,16 @@ export interface EffectOptions<T> {
   runId?: string | null;
   /** What is being asked, for the audit log. No secrets, no more personal data than needed. */
   request?: unknown;
-  /**
-   * True when repeating the call is harmless (a read, or a write the provider
-   * de-duplicates). False for anything that creates, sends or spends.
-   */
+  /** True when repeating the call is harmless (a read, or a write the provider de-duplicates). False for anything that creates, sends or spends. */
   repeatable: boolean;
   /** Money this action cost, from its result. */
   cost?: (result: T) => number;
   /** A pending row older than this is taken to be from a crashed attempt. */
   staleMs?: number;
 }
+
+const finishAs = (status: 'failed' | 'uncertain', key: string, error: string) =>
+  run(`UPDATE effects SET status = '${status}', error = ?, finished_at = ? WHERE idempotency_key = ?`, error.slice(0, 2000), now(), key);
 
 export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>): Promise<T> {
   const staleMs = opts.staleMs ?? config.jobLeaseMs;
@@ -100,8 +90,9 @@ export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>
       if (Date.now() - Date.parse(row.created_at) < staleMs) throw new EffectInFlightError(opts.key);
       // The attempt that wrote this row died mid-call.
       if (!opts.repeatable) {
-        await run("UPDATE effects SET status = 'uncertain', error = ?, finished_at = ? WHERE id = ? AND status = 'pending'", 'the worker stopped during the call', now(), row.id);
-        throw new UncertainEffectError(opts.key, opts.kind, 'the worker stopped during the call');
+        const detail = 'the worker stopped during the call';
+        await run("UPDATE effects SET status = 'uncertain', error = ?, finished_at = ? WHERE id = ? AND status = 'pending'", detail, now(), row.id);
+        throw new UncertainEffectError(opts.key, opts.kind, detail);
       }
     }
     // failed, or a stale repeatable pending: take it over. Only one caller wins.
@@ -115,10 +106,10 @@ export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (isDefiniteFailure(e) || opts.repeatable) {
-      await run("UPDATE effects SET status = 'failed', error = ?, finished_at = ? WHERE idempotency_key = ?", message.slice(0, 2000), now(), opts.key);
+      await finishAs('failed', opts.key, message);
       throw e;
     }
-    await run("UPDATE effects SET status = 'uncertain', error = ?, finished_at = ? WHERE idempotency_key = ?", message.slice(0, 2000), now(), opts.key);
+    await finishAs('uncertain', opts.key, message);
     throw new UncertainEffectError(opts.key, opts.kind, message);
   }
 
@@ -134,9 +125,8 @@ export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>
 }
 
 /**
- * A person settles an uncertain effect after checking the provider:
- * "done" (it did happen; give the result so later steps can use it) or
- * "failed" (it did not; the action may run again).
+ * A person settles an uncertain effect after checking the provider: "done" (it happened; give the
+ * result so later steps can use it) or "failed" (it did not; the action may run again).
  */
 export async function resolveEffect(key: string, outcome: 'done' | 'failed', response?: unknown): Promise<void> {
   const changed =

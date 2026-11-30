@@ -1,8 +1,6 @@
-// Playbooks: the prompt for each stage.
-//
-// The files in playbooks/ are the starting text. An approved change is stored
-// as a new version in the database and takes over from the file, so every
-// worker sees it at once and every earlier version stays available.
+// Playbooks: the prompt for each stage. The files in playbooks/ are the starting text; an approved change
+// is stored as a new version in the database and takes over from the file, so every worker sees it at
+// once and every earlier version stays available.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,6 +22,7 @@ const checkName = (name: string) => {
   if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`Bad playbook name: ${name}`);
 };
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
+const NEWEST = 'ORDER BY created_at DESC, id DESC';
 
 /** The text shipped in playbooks/<name>.md. */
 export function shippedPlaybook(name: string): string {
@@ -42,7 +41,7 @@ export const listPlaybooks = (): string[] =>
 /** The text in force: the newest approved version, or the shipped file. */
 export async function currentPlaybook(name: string): Promise<string> {
   checkName(name);
-  const v = await one<PlaybookVersion>('SELECT * FROM playbook_versions WHERE name = ? ORDER BY created_at DESC, id DESC LIMIT 1', name);
+  const v = await one<PlaybookVersion>(`SELECT * FROM playbook_versions WHERE name = ? ${NEWEST} LIMIT 1`, name);
   return v ? v.content.trimEnd() : shippedPlaybook(name);
 }
 
@@ -51,8 +50,7 @@ export async function savePlaybookVersion(name: string, content: string, opts: {
   checkName(name);
   if (!content.trim()) throw new Error('A playbook cannot be empty');
   shippedPlaybook(name); // only playbooks that exist can be changed
-  // Versions are ordered by time, so each must be strictly later than the last,
-  // even when two are saved within the same millisecond.
+  // Versions are ordered by time, so each must be strictly later than the last, even within one millisecond.
   const last = await one<{ created_at: string }>('SELECT created_at FROM playbook_versions WHERE name = ? ORDER BY created_at DESC LIMIT 1', name);
   let createdAt = now();
   if (last && createdAt <= last.created_at) createdAt = new Date(Date.parse(last.created_at) + 1).toISOString();
@@ -70,14 +68,11 @@ export async function savePlaybookVersion(name: string, content: string, opts: {
 /** Newest first. The shipped file is the last entry, with id "shipped". */
 export async function playbookHistory(name: string): Promise<PlaybookVersion[]> {
   const shipped = shippedPlaybook(name);
-  const versions = await all<PlaybookVersion>('SELECT * FROM playbook_versions WHERE name = ? ORDER BY created_at DESC, id DESC', name);
+  const versions = await all<PlaybookVersion>(`SELECT * FROM playbook_versions WHERE name = ? ${NEWEST}`, name);
   return [...versions, { id: 'shipped', name, content: shipped, hash: hashOf(shipped), approval_id: null, note: 'as shipped', created_at: '' }];
 }
 
-/**
- * Go back to the version before the one in force (or to a named version id,
- * or "shipped"). Recorded as a new version, so the history only grows.
- */
+/** Go back to the version before the one in force (or to a named version id, or "shipped"). Recorded as a new version: history only grows. */
 export async function rollbackPlaybook(name: string, toVersionId?: string): Promise<PlaybookVersion> {
   const history = await playbookHistory(name);
   const target = toVersionId ? history.find((v) => v.id === toVersionId) : history[1];

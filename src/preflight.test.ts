@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkConfig, preflight, PreflightError, DAILY_SEND_CAP_CEILING } from './preflight';
+import { checkConfig, preflight, PreflightError, DAILY_SEND_CAP_CEILING, type Role } from './preflight';
 
+type Env = Record<string, string>;
 const worker = { ANTHROPIC_API_KEY: 'sk-test', EXA_API_KEY: 'x', APOLLO_API_KEY: 'x' };
+const base = { ANTHROPIC_API_KEY: 'k', EXA_API_KEY: 'x' };
 const live = {
   ...worker,
   PIVOT_SEND_MODE: 'instantly',
@@ -15,13 +17,15 @@ const live = {
   PUBLIC_BASE_URL: 'https://try.example.com',
 };
 const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:hunter2secret@db:5432/pivot' };
-const problems = (role: Parameters<typeof checkConfig>[0], env: Record<string, string>) => checkConfig(role, env).problems;
+const problems = (role: Role, env: Env) => checkConfig(role, env).problems;
+const warnings = (role: Role, env: Env) => checkConfig(role, env).warnings;
 const names = (list: string[], name: string) => list.filter((p) => p.includes(name)).length;
+const without = (env: Env, ...drop: string[]): Env => Object.fromEntries(Object.entries(env).filter(([k]) => !drop.includes(k)));
+/** The warnings about where prospects come from. */
+const peopleWarnings = (role: Role, env: Env) => warnings(role, env).filter((w) => /people provider|PIVOT_PEOPLE_PROVIDER/.test(w));
 
 test('a local dry run needs nothing but the model key, and only where stages run', () => {
-  assert.deepEqual(problems('api', {}), []);
-  assert.deepEqual(problems('public', {}), []);
-  assert.deepEqual(problems('migrate', {}), []);
+  for (const role of ['api', 'public', 'migrate'] as const) assert.deepEqual(problems(role, {}), []);
   assert.deepEqual(problems('serve', worker), []);
   const p = problems('worker', {});
   assert.equal(p.length, 1);
@@ -35,12 +39,7 @@ test('missing search and prospect keys are warnings, not refusals', () => {
   assert.equal(names(r.warnings, 'APOLLO_API_KEY'), 1);
 });
 
-/** The warnings about where prospects come from. */
-const peopleWarnings = (role: Parameters<typeof checkConfig>[0], env: Record<string, string>) =>
-  checkConfig(role, env).warnings.filter((w) => /people provider|PIVOT_PEOPLE_PROVIDER/.test(w));
-
 test('a worker needs one people provider, any one, and is warned, not refused, when it has none', () => {
-  const base = { ANTHROPIC_API_KEY: 'k', EXA_API_KEY: 'x' };
   assert.deepEqual(problems('worker', base), []);
   for (const role of ['worker', 'serve'] as const) {
     const none = peopleWarnings(role, base);
@@ -49,18 +48,15 @@ test('a worker needs one people provider, any one, and is warned, not refused, w
     assert.match(none[0], /pause at the prospects stage/);
   }
   // Any one key is enough.
-  assert.deepEqual(peopleWarnings('worker', { ...base, APIFY_TOKEN: 't' }), []);
-  assert.deepEqual(checkConfig('serve', { ...base, APIFY_TOKEN: 't' }).warnings, []);
-  assert.deepEqual(peopleWarnings('worker', { ...base, CRUSTDATA_API_KEY: 'c' }), []);
-  assert.deepEqual(peopleWarnings('worker', { ...base, APOLLO_API_KEY: 'a' }), []);
-  assert.deepEqual(checkConfig('serve', { ...base, CRUSTDATA_API_KEY: 'c' }).warnings, []);
+  const keys: Env[] = [{ APIFY_TOKEN: 't' }, { CRUSTDATA_API_KEY: 'c' }, { APOLLO_API_KEY: 'a' }];
+  for (const key of keys) assert.deepEqual(peopleWarnings('worker', { ...base, ...key }), []);
+  for (const key of keys.slice(0, 2)) assert.deepEqual(warnings('serve', { ...base, ...key }), []);
   // Processes that run no stages are not warned.
   assert.deepEqual(peopleWarnings('api', {}), []);
   assert.deepEqual(peopleWarnings('public', {}), []);
 });
 
 test('a chosen people provider without its key is a warning; a misspelt one is refused', () => {
-  const base = { ANTHROPIC_API_KEY: 'k', EXA_API_KEY: 'x' };
   assert.deepEqual(problems('worker', { ...base, PIVOT_PEOPLE_PROVIDER: 'apollo', CRUSTDATA_API_KEY: 'c' }), []);
   const w = peopleWarnings('worker', { ...base, PIVOT_PEOPLE_PROVIDER: 'apollo', CRUSTDATA_API_KEY: 'c' });
   assert.equal(w.length, 1);
@@ -74,26 +70,26 @@ test('a chosen people provider without its key is a warning; a misspelt one is r
 });
 
 test('Apify as the people provider: its token is the key, its day ceiling is a number, and a ceiling of 0 is said', () => {
-  const base = { ANTHROPIC_API_KEY: 'k', EXA_API_KEY: 'x' };
-  assert.deepEqual(peopleWarnings('worker', { ...base, PIVOT_PEOPLE_PROVIDER: 'apify', APIFY_TOKEN: 't' }), []);
+  const apify = { ...base, APIFY_TOKEN: 't' };
+  assert.deepEqual(peopleWarnings('worker', { ...apify, PIVOT_PEOPLE_PROVIDER: 'apify' }), []);
   const noToken = peopleWarnings('worker', { ...base, PIVOT_PEOPLE_PROVIDER: 'apify', CRUSTDATA_API_KEY: 'c' });
   assert.equal(noToken.length, 1);
   assert.match(noToken[0], /PIVOT_PEOPLE_PROVIDER is "apify" but APIFY_TOKEN is not set/);
 
   // The ceiling: a number from 0 to 100; anything else stops the process rather than quietly meaning the default.
-  assert.deepEqual(problems('worker', { ...base, APIFY_TOKEN: 't', PIVOT_APIFY_MAX_USD_PER_DAY: '0.5' }), []);
-  const bad = problems('worker', { ...base, APIFY_TOKEN: 't', PIVOT_APIFY_MAX_USD_PER_DAY: 'two' });
+  assert.deepEqual(problems('worker', { ...apify, PIVOT_APIFY_MAX_USD_PER_DAY: '0.5' }), []);
+  const bad = problems('worker', { ...apify, PIVOT_APIFY_MAX_USD_PER_DAY: 'two' });
   assert.equal(bad.length, 1);
   assert.match(bad[0], /PIVOT_APIFY_MAX_USD_PER_DAY must be a number from 0 to 100/);
-  assert.equal(problems('worker', { ...base, APIFY_TOKEN: 't', PIVOT_APIFY_MAX_USD_PER_DAY: '500' }).length, 1);
+  assert.equal(problems('worker', { ...apify, PIVOT_APIFY_MAX_USD_PER_DAY: '500' }).length, 1);
 
   // 0 with Apify in use: every search costs money there, so nothing can be found.
-  const zero = peopleWarnings('worker', { ...base, APIFY_TOKEN: 't', PIVOT_APIFY_MAX_USD_PER_DAY: '0' });
+  const zero = peopleWarnings('worker', { ...apify, PIVOT_APIFY_MAX_USD_PER_DAY: '0' });
   assert.equal(zero.length, 1);
   assert.match(zero[0], /PIVOT_APIFY_MAX_USD_PER_DAY is 0 and Apify is the people provider/);
   // Not when another provider is the one in use (Apollo comes first when its key is set).
-  assert.deepEqual(peopleWarnings('worker', { ...base, APIFY_TOKEN: 't', APOLLO_API_KEY: 'a', PIVOT_APIFY_MAX_USD_PER_DAY: '0' }), []);
-  assert.deepEqual(peopleWarnings('worker', { ...base, APIFY_TOKEN: 't', CRUSTDATA_API_KEY: 'c', PIVOT_PEOPLE_PROVIDER: 'crustdata', PIVOT_APIFY_MAX_USD_PER_DAY: '0' }), []);
+  assert.deepEqual(peopleWarnings('worker', { ...apify, APOLLO_API_KEY: 'a', PIVOT_APIFY_MAX_USD_PER_DAY: '0' }), []);
+  assert.deepEqual(peopleWarnings('worker', { ...apify, CRUSTDATA_API_KEY: 'c', PIVOT_PEOPLE_PROVIDER: 'crustdata', PIVOT_APIFY_MAX_USD_PER_DAY: '0' }), []);
 
   // The token is a secret: the summary names it, never shows it.
   const summary = JSON.stringify(checkConfig('worker', { ...base, APIFY_TOKEN: 'apify_api_SECRETVALUE77' }).summary);
@@ -101,18 +97,9 @@ test('Apify as the people provider: its token is the key, its day ceiling is a n
 });
 
 test('numbers must be numbers, in range; the message names the variable', () => {
-  const p = problems('api', {
-    PIVOT_DAILY_SEND_CAP: 'twenty',
-    PIVOT_BATCH_SIZE: '0',
-    PIVOT_TAKEOFF_BAR: '5',
-    PIVOT_MAX_CYCLES: '2.5',
-    PORT: '70000',
-    PIVOT_JOB_LEASE_MS: '50',
-    PIVOT_TEST_BUDGET_USD: '-1',
-  });
-  for (const name of ['PIVOT_DAILY_SEND_CAP', 'PIVOT_BATCH_SIZE', 'PIVOT_TAKEOFF_BAR', 'PIVOT_MAX_CYCLES', 'PORT', 'PIVOT_JOB_LEASE_MS', 'PIVOT_TEST_BUDGET_USD']) {
-    assert.equal(names(p, name), 1, `${name} is reported once`);
-  }
+  const wrong = { PIVOT_DAILY_SEND_CAP: 'twenty', PIVOT_BATCH_SIZE: '0', PIVOT_TAKEOFF_BAR: '5', PIVOT_MAX_CYCLES: '2.5', PORT: '70000', PIVOT_JOB_LEASE_MS: '50', PIVOT_TEST_BUDGET_USD: '-1' };
+  const p = problems('api', wrong);
+  for (const name of Object.keys(wrong)) assert.equal(names(p, name), 1, `${name} is reported once`);
   assert.equal(p.length, 7);
   assert.deepEqual(problems('api', { PIVOT_DAILY_SEND_CAP: '40', PIVOT_TAKEOFF_BAR: '0.05', PORT: '8080', PIVOT_BATCH_SIZE: ' 10 ' }), []);
 });
@@ -125,26 +112,21 @@ test('the daily cap cannot be set above the hard ceiling', () => {
 });
 
 test('each test sends from its own mailbox: the shared one is needed only when PIVOT_SHARED_SENDER=allow', () => {
-  const own: Record<string, string> = { ...live };
-  delete own.PIVOT_SHARED_SENDER;
-  delete own.INSTANTLY_SENDING_ACCOUNT;
+  const own = without(live, 'PIVOT_SHARED_SENDER', 'INSTANTLY_SENDING_ACCOUNT');
   assert.deepEqual(problems('worker', own), []);
   assert.match(problems('worker', { ...own, PIVOT_SHARED_SENDER: 'allow' })[0], /^INSTANTLY_SENDING_ACCOUNT is not set/);
   assert.match(problems('api', { PIVOT_SHARED_SENDER: 'yes' })[0], /PIVOT_SHARED_SENDER must be "allow" or "refuse"/);
 });
 
 test('live sending without protected domains is warned; a shared mailbox on one is refused', () => {
-  const unprotected: Record<string, string> = { ...live };
-  delete unprotected.PIVOT_PROTECTED_DOMAINS;
-  assert.equal(names(checkConfig('worker', unprotected).warnings, 'PIVOT_PROTECTED_DOMAINS is not set'), 1);
-  assert.equal(names(checkConfig('worker', live).warnings, 'PIVOT_PROTECTED_DOMAINS'), 0);
-  assert.equal(names(checkConfig('worker', { ANTHROPIC_API_KEY: 'k' }).warnings, 'PIVOT_PROTECTED_DOMAINS'), 0, 'a dry run is not warned');
+  assert.equal(names(warnings('worker', without(live, 'PIVOT_PROTECTED_DOMAINS')), 'PIVOT_PROTECTED_DOMAINS is not set'), 1);
+  assert.equal(names(warnings('worker', live), 'PIVOT_PROTECTED_DOMAINS'), 0);
+  assert.equal(names(warnings('worker', { ANTHROPIC_API_KEY: 'k' }), 'PIVOT_PROTECTED_DOMAINS'), 0, 'a dry run is not warned');
   const onOwn = { ...live, INSTANTLY_SENDING_ACCOUNT: 'me@mail.owner-company.example' };
   assert.match(problems('worker', onOwn).join('\n'), /INSTANTLY_SENDING_ACCOUNT is on owner-company\.example/);
-  const refused: Record<string, string> = { ...onOwn };
-  delete refused.PIVOT_SHARED_SENDER;
+  const refused = without(onOwn, 'PIVOT_SHARED_SENDER');
   assert.deepEqual(problems('worker', refused), []);
-  assert.equal(names(checkConfig('worker', refused).warnings, 'never used to send'), 1);
+  assert.equal(names(warnings('worker', refused), 'never used to send'), 1);
 });
 
 test('a misspelt send mode is refused instead of quietly becoming a dry run', () => {
@@ -154,9 +136,7 @@ test('a misspelt send mode is refused instead of quietly becoming a dry run', ()
 test('live sending needs the sending account, postal address, sender name and a public address', () => {
   assert.deepEqual(problems('worker', live), []);
   for (const name of ['INSTANTLY_API_KEY', 'INSTANTLY_SENDING_ACCOUNT', 'OUTBOUND_POSTAL_ADDRESS', 'SENDER_NAME', 'PUBLIC_BASE_URL']) {
-    const env: Record<string, string> = { ...live };
-    delete env[name];
-    const p = problems('worker', env);
+    const p = problems('worker', without(live, name));
     assert.equal(p.length, 1, name);
     assert.ok(p[0].startsWith(`${name} `), p[0]);
   }
@@ -170,8 +150,7 @@ test('live sending needs the sending account, postal address, sender name and a 
 
 test('production refuses the embedded database for every role', () => {
   for (const role of ['api', 'public', 'worker', 'serve', 'migrate'] as const) {
-    const p = problems(role, { ...worker, NODE_ENV: 'production', PIVOT_DASHBOARD_TOKEN: 'x'.repeat(32) });
-    assert.equal(names(p, 'DATABASE_URL is not set'), 1, role);
+    assert.equal(names(problems(role, { ...worker, NODE_ENV: 'production', PIVOT_DASHBOARD_TOKEN: 'x'.repeat(32) }), 'DATABASE_URL is not set'), 1, role);
   }
   assert.match(problems('migrate', { ...prod, DATABASE_URL: 'mysql://nope' })[0], /DATABASE_URL must be a Postgres connection string/);
 });
@@ -209,14 +188,14 @@ test('switches that take one exact word refuse anything else', () => {
   assert.match(problems('worker', { ...worker, PIVOT_AUTO_APPROVE: 'yes' })[0], /^PIVOT_AUTO_APPROVE must be "off" or "earned"/);
   assert.match(problems('public', { PUBLIC_PORT: 'eighty' })[0], /^PUBLIC_PORT must be a whole number/);
   assert.deepEqual(problems('public', { PIVOT_TRUST_PROXY: '1', PUBLIC_PORT: '8080', PIVOT_AUTO_APPROVE: 'earned' }), []);
-  const r = checkConfig('public', { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db' });
-  assert.equal(names(r.warnings, 'PIVOT_TRUST_PROXY is not 1'), 1);
+  assert.equal(names(warnings('public', { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db' }), 'PIVOT_TRUST_PROXY is not 1'), 1);
 });
 
 test('every problem is listed at once, each naming its variable', async () => {
-  await assert.rejects(preflight('worker', { env: { NODE_ENV: 'production', PIVOT_SEND_MODE: 'instantly', PIVOT_SHARED_SENDER: 'allow', PIVOT_DAILY_SEND_CAP: '9999' } }), (e: PreflightError) => {
+  const env = { NODE_ENV: 'production', PIVOT_SEND_MODE: 'instantly', PIVOT_SHARED_SENDER: 'allow', PIVOT_DAILY_SEND_CAP: '9999' };
+  await assert.rejects(preflight('worker', { env }), (e: PreflightError) => {
     for (const name of ['PIVOT_DAILY_SEND_CAP', 'ANTHROPIC_API_KEY', 'INSTANTLY_API_KEY', 'INSTANTLY_SENDING_ACCOUNT', 'OUTBOUND_POSTAL_ADDRESS', 'SENDER_NAME', 'PUBLIC_BASE_URL', 'DATABASE_URL', 'PIVOT_WEBHOOK_SECRET']) {
-      assert.equal(names(e.problems, name) >= 1, true, name);
+      assert.ok(names(e.problems, name) >= 1, name);
     }
     assert.match(e.message, /^Pivot \(worker\) cannot start\. Fix these 9:/);
     return true;
@@ -240,13 +219,10 @@ test('the summary and the messages never contain a secret value', () => {
   assert.deepEqual(r.problems, []);
   const text = JSON.stringify(r);
   for (const v of Object.values(secrets)) assert.ok(!text.includes(v), 'a secret value leaked into the report');
-  assert.ok(!text.includes('hunter2secret') && !text.includes('SECRETVALUE'));
-  assert.ok(!text.includes('me@sender.example') && !text.includes('1 Main St'));
+  for (const v of ['hunter2secret', 'SECRETVALUE', 'me@sender.example', '1 Main St']) assert.ok(!text.includes(v), v);
   const s = r.summary as { configured: string[]; missing: string[]; database: string; sendMode: string };
   assert.deepEqual([...s.configured].sort(), Object.keys(secrets).sort());
-  assert.deepEqual(s.missing, []);
-  assert.equal(s.database, 'postgres');
-  assert.equal(s.sendMode, 'instantly');
+  assert.deepEqual([s.missing, s.database, s.sendMode], [[], 'postgres', 'instantly']);
   // A malformed secret is reported by name, without its value.
   const bad = checkConfig('api', { PIVOT_SLACK_WEBHOOK_URL: 'hooks.slack.com/SECRETVALUE8', DATABASE_URL: 'SECRETVALUE9' });
   assert.equal(bad.problems.length, 2);

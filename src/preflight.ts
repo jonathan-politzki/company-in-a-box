@@ -1,10 +1,6 @@
-// Checks configuration when a process starts, and refuses to start with a
-// plain message naming the variable when something the role needs is missing
-// or wrong. A typo in a limit, or live sending without a postal address,
-// should stop the process at second one, not surface in a send at 3am.
-//
-// src/config.ts is forgiving on purpose (a bad number silently becomes the
-// default); this is the strict reading of the same environment.
+// Checks configuration when a process starts and refuses to start, naming the variable, when something
+// the role needs is missing or wrong: a typo in a limit should stop the process at second one, not
+// surface in a send at 3am. src/config.ts is forgiving on purpose; this is the strict reading.
 
 import { z } from 'zod';
 import { parseDomainList } from './config';
@@ -13,9 +9,8 @@ import { log } from './log';
 export type Role = 'api' | 'public' | 'worker' | 'serve' | 'migrate';
 
 /**
- * The most emails Pivot will ever send in a day, whatever PIVOT_DAILY_SEND_CAP
- * says. One warmed mailbox carries about 20 cold emails a day; a cap far above
- * what the sending account can carry burns the domain. Raising this is a code
+ * The most emails Pivot will ever send in a day, whatever PIVOT_DAILY_SEND_CAP says. One warmed mailbox
+ * carries about 20 cold emails a day; a cap far above that burns the domain. Raising this is a code
  * change on purpose, made together with adding mailboxes.
  */
 export const DAILY_SEND_CAP_CEILING = 200;
@@ -34,61 +29,48 @@ export class PreflightError extends Error {
 
 // ---------- the schema ----------
 
-const blank = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : typeof v === 'string' ? v.trim() : v);
+const blank = (v: unknown) => (typeof v === 'string' ? v.trim() || undefined : v);
+const text = z.preprocess(blank, z.string().optional());
+
+/** A variable that, when set, must pass `problem` (which returns the message, or null when the value is fine). */
+const checked = (problem: (v: string) => string | null) =>
+  z.preprocess(
+    blank,
+    z
+      .string()
+      .optional()
+      .superRefine((v, ctx) => {
+        const message = v === undefined ? null : problem(v);
+        if (message) ctx.addIssue({ code: 'custom', message });
+      }),
+  );
 
 /** A number written in the environment. Rejects "abc", "12px" and anything out of range. */
 function numeric(name: string, opts: { min: number; max: number; int?: boolean; exclusiveMin?: boolean }) {
   const range = `${opts.int ? 'a whole number' : 'a number'} ${opts.exclusiveMin ? 'above' : 'from'} ${opts.min} ${opts.exclusiveMin ? 'and up to' : 'to'} ${opts.max}`;
-  return z.preprocess(
-    blank,
-    z
-      .string()
-      .optional()
-      .superRefine((v, ctx) => {
-        if (v === undefined) return;
-        const n = Number(v);
-        const ok = Number.isFinite(n) && (!opts.int || Number.isInteger(n)) && (opts.exclusiveMin ? n > opts.min : n >= opts.min) && n <= opts.max;
-        if (!ok) ctx.addIssue({ code: 'custom', message: `${name} must be ${range} (it is "${v.slice(0, 20)}").` });
-      }),
-  );
+  return checked((v) => {
+    const n = Number(v);
+    const ok = Number.isFinite(n) && (!opts.int || Number.isInteger(n)) && (opts.exclusiveMin ? n > opts.min : n >= opts.min) && n <= opts.max;
+    return ok ? null : `${name} must be ${range} (it is "${v.slice(0, 20)}").`;
+  });
 }
 
 /** A URL. The value is never echoed: several of these carry credentials. */
-function url(name: string, protocols: string[], what: string) {
-  return z.preprocess(
-    blank,
-    z
-      .string()
-      .optional()
-      .superRefine((v, ctx) => {
-        if (v === undefined) return;
-        let ok = false;
-        try {
-          ok = protocols.includes(new URL(v).protocol);
-        } catch {
-          /* not a URL */
-        }
-        if (!ok) ctx.addIssue({ code: 'custom', message: `${name} must be ${what}.` });
-      }),
-  );
-}
-
-const text = z.preprocess(blank, z.string().optional());
+const url = (name: string, protocols: string[], what: string) =>
+  checked((v) => {
+    try {
+      if (protocols.includes(new URL(v).protocol)) return null;
+    } catch {
+      /* not a URL */
+    }
+    return `${name} must be ${what}.`;
+  });
 
 /** One of a few words. A typo is refused instead of quietly meaning the default. */
-function oneOf(name: string, allowed: string[], why: string) {
-  return z.preprocess(
-    blank,
-    z
-      .string()
-      .optional()
-      .superRefine((v, ctx) => {
-        if (v !== undefined && !allowed.includes(v)) {
-          ctx.addIssue({ code: 'custom', message: `${name} must be ${allowed.map((a) => `"${a}"`).join(' or ')} (it is "${v.slice(0, 20)}"). ${why}` });
-        }
-      }),
-  );
-}
+const oneOf = (name: string, allowed: string[], why: string) =>
+  checked((v) => (allowed.includes(v) ? null : `${name} must be ${allowed.map((a) => `"${a}"`).join(' or ')} (it is "${v.slice(0, 20)}"). ${why}`));
+
+const webUrl = (name: string) => url(name, ['http:', 'https:'], 'a URL starting with https:// (or http://)');
 
 const Schema = z.object({
   NODE_ENV: text,
@@ -136,25 +118,17 @@ const Schema = z.object({
   PIVOT_AUTO_APPROVE_CONTROL_SHARE: numeric('PIVOT_AUTO_APPROVE_CONTROL_SHARE', { min: 0, max: 1 }),
   PIVOT_APOLLO_CREDIT_USD: numeric('PIVOT_APOLLO_CREDIT_USD', { min: 0, max: 100 }),
   PIVOT_CRUSTDATA_CREDIT_USD: numeric('PIVOT_CRUSTDATA_CREDIT_USD', { min: 0, max: 100 }),
-  PUBLIC_BASE_URL: url('PUBLIC_BASE_URL', ['http:', 'https:'], 'a URL starting with https:// (or http://)'),
-  PIVOT_DASHBOARD_URL: url('PIVOT_DASHBOARD_URL', ['http:', 'https:'], 'a URL starting with https:// (or http://)'),
+  PUBLIC_BASE_URL: webUrl('PUBLIC_BASE_URL'),
+  PIVOT_DASHBOARD_URL: webUrl('PIVOT_DASHBOARD_URL'),
   PIVOT_DASHBOARD_TOKEN: text,
   PIVOT_SLACK_WEBHOOK_URL: url('PIVOT_SLACK_WEBHOOK_URL', ['https:'], 'a Slack incoming webhook URL starting with https://'),
 });
 
 /** Names whose values are credentials. The summary says only whether each is set. */
 const SECRETS = [
-  'DATABASE_URL',
-  'ANTHROPIC_API_KEY',
-  'EXA_API_KEY',
-  'APOLLO_API_KEY',
-  'CRUSTDATA_API_KEY',
-  'APIFY_TOKEN',
-  'INSTANTLY_API_KEY',
-  'PIVOT_WEBHOOK_SECRET',
-  'PIVOT_DASHBOARD_TOKEN',
-  'PIVOT_SLACK_WEBHOOK_URL',
-] as const;
+  ...['DATABASE_URL', 'ANTHROPIC_API_KEY', 'EXA_API_KEY', 'APOLLO_API_KEY', 'CRUSTDATA_API_KEY', 'APIFY_TOKEN'],
+  ...['INSTANTLY_API_KEY', 'PIVOT_WEBHOOK_SECRET', 'PIVOT_DASHBOARD_TOKEN', 'PIVOT_SLACK_WEBHOOK_URL'],
+];
 
 function isLocalUrl(value: string): boolean {
   try {
@@ -176,10 +150,7 @@ export interface PreflightReport {
   needsApiTokenInDatabase: boolean;
 }
 
-/**
- * The checks, as a pure function of the environment, so they can be tested.
- * Every problem names the variable to change.
- */
+/** The checks, as a pure function of the environment so they can be tested. Every problem names the variable to change. */
 export function checkConfig(role: Role, env: Env = process.env): PreflightReport {
   const problems: string[] = [];
   const warnings: string[] = [];
@@ -188,19 +159,18 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
   if (!parsed.success) for (const issue of parsed.error.issues) problems.push(issue.message);
   // Use what did parse for the checks across variables; a variable that failed is already reported.
   const bad = new Set(parsed.success ? [] : parsed.error.issues.map((i) => String(i.path[0])));
-  const get = (name: keyof z.infer<typeof Schema>): string | undefined => {
-    if (bad.has(name)) return undefined;
-    const v = env[name]?.trim();
-    return v ? v : undefined;
-  };
-  const number = (name: keyof z.infer<typeof Schema>, fallback: number) => (get(name) === undefined ? fallback : Number(get(name)));
+  type Name = keyof z.infer<typeof Schema>;
+  const get = (name: Name): string | undefined => (bad.has(name) ? undefined : env[name]?.trim() || undefined);
+  const number = (name: Name, fallback: number) => (get(name) === undefined ? fallback : Number(get(name)));
 
   const production = get('NODE_ENV') === 'production';
   const live = get('PIVOT_SEND_MODE') === 'instantly';
   const runsStages = role === 'worker' || role === 'serve';
   const servesApi = role === 'api' || role === 'serve';
   const servesPublic = role === 'public' || role === 'serve';
-  const need = (name: keyof z.infer<typeof Schema>, why: string) => {
+  const protectedDomains = parseDomainList(get('PIVOT_PROTECTED_DOMAINS') ?? '');
+  const dailyCap = number('PIVOT_DAILY_SEND_CAP', 20);
+  const need = (name: Name, why: string) => {
     if (!get(name) && !bad.has(name)) problems.push(`${name} is not set. ${why}`);
   };
 
@@ -236,30 +206,28 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
       need('SENDER_NAME', `${why} Email is signed by a real person.`);
     }
     const base = get('PUBLIC_BASE_URL');
+    const linksTo = 'With PIVOT_SEND_MODE=instantly, email carries links to it, so it must be the public address of the public edge (https://...).';
     if (!bad.has('PUBLIC_BASE_URL')) {
-      if (!base) problems.push('PUBLIC_BASE_URL is not set. With PIVOT_SEND_MODE=instantly, email carries links to it, so it must be the public address of the public edge (https://...).');
-      else if (isLocalUrl(base)) problems.push('PUBLIC_BASE_URL points at this machine. With PIVOT_SEND_MODE=instantly, email carries links to it, so it must be the public address of the public edge (https://...).');
+      if (!base) problems.push(`PUBLIC_BASE_URL is not set. ${linksTo}`);
+      else if (isLocalUrl(base)) problems.push(`PUBLIC_BASE_URL points at this machine. ${linksTo}`);
       else if (!base.startsWith('https://')) warnings.push('PUBLIC_BASE_URL is not https: links in email will be plain http and sign-up cookies will not be marked secure.');
     }
-    if (number('PIVOT_DAILY_SEND_CAP', 20) === 0) warnings.push('PIVOT_DAILY_SEND_CAP is 0: live sending is on but nothing can be sent.');
-    if (!parseDomainList(get('PIVOT_PROTECTED_DOMAINS') ?? '').length) {
+    if (dailyCap === 0) warnings.push('PIVOT_DAILY_SEND_CAP is 0: live sending is on but nothing can be sent.');
+    if (!protectedDomains.length) {
       warnings.push(
         'PIVOT_PROTECTED_DOMAINS is not set: with live sending on, nothing stops a mailbox on your own company domain from being given to a test. Set it to your own domains (comma separated) so no cold email can ever go from them.',
       );
     }
   }
   // The shared mailbox on a protected domain is refused whatever the mode: it would be the owner's own email.
-  {
-    const shared = get('INSTANTLY_SENDING_ACCOUNT')?.toLowerCase();
-    const domain = shared?.split('@')[1] ?? '';
-    const hit = parseDomainList(get('PIVOT_PROTECTED_DOMAINS') ?? '').find((p) => domain === p || domain.endsWith(`.${p}`));
-    if (hit && get('PIVOT_SHARED_SENDER') === 'allow') {
-      problems.push(`INSTANTLY_SENDING_ACCOUNT is on ${hit}, which PIVOT_PROTECTED_DOMAINS protects, and PIVOT_SHARED_SENDER=allow would send cold email from it. Use a mailbox on another domain, or remove PIVOT_SHARED_SENDER.`);
-    } else if (hit) {
-      warnings.push(`INSTANTLY_SENDING_ACCOUNT is on ${hit}, a protected domain. It is never used to send.`);
-    }
+  const sharedDomain = get('INSTANTLY_SENDING_ACCOUNT')?.toLowerCase().split('@')[1] ?? '';
+  const hit = protectedDomains.find((p) => sharedDomain === p || sharedDomain.endsWith(`.${p}`));
+  if (hit && get('PIVOT_SHARED_SENDER') === 'allow') {
+    problems.push(`INSTANTLY_SENDING_ACCOUNT is on ${hit}, which PIVOT_PROTECTED_DOMAINS protects, and PIVOT_SHARED_SENDER=allow would send cold email from it. Use a mailbox on another domain, or remove PIVOT_SHARED_SENDER.`);
+  } else if (hit) {
+    warnings.push(`INSTANTLY_SENDING_ACCOUNT is on ${hit}, a protected domain. It is never used to send.`);
   }
-  if (number('PIVOT_BATCH_SIZE', 10) > number('PIVOT_DAILY_SEND_CAP', 20) && number('PIVOT_DAILY_SEND_CAP', 20) > 0) {
+  if (number('PIVOT_BATCH_SIZE', 10) > dailyCap && dailyCap > 0) {
     warnings.push('PIVOT_BATCH_SIZE is larger than PIVOT_DAILY_SEND_CAP: a batch can never be sent in one day.');
   }
   if (runsStages && get('DATABASE_URL') && number('PIVOT_WORKER_CONCURRENCY', 4) + 2 > number('PG_POOL_MAX', 10)) {
@@ -295,13 +263,14 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
     warnings.push(`DATABASE_URL is not set: "pivot ${role}" will use the embedded database, which no other process can open at the same time. Use "pivot serve", or set DATABASE_URL.`);
   }
 
+  const set = (name: Name) => (get(name) ? 'set' : 'unset');
   const summary = {
     role,
     production,
     database: get('DATABASE_URL') ? 'postgres' : 'embedded',
     sendMode: live ? 'instantly' : 'dry_run',
     limits: {
-      dailySendCap: number('PIVOT_DAILY_SEND_CAP', 20),
+      dailySendCap: dailyCap,
       dailySendCapCeiling: DAILY_SEND_CAP_CEILING,
       batchSize: number('PIVOT_BATCH_SIZE', 10),
       testBudgetUsd: number('PIVOT_TEST_BUDGET_USD', 5),
@@ -318,10 +287,12 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
     configured: SECRETS.filter((s) => !!env[s]?.trim()),
     missing: SECRETS.filter((s) => !env[s]?.trim()),
     sender: {
-      account: get('INSTANTLY_SENDING_ACCOUNT') ? 'set' : 'unset',
+      account: set('INSTANTLY_SENDING_ACCOUNT'),
       sharedSender: get('PIVOT_SHARED_SENDER') === 'allow' ? 'allow' : 'refuse',
-      protectedDomains: parseDomainList(get('PIVOT_PROTECTED_DOMAINS') ?? '').length,
-      postalAddress: get('OUTBOUND_POSTAL_ADDRESS') ? 'set' : 'unset', name: get('SENDER_NAME') ? 'set' : 'unset' },
+      protectedDomains: protectedDomains.length,
+      postalAddress: set('OUTBOUND_POSTAL_ADDRESS'),
+      name: set('SENDER_NAME'),
+    },
     warnings: warnings.length,
   };
 
@@ -334,11 +305,7 @@ async function hasWorkspaceToken(): Promise<boolean> {
   return (await count('SELECT COUNT(*)::int AS n FROM api_tokens WHERE revoked_at IS NULL')) > 0;
 }
 
-/**
- * Check the configuration for this role. Throws PreflightError (the message
- * lists every problem) or returns after logging one line that summarises the
- * configuration, with secrets shown only as set or unset.
- */
+/** Check the configuration for this role: throw PreflightError listing every problem, or log one summary line (secrets only as set or unset). */
 export async function preflight(role: Role, opts: { env?: Env; hasWorkspaceToken?: () => Promise<boolean> } = {}): Promise<void> {
   const report = checkConfig(role, opts.env ?? process.env);
   if (!report.problems.length && report.needsApiTokenInDatabase) {

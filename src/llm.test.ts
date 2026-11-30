@@ -11,12 +11,15 @@ import { addLearning, LEARNINGS_HEADING } from './memory';
 
 const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const text = (t: string, extra: object = {}) => ({ model: config.modelSmart, stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage, ...extra });
-const toolUse = (calls: { id: string; name: string; input: unknown }[]) => ({
+/** A valid answer for `schema`. */
+const answer = (a = 'ok', score = 1, extra: object = {}) => text(JSON.stringify({ answer: a, score }), extra);
+const toolUse = (...calls: { id: string; name: string; input: unknown }[]) => ({
   model: config.modelSmart,
   stop_reason: 'tool_use',
   content: calls.map((c) => ({ type: 'tool_use', ...c })),
   usage,
 });
+const echoCall = (id: string, q: string) => ({ id, name: 'echo', input: { q } });
 
 /** A fake client that answers from a script and records every request. */
 function script(replies: (object | Error)[]) {
@@ -39,22 +42,22 @@ function script(replies: (object | Error)[]) {
 
 function sink(budget?: { left: number }) {
   const costs: { usd: number; label: string }[] = [];
-  const lines: string[] = [];
   return {
     costs,
-    lines,
     async addCost(usd: number, label: string) {
       costs.push({ usd, label });
       if (budget) budget.left -= usd;
     },
-    log(line: string) {
-      lines.push(line);
-    },
+    log() {},
     ...(budget ? { remainingBudgetUsd: async () => budget.left } : {}),
   };
 }
 
 const schema = z.object({ answer: z.string(), score: z.number() });
+type Answer = z.infer<typeof schema>;
+const gen = (opts: Partial<Parameters<typeof generateJson<Answer>>[0]> = {}) => generateJson<Answer>({ ctx: sink(), playbook: 'learn', input: {}, schema, ...opts });
+const agent = (opts: Partial<Parameters<typeof runAgent<Answer>>[0]> = {}) => runAgent<Answer>({ ctx: sink(), playbook: 'research', input: {}, tools: [echo], schema, ...opts });
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
 const echo: AgentTool = {
   name: 'echo',
   description: 'Echo the input.',
@@ -62,20 +65,8 @@ const echo: AgentTool = {
   run: async (input) => `echo:${input.q}`,
 };
 
-interface CallRow {
-  playbook: string;
-  playbook_hash: string;
-  model: string;
-  input_tokens: number;
-  output_tokens: number;
-  cost_usd: number;
-  ok: number;
-  duration_ms: number;
-  test_id: string | null;
-  run_id: string | null;
-}
 /** In insertion order: ids are random, so rows written in the same millisecond are told apart by ctid. */
-const calls = () => all<CallRow>('SELECT * FROM llm_calls ORDER BY created_at, ctid');
+const calls = () => all<any>('SELECT * FROM llm_calls ORDER BY created_at, ctid');
 const apiError = (status: number, type: string, headers: Record<string, string> = {}) =>
   Anthropic.APIError.generate(status, { type: 'error', error: { type, message: type } }, type, new Headers(headers));
 
@@ -89,16 +80,16 @@ afterEach(() => setClientForTests(null));
 after(closeDb);
 
 test('without a fake client, a test cannot reach the model', async () => {
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), /must not call the model/);
+  await assert.rejects(gen(), /must not call the model/);
 });
 
 test('costUsd prices input, output, cache writes and cache reads per model', () => {
   const u = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
   assert.equal(costUsd('claude-opus-5-5', u), 4 + 20 + 5 + 0.2);
   assert.equal(costUsd('claude-opus-5', u), 5 + 25 + 6.25 + 0.5);
-  assert.ok(Math.abs(costUsd('claude-haiku-5-5', { input_tokens: 50_000, output_tokens: 1000 }) - (0.005 + 0.0005)) < 1e-12);
+  near(costUsd('claude-haiku-5-5', { input_tokens: 50_000, output_tokens: 1000 }), 0.005 + 0.0005);
   // Over 100K prompt tokens Haiku 5.5 moves to its second rate card.
-  assert.ok(Math.abs(costUsd('claude-haiku-5-5', { input_tokens: 200_000, output_tokens: 0 }) - 0.1) < 1e-12);
+  near(costUsd('claude-haiku-5-5', { input_tokens: 200_000, output_tokens: 0 }), 0.1);
   assert.ok(costUsd('some-unknown-model', { input_tokens: 1000, output_tokens: 0 }) > 0);
   assert.equal(costUsd('claude-opus-5-5', null), 0);
 });
@@ -120,11 +111,9 @@ test('toJsonSchema converts a zod schema and says when it cannot be exact', () =
 });
 
 test('generateJson sends the playbook as a cached system prompt and charges the cost', async () => {
-  const requests = script([text('{"answer":"yes","score":2}')]);
+  const requests = script([answer('yes', 2)]);
   const ctx = sink();
-  const out = await generateJson({ ctx, playbook: 'learn', input: { idea: 'An idea' }, schema });
-  assert.deepEqual(out, { answer: 'yes', score: 2 });
-
+  assert.deepEqual(await gen({ ctx, input: { idea: 'An idea' } }), { answer: 'yes', score: 2 });
   const [req] = requests;
   assert.equal(req.model, config.modelSmart);
   assert.equal(req.system.length, 1);
@@ -138,76 +127,63 @@ test('generateJson sends the playbook as a cached system prompt and charges the 
   assert.match(req.messages[0].content, /<input>[\s\S]*An idea[\s\S]*<\/input>/);
   assert.equal(req.thinking, undefined);
   assert.equal(req.temperature, undefined);
-
   assert.equal(ctx.costs.length, 1);
-  assert.ok(Math.abs(ctx.costs[0].usd - costUsd(config.modelSmart, usage)) < 1e-12);
+  near(ctx.costs[0].usd, costUsd(config.modelSmart, usage));
   assert.match(ctx.costs[0].label, /learn/);
 });
 
 test('generateJson uses the fast model when asked', async () => {
-  const requests = script([text('{"answer":"a","score":1}', { model: config.modelFast })]);
+  const requests = script([answer('a', 1, { model: config.modelFast })]);
   const ctx = sink();
-  await generateJson({ ctx, playbook: 'learn', input: 'x', schema, model: 'fast', maxTokens: 500 });
-  assert.equal(requests[0].model, config.modelFast);
-  assert.equal(requests[0].max_tokens, 500);
-  assert.equal(requests[0].fallbacks, undefined, 'Claude Haiku has no server-side fallback');
-  assert.equal(requests[0].betas, undefined);
-  assert.ok(Math.abs(ctx.costs[0].usd - costUsd(config.modelFast, usage)) < 1e-12);
+  await gen({ ctx, input: 'x', model: 'fast', maxTokens: 500 });
+  const [req] = requests;
+  assert.equal(req.model, config.modelFast);
+  assert.equal(req.max_tokens, 500);
+  assert.equal(req.fallbacks, undefined, 'Claude Haiku has no server-side fallback');
+  assert.equal(req.betas, undefined);
+  near(ctx.costs[0].usd, costUsd(config.modelFast, usage));
 });
 
-test('generateJson retries once with the validation error, then succeeds', async () => {
-  const requests = script([text('{"answer":"yes","score":"high"}'), text('{"answer":"yes","score":3}')]);
+test('generateJson retries once with the validation error, then succeeds; it gives up after a second invalid reply', async () => {
+  let requests = script([text('{"answer":"yes","score":"high"}'), answer('yes', 3)]);
   const ctx = sink();
-  const out = await generateJson({ ctx, playbook: 'learn', input: {}, schema });
-  assert.equal(out.score, 3);
+  assert.equal((await gen({ ctx })).score, 3);
   assert.equal(requests.length, 2);
   const retry = requests[1].messages;
   assert.equal(retry.length, 3);
   assert.equal(retry[1].role, 'assistant');
   assert.match(retry[2].content, /not valid[\s\S]*score/);
   assert.equal(ctx.costs.length, 2);
-});
 
-test('generateJson gives up after the second invalid reply', async () => {
-  const requests = script([text('not json'), text('{"answer":1}')]);
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), /invalid output twice/);
+  requests = script([text('not json'), text('{"answer":1}')]);
+  await assert.rejects(gen(), /invalid output twice/);
   assert.equal(requests.length, 2);
 });
 
 test('a refusal is an error, and its cost is still charged', async () => {
   script([{ model: config.modelSmart, stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber' }, content: [], usage }]);
   const ctx = sink();
-  await assert.rejects(generateJson({ ctx, playbook: 'learn', input: {}, schema }), /declined.*cyber/);
+  await assert.rejects(gen({ ctx }), /declined.*cyber/);
   assert.equal(ctx.costs.length, 1);
 });
 
 test('when the API rejects the output schema, the call goes on without it', async () => {
-  const rejected = new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'output_config.format.schema: unsupported' } }, 'output_config.format.schema: unsupported', new Headers());
-  const requests = script([rejected, text('{"answer":"ok","score":1}')]);
-  const out = await generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema });
-  assert.equal(out.answer, 'ok');
+  const message = 'output_config.format.schema: unsupported';
+  const rejected = new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message } }, message, new Headers());
+  const requests = script([rejected, answer()]);
+  assert.equal((await gen()).answer, 'ok');
   assert.ok(requests[0].output_config);
   assert.equal(requests[1].output_config.format, undefined);
 });
 
 test('runAgent runs tools, returns their results in one message, then validates the answer', async () => {
-  const requests = script([
-    toolUse([
-      { id: 'tu_1', name: 'echo', input: { q: 'one' } },
-      { id: 'tu_2', name: 'echo', input: { q: 'two' } },
-      { id: 'tu_3', name: 'missing', input: {} },
-    ]),
-    text('{"answer":"done","score":1}'),
-  ]);
+  const requests = script([toolUse(echoCall('tu_1', 'one'), echoCall('tu_2', 'two'), { id: 'tu_3', name: 'missing', input: {} }), answer('done')]);
   const ctx = sink();
-  const out = await runAgent({ ctx, playbook: 'research', input: { idea: 'x' }, tools: [echo], schema });
-  assert.equal(out.answer, 'done');
-
+  assert.equal((await agent({ ctx, input: { idea: 'x' } })).answer, 'done');
   assert.equal(requests[0].tools[0].name, 'echo');
   assert.deepEqual(requests[0].tools[0].input_schema, echo.inputSchema);
   assert.deepEqual(requests[0].cache_control, { type: 'ephemeral' });
   assert.equal(requests[0].tool_choice, undefined);
-
   const results = requests[1].messages[2].content;
   assert.equal(requests[1].messages[1].role, 'assistant');
   assert.deepEqual(results.map((r: any) => r.tool_use_id), ['tu_1', 'tu_2', 'tu_3']);
@@ -217,25 +193,19 @@ test('runAgent runs tools, returns their results in one message, then validates 
 });
 
 test('a tool that throws is reported to the model as an error', async () => {
-  const boom: AgentTool = { ...echo, name: 'boom', run: async () => { throw new Error('it broke'); } };
-  const requests = script([toolUse([{ id: 'tu_1', name: 'boom', input: {} }]), text('{"answer":"a","score":0}')]);
-  await runAgent({ ctx: sink(), playbook: 'research', input: {}, tools: [boom], schema });
+  const boom: AgentTool = { ...echo, name: 'boom', run: async () => Promise.reject(new Error('it broke')) };
+  const requests = script([toolUse({ id: 'tu_1', name: 'boom', input: {} }), answer()]);
+  await agent({ tools: [boom] });
   const [result] = requests[1].messages[2].content;
   assert.equal(result.is_error, true);
   assert.match(result.content, /it broke/);
 });
 
 test('runAgent closes tool use at maxTurns and asks for the final JSON', async () => {
-  const requests = script([
-    toolUse([{ id: 'tu_1', name: 'echo', input: { q: 'a' } }]),
-    toolUse([{ id: 'tu_2', name: 'echo', input: { q: 'b' } }]),
-    text('{"answer":"final","score":5}'),
-  ]);
+  const requests = script([toolUse(echoCall('tu_1', 'a')), toolUse(echoCall('tu_2', 'b')), answer('final', 5)]);
   let ran = 0;
   const counted: AgentTool = { ...echo, run: async () => `ran ${++ran}` };
-  const ctx = sink();
-  const out = await runAgent({ ctx, playbook: 'research', input: {}, tools: [counted], schema, maxTurns: 2 });
-  assert.equal(out.answer, 'final');
+  assert.equal((await agent({ tools: [counted], maxTurns: 2 })).answer, 'final');
   assert.equal(ran, 2);
   assert.equal(requests.length, 3);
   assert.equal(requests[1].tool_choice, undefined);
@@ -246,34 +216,26 @@ test('runAgent closes tool use at maxTurns and asks for the final JSON', async (
   assert.match(last.at(-1).text, /Tool use is now closed/);
 });
 
-test('runAgent stops tool use when the remaining budget falls below minBudgetUsd', async () => {
-  const requests = script([toolUse([{ id: 'tu_1', name: 'echo', input: { q: 'a' } }]), text('{"answer":"cheap","score":1}')]);
+test('runAgent and the budget: tool use stops below minBudgetUsd, never opens without it, and is not limited without a budget', async () => {
+  let requests = script([toolUse(echoCall('tu_1', 'a')), answer('cheap')]);
   const budget = { left: 0.5 };
-  const pricey: AgentTool = { ...echo, run: async () => { budget.left = 0.1; return 'ok'; } };
-  const ctx = sink(budget);
-  const out = await runAgent({ ctx, playbook: 'research', input: {}, tools: [pricey], schema, minBudgetUsd: 0.25 });
-  assert.equal(out.answer, 'cheap');
+  const pricey: AgentTool = { ...echo, run: async () => ((budget.left = 0.1), 'ok') };
+  assert.equal((await agent({ ctx: sink(budget), tools: [pricey], minBudgetUsd: 0.25 })).answer, 'cheap');
   assert.deepEqual(requests[1].tool_choice, { type: 'none' });
   assert.match(requests[1].messages.at(-1).content.at(-1).text, /budget/);
-});
 
-test('runAgent with too little budget from the start never opens tool use', async () => {
-  const requests = script([text('{"answer":"guess","score":0}')]);
-  const out = await runAgent({ ctx: sink({ left: 0.01 }), playbook: 'research', input: {}, tools: [echo], schema, minBudgetUsd: 0.25 });
-  assert.equal(out.answer, 'guess');
+  requests = script([answer('guess', 0)]);
+  assert.equal((await agent({ ctx: sink({ left: 0.01 }), minBudgetUsd: 0.25 })).answer, 'guess');
   assert.deepEqual(requests[0].tool_choice, { type: 'none' });
-});
 
-test('runAgent ignores minBudgetUsd when the sink has no budget', async () => {
-  const requests = script([toolUse([{ id: 'tu_1', name: 'echo', input: { q: 'a' } }]), text('{"answer":"a","score":1}')]);
-  await runAgent({ ctx: sink(), playbook: 'research', input: {}, tools: [echo], schema, minBudgetUsd: 100 });
+  requests = script([toolUse(echoCall('tu_1', 'a')), answer()]);
+  await agent({ minBudgetUsd: 100 });
   assert.equal(requests[1].tool_choice, undefined);
 });
 
 test('runAgent retries once when the final answer is invalid', async () => {
-  const requests = script([text('{"answer":"a"}'), text('{"answer":"a","score":1}')]);
-  const out = await runAgent({ ctx: sink(), playbook: 'research', input: {}, tools: [echo], schema });
-  assert.equal(out.score, 1);
+  const requests = script([text('{"answer":"a"}'), answer('a', 1)]);
+  assert.equal((await agent()).score, 1);
   assert.match(requests[1].messages.at(-1).content, /not valid/);
 });
 
@@ -297,32 +259,26 @@ test('every request is recorded with the hash of the playbook as sent, tokens, c
   await insert('tests', { id: 't_llm', slug: 'llm', idea: 'An idea', budget_usd: 5, created_at: t, updated_at: t });
   await insert('runs', { id: 'r_llm', test_id: 't_llm', stage: 'screen', status: 'running', started_at: t });
   const before = (await calls()).length;
-  const requests = script([text('{"answer":"yes","score":"high"}'), text('{"answer":"yes","score":3}')]);
-  const ctx = { ...sink(), test: { id: 't_llm', workspace_id: 'ws_default' }, runId: 'r_llm' };
-  await generateJson({ ctx: ctx as any, playbook: 'screen', input: {}, schema });
+  const requests = script([text('{"answer":"yes","score":"high"}'), answer('yes', 3)]);
+  await gen({ ctx: { ...sink(), test: { id: 't_llm', workspace_id: 'ws_default' }, runId: 'r_llm' } as any, playbook: 'screen' });
 
   const rows = (await calls()).slice(before);
   assert.equal(rows.length, 2, 'the first reply and the retry are both recorded');
   for (const row of rows) {
-    assert.equal(row.playbook, 'screen');
     assert.equal(row.playbook_hash, playbookHash(requests[0].system[0].text));
     assert.match(row.playbook_hash, /^[0-9a-f]{64}$/);
-    assert.equal(row.model, config.modelSmart);
-    assert.equal(row.input_tokens, 1000);
-    assert.equal(row.output_tokens, 100);
-    assert.ok(Math.abs(row.cost_usd - costUsd(config.modelSmart, usage)) < 1e-12);
-    assert.equal(row.ok, 1);
+    const { playbook, model, input_tokens, output_tokens, ok, test_id, run_id } = row;
+    assert.deepEqual({ playbook, model, input_tokens, output_tokens, ok, test_id, run_id }, { playbook: 'screen', model: config.modelSmart, input_tokens: 1000, output_tokens: 100, ok: 1, test_id: 't_llm', run_id: 'r_llm' });
+    near(row.cost_usd, costUsd(config.modelSmart, usage));
     assert.ok(row.duration_ms >= 0);
-    assert.equal(row.test_id, 't_llm');
-    assert.equal(row.run_id, 'r_llm');
   }
 });
 
 test('a call with no stage context takes its test and run from the log context, and survives ids that do not exist', async () => {
   const before = (await calls()).length;
-  script([text('{"answer":"a","score":1}'), text('{"answer":"a","score":1}')]);
-  await log.with({ test: 't_llm', run: 'r_llm' }, () => generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }));
-  await log.with({ test: 't_missing', run: 'r_missing' }, () => generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }));
+  script([answer('a'), answer('a')]);
+  await log.with({ test: 't_llm', run: 'r_llm' }, () => gen());
+  await log.with({ test: 't_missing', run: 'r_missing' }, () => gen());
   const rows = (await calls()).slice(before);
   assert.deepEqual([rows[0].test_id, rows[0].run_id], ['t_llm', 'r_llm']);
   assert.deepEqual([rows[1].test_id, rows[1].run_id], [null, null], 'the call is still recorded, without the link');
@@ -330,10 +286,9 @@ test('a call with no stage context takes its test and run from the log context, 
 
 test('a rate limit is retried with backoff, honours retry-after, and does not count against the breaker', async () => {
   const before = (await calls()).length;
-  const requests = script([apiError(429, 'rate_limit_error', { 'retry-after': '7' }), apiError(429, 'rate_limit_error'), text('{"answer":"ok","score":1}')]);
+  const requests = script([apiError(429, 'rate_limit_error', { 'retry-after': '7' }), apiError(429, 'rate_limit_error'), answer()]);
   const ctx = sink();
-  const out = await generateJson({ ctx, playbook: 'learn', input: {}, schema });
-  assert.equal(out.answer, 'ok');
+  assert.equal((await gen({ ctx })).answer, 'ok');
   assert.equal(requests.length, 3);
   assert.deepEqual(slept, [7000, 4000]);
   assert.equal(ctx.costs.length, 1, 'only the answered request costs anything');
@@ -343,14 +298,13 @@ test('a rate limit is retried with backoff, honours retry-after, and does not co
 
 test('a rate limit that does not lift is given up on after a bounded number of retries', async () => {
   const requests = script(Array.from({ length: 10 }, () => apiError(429, 'rate_limit_error')));
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), Anthropic.RateLimitError);
+  await assert.rejects(gen(), Anthropic.RateLimitError);
   assert.equal(requests.length, 1 + deps.rateLimitRetries);
 });
 
 test('an overloaded answer is retried with backoff and then succeeds', async () => {
-  const requests = script([apiError(529, 'overloaded_error'), text('{"answer":"ok","score":1}')]);
-  const out = await generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema });
-  assert.equal(out.answer, 'ok');
+  const requests = script([apiError(529, 'overloaded_error'), answer()]);
+  assert.equal((await gen()).answer, 'ok');
   assert.equal(requests.length, 2);
   assert.equal(slept.length, 1);
   assert.ok(slept[0] >= 1000 && slept[0] <= 30_000);
@@ -358,29 +312,29 @@ test('an overloaded answer is retried with backoff and then succeeds', async () 
 });
 
 test('a timeout is retried once; a bad request is not retried at all', async () => {
-  const timeouts = script([new Anthropic.APIConnectionTimeoutError(), new Anthropic.APIConnectionTimeoutError(), text('{"answer":"late","score":1}')]);
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), Anthropic.APIConnectionTimeoutError);
+  const timeouts = script([new Anthropic.APIConnectionTimeoutError(), new Anthropic.APIConnectionTimeoutError(), answer('late')]);
+  await assert.rejects(gen(), Anthropic.APIConnectionTimeoutError);
   assert.equal(timeouts.length, 2);
   await resetBreaker(LLM_PROVIDER);
 
-  const bad = script([apiError(400, 'invalid_request_error'), text('{"answer":"never","score":1}')]);
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), Anthropic.BadRequestError);
+  const bad = script([apiError(400, 'invalid_request_error'), answer('never')]);
+  await assert.rejects(gen(), Anthropic.BadRequestError);
   assert.equal(bad.length, 1);
   assert.equal(await breakerOpenUntil(LLM_PROVIDER), null, 'a refused request is not an outage');
 });
 
 test('repeated failures open the breaker; calls then fail fast without reaching the model', async () => {
   const requests = script(Array.from({ length: 10 }, () => apiError(503, 'api_error')));
-  await assert.rejects(generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema }), (e: Error) => e instanceof Anthropic.InternalServerError || e instanceof CircuitOpenError);
+  await assert.rejects(gen(), (e: Error) => e instanceof Anthropic.InternalServerError || e instanceof CircuitOpenError);
   assert.equal(requests.length, 3, 'the first try and two retries');
   assert.ok(await breakerOpenUntil(LLM_PROVIDER));
 
-  const after = script([text('{"answer":"ok","score":1}')]);
+  const afterOpen = script([answer()]);
   const ctx = sink();
-  await assert.rejects(generateJson({ ctx, playbook: 'learn', input: {}, schema }), CircuitOpenError);
-  assert.equal(after.length, 0);
+  await assert.rejects(gen({ ctx }), CircuitOpenError);
+  assert.equal(afterOpen.length, 0);
   assert.equal(ctx.costs.length, 0);
 
   await resetBreaker(LLM_PROVIDER);
-  assert.equal((await generateJson({ ctx: sink(), playbook: 'learn', input: {}, schema })).answer, 'ok');
+  assert.equal((await gen()).answer, 'ok');
 });

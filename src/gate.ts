@@ -1,13 +1,13 @@
-// The approval gate. Anything that leaves the building (email to strangers,
-// changes to Pivot's own playbooks) is held here until it is decided.
-//
-// A decision and what follows from it (cancelling held messages, moving the
-// test on, queueing its next job) commit together.
+// The approval gate. Anything that leaves the building (email to strangers, changes to Pivot's own
+// playbooks, spending) is held here until it is decided. A decision and what follows from it
+// (cancelling held messages, moving the test on, queueing its next job) commit together.
 
 import { all, getTest, insert, newId, now, one, run, tx, update } from './db';
 import { enqueueStage } from './jobs';
 import { currentPlaybook, savePlaybookVersion } from './playbooks';
 import type { Approval, ApprovalKind, PlaybookChangePayload, SendBatchPayload } from './types';
+
+type Decision = 'approved' | 'rejected';
 
 export async function requestApproval(opts: {
   testId: string | null;
@@ -34,13 +34,13 @@ export async function requestApproval(opts: {
   return approval;
 }
 
-/** Called when an approval is filed. Replace to tell the owner. Must not throw. */
 export const gateHooks = {
+  /** Called when an approval is filed. Replace to tell the owner. Must not throw. */
   onRequested: async (_approval: Approval): Promise<void> => {},
   /** Inside the decision's transaction: database work only, no outside calls. A throw undoes the decision. */
-  inDecision: async (_approval: Approval, _decision: 'approved' | 'rejected'): Promise<void> => {},
+  inDecision: async (_approval: Approval, _decision: Decision): Promise<void> => {},
   /** After the decision is committed: queue follow-up work. Must not throw. */
-  afterDecision: async (_approval: Approval, _decision: 'approved' | 'rejected'): Promise<void> => {},
+  afterDecision: async (_approval: Approval, _decision: Decision): Promise<void> => {},
 };
 
 export const getApproval = (id: string) => one<Approval>('SELECT * FROM approvals WHERE id = ?', id);
@@ -54,21 +54,11 @@ export const pendingApprovals = (testId?: string): Promise<Approval[]> =>
 export const latestApproval = (testId: string, kind: ApprovalKind) =>
   one<Approval>('SELECT * FROM approvals WHERE test_id = ? AND kind = ? ORDER BY created_at DESC, id DESC LIMIT 1', testId, kind);
 
-/**
- * Record a decision. Called for a person (dashboard or CLI) or, once earned,
- * by an approval policy named in decidedBy. No stage and no model calls it.
- */
-export async function decide(id: string, decision: 'approved' | 'rejected', note?: string, decidedBy = 'person'): Promise<Approval> {
+/** Record a decision, for a person (dashboard or CLI) or, once earned, an approval policy named in decidedBy. No stage or model calls it. */
+export async function decide(id: string, decision: Decision, note?: string, decidedBy = 'person'): Promise<Approval> {
   await tx(async () => {
     // Only one decision wins, even if two arrive at once.
-    const changed = await run(
-      "UPDATE approvals SET status = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
-      decision,
-      note ?? null,
-      decidedBy,
-      now(),
-      id,
-    );
+    const changed = await run("UPDATE approvals SET status = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'", decision, note ?? null, decidedBy, now(), id);
     if (!changed) {
       const existing = await getApproval(id);
       throw new Error(existing ? `Approval ${id} was already ${existing.status}` : `No approval ${id}`);
@@ -77,9 +67,7 @@ export async function decide(id: string, decision: 'approved' | 'rejected', note
 
     if (approval.kind === 'send_batch') {
       const { messageIds } = JSON.parse(approval.payload_json) as SendBatchPayload;
-      if (decision === 'rejected') {
-        for (const mid of messageIds) await run("UPDATE messages SET status = 'cancelled' WHERE id = ? AND status = 'held'", mid);
-      }
+      if (decision === 'rejected') for (const mid of messageIds) await run("UPDATE messages SET status = 'cancelled' WHERE id = ? AND status = 'held'", mid);
       const test = approval.test_id ? await getTest(approval.test_id) : undefined;
       if (test && test.stage === 'awaiting_approval' && test.status !== 'concluded') {
         if (decision === 'approved') {
@@ -87,20 +75,16 @@ export async function decide(id: string, decision: 'approved' | 'rejected', note
           if (test.status === 'active') await enqueueStage(test.id, { priority: 500 });
         } else {
           // The next outreach run reads the note on this approval and redrafts.
-          await update('tests', test.id, {
-            stage: 'outreach',
-            status: 'paused',
-            pause_reason: `You rejected the batch${note ? `: ${note}` : ''}. Resume to redraft.`,
-            updated_at: now(),
-          });
+          const pause_reason = `You rejected the batch${note ? `: ${note}` : ''}. Resume to redraft.`;
+          await update('tests', test.id, { stage: 'outreach', status: 'paused', pause_reason, updated_at: now() });
         }
       }
     }
 
     if (approval.kind === 'playbook_change' && decision === 'approved') {
       const p = JSON.parse(approval.payload_json) as PlaybookChangePayload;
-      // The new version takes force in the same transaction as the decision, for every worker at once.
-      // The text it replaces is kept on the approval, and in the version history, for rollback.
+      // The new version takes force in the decision's transaction, for every worker at once. The text it
+      // replaces is kept on the approval, and in the version history, for rollback.
       const previousContent = await currentPlaybook(p.playbook);
       await savePlaybookVersion(p.playbook, p.newContent, { approvalId: id, note: p.reason });
       await update('approvals', id, { payload_json: JSON.stringify({ ...p, previousContent }) });
@@ -116,6 +100,5 @@ export async function decide(id: string, decision: 'approved' | 'rejected', note
 /** The batch a send may act on: the latest send_batch approval, only if it was approved. */
 export async function approvedBatch(testId: string): Promise<{ approval: Approval; payload: SendBatchPayload } | null> {
   const approval = await latestApproval(testId, 'send_batch');
-  if (!approval || approval.status !== 'approved') return null;
-  return { approval, payload: JSON.parse(approval.payload_json) as SendBatchPayload };
+  return approval?.status === 'approved' ? { approval, payload: JSON.parse(approval.payload_json) as SendBatchPayload } : null;
 }

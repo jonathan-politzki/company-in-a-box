@@ -1,12 +1,7 @@
-// The engine: what happens when a stage job runs.
-//
-// A test is a state machine (see docs/ARCHITECTURE.md). Each transition is one
-// job. The engine owns budget, pausing, failure handling and the hand-off to
-// the next stage; stages own their work and say what comes next.
-//
-// The outcome of a stage, the completion of its job and the queueing of the
-// next job are committed in one transaction, so a test is never left between
-// stages, and a worker that lost its lease commits nothing.
+// The engine: what happens when a stage job runs. A test is a state machine (docs/ARCHITECTURE.md);
+// each transition is one job. The engine owns budget, pausing, failures and the hand-off; stages own
+// their work and say what comes next. A stage's outcome, its job's completion and the next job commit
+// in one transaction, so a test is never left between stages and a worker that lost its lease commits nothing.
 
 import { config } from './config';
 import { all, count, getActiveHypothesis, getTest, insert, newId, now, one, run, tx, update } from './db';
@@ -41,14 +36,10 @@ import { learn } from './stages/learn';
 export const STAGES: Record<RunnableStage, StageFn> = { research, hypothesize, panel, screen, page, prospects, outreach, send, signal, learn };
 
 /**
- * Where a kind of test does a stage differently. Everything not listed runs
- * the ordinary stage, so every path shares the queue, the approval gate, the
- * guards, the send machinery and the portfolio.
- *
- *   discovery: research -> (segment: who to ask, and what) -> awaiting_capacity
- *              -> page (skipped) -> prospects -> outreach -> approval -> send
- *              -> signal -> learn (harvest: problems people named become idea candidates)
- *   repo:      research (studyRepo: the project, its users, who would pay) -> the ordinary path
+ * Where a kind of test does a stage differently; everything else runs the ordinary stage, so every
+ * path shares the queue, the gate, the guards, the send machinery and the portfolio.
+ *   discovery: research = segment (who to ask, and what); page is skipped; learn = harvest (named problems become candidates)
+ *   repo:      research = studyRepo (the project, its users, who would pay)
  */
 const skipPage: StageFn = async () => ({ next: 'prospects', summary: 'A discovery test has no page: it asks, it does not offer.' });
 export const KIND_STAGES: Record<TestKind, Partial<Record<RunnableStage, StageFn>>> = {
@@ -59,15 +50,15 @@ export const KIND_STAGES: Record<TestKind, Partial<Record<RunnableStage, StageFn
 const stageFn = (test: Test, stage: RunnableStage): StageFn => KIND_STAGES[test.kind]?.[stage] ?? STAGES[stage];
 
 const isRunnable = (s: Stage): s is RunnableStage => s in STAGES;
+const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-') || 'idea';
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
+const words = (stage: Stage) => stage.replace(/_/g, ' ');
 
-const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .split('-')
-    .slice(0, 6)
-    .join('-') || 'idea';
+async function mustGet(testId: string): Promise<Test> {
+  const test = await getTest(testId);
+  if (!test) throw new Error(`No test ${testId}`);
+  return test;
+}
 
 export interface CreateOptions {
   budgetUsd?: number;
@@ -80,11 +71,7 @@ export interface CreateOptions {
   repoId?: string;
 }
 
-/**
- * Start a test. For kind 'discovery', `idea` is who to ask ("heads of
- * operations at US freight brokers"). For kind 'repo', it is a line on the
- * project and repoId is required.
- */
+/** Start a test. For 'discovery', `idea` is who to ask; for 'repo', a line on the project (repoId required). */
 export async function createTest(idea: string, opts: CreateOptions = {}): Promise<Test> {
   const text = idea.trim();
   if (!text) throw new Error('An idea is required');
@@ -119,15 +106,13 @@ export async function createTest(idea: string, opts: CreateOptions = {}): Promis
   });
 }
 
-/** Drop in many ideas at once. Blank lines and duplicates are skipped. */
+/** Drop in many ideas at once. Blank lines and duplicates (ignoring case) are skipped. */
 export async function createTests(ideas: string[], opts: CreateOptions = {}): Promise<Test[]> {
   const seen = new Set<string>();
   const out: Test[] = [];
-  for (const raw of ideas) {
-    const idea = raw.trim();
-    const key = idea.toLowerCase();
-    if (!idea || seen.has(key)) continue;
-    seen.add(key);
+  for (const idea of ideas.map((i) => i.trim())) {
+    if (!idea || seen.has(idea.toLowerCase())) continue;
+    seen.add(idea.toLowerCase());
     out.push(await createTest(idea, opts));
   }
   return out;
@@ -143,15 +128,10 @@ export async function pauseTest(testId: string, reason: string): Promise<void> {
 /** A person resumes a paused test, optionally with more budget. */
 export async function resumeTest(testId: string, opts: { addBudgetUsd?: number } = {}): Promise<Test> {
   return tx(async () => {
-    const test = await getTest(testId);
-    if (!test) throw new Error(`No test ${testId}`);
+    const test = await mustGet(testId);
     if (test.status === 'concluded') throw new Error('This test is concluded');
-    await update('tests', test.id, {
-      status: 'active',
-      pause_reason: null,
-      budget_usd: test.budget_usd + Math.max(0, opts.addBudgetUsd ?? 0),
-      updated_at: now(),
-    });
+    const budget_usd = test.budget_usd + Math.max(0, opts.addBudgetUsd ?? 0);
+    await update('tests', test.id, { status: 'active', pause_reason: null, budget_usd, updated_at: now() });
     if (isRunnable(test.stage)) await enqueueStage(test.id, { priority: priorityOf(test) });
     return (await getTest(test.id))!;
   });
@@ -166,9 +146,8 @@ async function allocateSoon(): Promise<void> {
 /** A person sends a finished desk check on to the market: it joins the queue for a place. */
 export async function promoteTest(testId: string): Promise<Test> {
   return tx(async () => {
-    const test = await getTest(testId);
-    if (!test) throw new Error(`No test ${testId}`);
-    if (test.stage !== 'desk_done') throw new Error(`Only a finished desk check can be promoted; this test is ${test.stage.replace(/_/g, ' ')}`);
+    const test = await mustGet(testId);
+    if (test.stage !== 'desk_done') throw new Error(`Only a finished desk check can be promoted; this test is ${words(test.stage)}`);
     await update('tests', test.id, { stage: 'awaiting_capacity', desk_only: 0, status: 'active', pause_reason: null, updated_at: now() });
     await allocateSoon();
     return (await getTest(test.id))!;
@@ -180,17 +159,16 @@ export async function concludeTest(testId: string, verdict: Verdict, reason: str
   await tx(async () => {
     await update('tests', testId, { status: 'concluded', stage: 'concluded', verdict, verdict_reason: reason, updated_at: now() });
     await cancelQueued(testId);
-    // A concluded test holds no mailbox. In the same transaction, so it can never keep a domain.
+    // In the same transaction, so a concluded test can never keep a mailbox.
     await releaseSender(testId, `the test was concluded by a person (${verdict.replace('_', ' ')})`);
   });
 }
 
 /** Run the test's next stage as soon as a worker is free, ignoring any wait. */
 export async function runNow(testId: string): Promise<void> {
-  const test = await getTest(testId);
-  if (!test) throw new Error(`No test ${testId}`);
+  const test = await mustGet(testId);
   if (test.status !== 'active') throw new Error(`This test is ${test.status}`);
-  if (!isRunnable(test.stage)) throw new Error(`Nothing to run: the test is ${test.stage.replace(/_/g, ' ')}`);
+  if (!isRunnable(test.stage)) throw new Error(`Nothing to run: the test is ${words(test.stage)}`);
   await enqueueStage(test.id, { priority: priorityOf(test) + 1000 });
 }
 
@@ -210,36 +188,18 @@ export const hooks = {
 export const runStageJob: JobHandler = async (job, workerId) => {
   const test = job.test_id ? await getTest(job.test_id) : undefined;
   // Nothing to do: the test was paused, concluded, or is waiting on a person or the allocator.
-  if (!test || test.status !== 'active' || !isRunnable(test.stage)) {
-    await complete(job, workerId);
-    return;
-  }
+  if (!test || test.status !== 'active' || !isRunnable(test.stage)) return complete(job, workerId);
 
-  if (test.spent_usd >= test.budget_usd) {
-    await tx(async () => {
-      await update('tests', test.id, {
-        status: 'paused',
-        pause_reason: `Budget of $${test.budget_usd.toFixed(2)} is spent. Resume with more budget to continue.`,
-        updated_at: now(),
-      });
+  const pauseInstead = (reason: string) =>
+    tx(async () => {
+      await update('tests', test.id, { status: 'paused', pause_reason: reason, updated_at: now() });
       await complete(job, workerId);
     });
-    return;
-  }
-
+  if (test.spent_usd >= test.budget_usd) return pauseInstead(`Budget of $${test.budget_usd.toFixed(2)} is spent. Resume with more budget to continue.`);
   const stage = test.stage;
-
   // The stop switch: no send stage runs while a person has stopped sending.
-  if (stage === 'send') {
-    const stopped = await sendingStopped();
-    if (stopped) {
-      await tx(async () => {
-        await update('tests', test.id, { status: 'paused', pause_reason: `All sending is stopped: ${stopped}. Resume this test once sending is allowed again.`, updated_at: now() });
-        await complete(job, workerId);
-      });
-      return;
-    }
-  }
+  const stopped = stage === 'send' ? await sendingStopped() : null;
+  if (stopped) return pauseInstead(`All sending is stopped: ${stopped}. Resume this test once sending is allowed again.`);
 
   const runId = newId('r');
   await insert('runs', { id: runId, test_id: test.id, job_id: job.id, stage, attempt: job.attempts, status: 'running', started_at: now() });
@@ -269,11 +229,9 @@ export const runStageJob: JobHandler = async (job, workerId) => {
     result = await log.with({ run: runId, stage }, () => stageFn(test, stage)(ctx));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (err instanceof LeaseLostError) {
-      await update('runs', runId, { status: 'abandoned', error: message, ended_at: now() });
-      return;
-    }
-    await update('runs', runId, { status: 'failed', error: message, ended_at: now() });
+    const endRun = (status: 'abandoned' | 'failed') => update('runs', runId, { status, error: message, ended_at: now() });
+    if (err instanceof LeaseLostError) return endRun('abandoned');
+    await endRun('failed');
     if (err instanceof UncertainEffectError) {
       // Never retry past an action whose outcome is unknown. A person looks first.
       await update('tests', test.id, { status: 'paused', pause_reason: message, updated_at: now() });
@@ -281,16 +239,12 @@ export const runStageJob: JobHandler = async (job, workerId) => {
       await hooks.onUncertain(test, message).catch(() => {});
       return;
     }
-    if (err instanceof EffectInFlightError) {
-      await fail(job, workerId, message);
-      return;
-    }
+    if (err instanceof EffectInFlightError) return void (await fail(job, workerId, message));
     throw err; // the worker records the failure; the job retries with backoff or dies (see onDead below)
   }
 
   // After signal is collected, score it. Takeoff is recorded exactly once.
-  let tookOff = false;
-  if (stage === 'signal') tookOff = await recordSignal(test.id, await testMetrics(test.id));
+  const tookOff = stage === 'signal' && (await recordSignal(test.id, await testMetrics(test.id)));
 
   await tx(async () => {
     const fresh = (await getTest(test.id))!;
@@ -321,9 +275,7 @@ export const runStageJob: JobHandler = async (job, workerId) => {
     });
     if (next === 'concluded') await releaseSender(test.id, `the test concluded (${(patch.verdict as string | undefined) ?? fresh.verdict ?? 'no verdict'})`);
     await complete(job, workerId);
-    if (!pausing && isRunnable(next)) {
-      await enqueue({ kind: 'stage', testId: test.id, runAt: result.waitUntil ?? now(), priority: priorityOf(fresh) });
-    }
+    if (!pausing && isRunnable(next)) await enqueue({ kind: 'stage', testId: test.id, runAt: result.waitUntil ?? now(), priority: priorityOf(fresh) });
     if (next === 'awaiting_capacity') await allocateSoon();
   });
 
@@ -331,14 +283,18 @@ export const runStageJob: JobHandler = async (job, workerId) => {
   if (tookOff) await hooks.onTakeoff((await getTest(test.id))!).catch((e) => log.error('takeoff hook failed', { error: e.message }));
 };
 
+/** Complete a system job and, in the same transaction, queue its next run. */
+const completeThen = (job: Job, workerId: string, next?: Parameters<typeof enqueue>[0]) =>
+  tx(async () => {
+    await complete(job, workerId);
+    if (next) await enqueue(next);
+  });
+
 /** Admit waiting tests into the market, then come back in a minute. */
 export const runAllocateJob: JobHandler = async (job, workerId) => {
   const promoted = await allocate();
   if (promoted.length) log.info('promoted into the market', { tests: promoted });
-  await tx(async () => {
-    await complete(job, workerId);
-    await enqueue({ kind: 'system.allocate', runAt: new Date(Date.now() + 60_000).toISOString() });
-  });
+  await completeThen(job, workerId, { kind: 'system.allocate', runAt: later(60_000) });
 };
 
 /** Recruit real people for a study a person approved the spend for. Runs once per approval. */
@@ -346,27 +302,17 @@ const runStudyLaunchJob: JobHandler = async (job, workerId) => {
   const { approvalId } = JSON.parse(job.payload_json) as { approvalId: string };
   const outcome = await launchApprovedStudy(approvalId);
   log.info('study launch', { approvalId, outcome });
-  await tx(async () => {
-    await complete(job, workerId);
-    await enqueue({ kind: 'system.studies_pull', runAt: new Date(Date.now() + 15 * 60_000).toISOString() });
-  });
+  await completeThen(job, workerId, { kind: 'system.studies_pull', runAt: later(15 * 60_000) });
 };
 
 /** Pull results for studies that are recruiting; come back while any is still open. */
 const runStudiesPullJob: JobHandler = async (job, workerId) => {
-  const open = await all<{ id: string }>("SELECT id FROM studies WHERE status IN ('launched', 'recruiting') ORDER BY updated_at");
-  for (const s of open) {
-    try {
-      await pullStudyResults(s.id);
-    } catch (e) {
-      log.warn('study pull failed', { study: s.id, error: (e as Error).message });
-    }
+  const OPEN = "status IN ('launched', 'recruiting')";
+  for (const s of await all<{ id: string }>(`SELECT id FROM studies WHERE ${OPEN} ORDER BY updated_at`)) {
+    await pullStudyResults(s.id).catch((e) => log.warn('study pull failed', { study: s.id, error: (e as Error).message }));
   }
-  const still = await count("SELECT COUNT(*)::int AS n FROM studies WHERE status IN ('launched', 'recruiting')");
-  await tx(async () => {
-    await complete(job, workerId);
-    if (still > 0) await enqueue({ kind: 'system.studies_pull', runAt: new Date(Date.now() + 30 * 60_000).toISOString() });
-  });
+  const still = await count(`SELECT COUNT(*)::int AS n FROM studies WHERE ${OPEN}`);
+  await completeThen(job, workerId, still > 0 ? { kind: 'system.studies_pull', runAt: later(30 * 60_000) } : undefined);
 };
 
 export const HANDLERS: Record<string, JobHandler> = {
@@ -383,11 +329,10 @@ gateHooks.inDecision = async (approval, decision) => {
   if (approval.kind === 'spend' && decision === 'rejected') await markSpendRejected(approval.id);
 };
 gateHooks.afterDecision = async (approval, decision) => {
-  if (approval.kind === 'spend' && decision === 'approved') {
-    // Tied to the test, so launches for different tests never collide on the one-open-system-job rule.
-    // One attempt: launching spends money, and its effect key makes a repeat harmless anyway.
-    await enqueue({ kind: 'system.study_launch', testId: approval.test_id, payload: { approvalId: approval.id }, maxAttempts: 1 }).catch(() => {});
-  }
+  if (approval.kind !== 'spend' || decision !== 'approved') return;
+  // Tied to the test, so launches for different tests never collide on the one-open-system-job rule.
+  // One attempt: launching spends money, and its effect key makes a repeat harmless anyway.
+  await enqueue({ kind: 'system.study_launch', testId: approval.test_id, payload: { approvalId: approval.id }, maxAttempts: 1 }).catch(() => {});
 };
 
 /** Queue the recurring system jobs. Call when a worker starts. */

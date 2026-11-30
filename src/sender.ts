@@ -1,16 +1,11 @@
-// Who outreach comes from: true facts about the sender, entered by the owner
-// and by nobody else, stored in the settings table under
-// "sender_profile:<workspace>". Outreach may use these facts as written and
-// may not add to them: no employer, school, customer, funding or result that
-// is not here ever goes into an email.
-//
-// This file also holds the code half of that rule: which of the facts an
-// email uses word for word, and whether what is left makes a claim about the
-// sender's background. The other half is a second model reading in the
-// outreach stage.
+// Who outreach comes from: true facts about the sender, entered by the owner and by nobody else, stored in
+// settings under "sender_profile:<workspace>". Outreach may use these facts as written and may not add to
+// them: no employer, school, customer, funding or result that is not here ever goes into an email.
+// This file is the code half of that rule (which facts an email uses word for word, and whether what is
+// left claims something about the sender); the other half is a second model reading in the outreach stage.
 
 import { z } from 'zod';
-import { now, one, run } from './db';
+import { one, setSetting } from './db';
 
 export interface SenderProfile {
   name: string;
@@ -25,12 +20,11 @@ export const MAX_FACT_CHARS = 200;
 const MAX_NAME_CHARS = 80;
 const MAX_COMPANY_CHARS = 120;
 
-const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** One line of plain text that can sit in an email: no placeholders, no markup, no links (the guards refuse an email with a link). */
 const plain = (what: string, max: number) =>
   z
     .string()
-    .transform(squash)
+    .transform((s) => s.replace(/\s+/g, ' ').trim())
     .pipe(
       z
         .string()
@@ -64,32 +58,20 @@ export async function getSenderProfile(workspaceId = 'ws_default'): Promise<Send
 }
 
 /**
- * Store the profile, replacing the one before. Only a person calls this (CLI
- * or dashboard): every fact here may be repeated to strangers as true.
- * Throws with what is wrong when the profile does not pass.
+ * Store the profile, replacing the one before. Only a person calls this (CLI or dashboard): every fact
+ * here may be repeated to strangers as true. Throws with what is wrong when the profile does not pass.
  */
 export async function setSenderProfile(profile: SenderProfile, workspaceId = 'ws_default'): Promise<void> {
   const parsed = senderProfileSchema.safeParse(profile);
   if (!parsed.success) throw new Error(`The sender profile was not saved: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
-  await run(
-    'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
-    keyOf(workspaceId),
-    JSON.stringify(parsed.data),
-    now(),
-  );
+  await setSetting(keyOf(workspaceId), JSON.stringify(parsed.data));
 }
 
 // ---------------------------------------------------------------------------
 // The code half of "nothing about the sender that the owner did not enter"
 
 /** Text as it is compared: one case, one kind of quote, single spaces. */
-const norm = (s: string): string =>
-  s
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+const norm = (s: string): string => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().toLowerCase();
 /** A fact as it is looked for: its closing full stop may be dropped where it sits inside a sentence. */
 const factKey = (fact: string): string => norm(fact).replace(/[.!]+$/, '');
 
@@ -99,11 +81,7 @@ export function factsUsed(text: string, profile: Pick<SenderProfile, 'facts'> | 
   return (profile?.facts ?? []).filter((f) => factKey(f) && body.includes(factKey(f)));
 }
 
-/**
- * Ways a sentence claims something about the writer's background. Deliberately
- * about the writer only ("I led", "ex-", "our customers"): a guess about the
- * reader's work is not a credential.
- */
+/** Ways a sentence claims something about the writer's background. About the writer only ("I led", "ex-", "our customers"): a guess about the reader's work is not a credential. */
 const CLAIMS: RegExp[] = [
   /\b(?:i|we)(?:'ve| have| had)?(?: (?:also|then|once|later|first|since|\w+ly))? (?:worked|spent|led|ran|built|founded|co-?founded|started and sold|sold|scaled|managed|headed|served|studied|graduated|taught|raised|grew|advised|consulted|used to|come from|came from)\b(?! (?:nothing|anything|no )\b)/,
   /\b(?:i|we) (?:was|were) (?:a|an|the|previously|formerly|head|vp|director|chief|part of|on the|at)\b/,
@@ -115,27 +93,26 @@ const CLAIMS: RegExp[] = [
   /\b(?:customers|clients|companies|teams) (?:like|such as) (?:yours|you)\b|\bwe (?:help|work with|serve)\b/,
   /\b(?:award[- ]winning|forbes|inc\.? 5000)\b/,
 ];
-/** Claims only when the sentence is in the first person: "six years in freight" is about the writer only when the writer says "I". */
+/** Claims only in a first-person sentence: "six years in freight" is about the writer only when the writer says "I". */
 const FIRST_PERSON = /\b(?:i|i'm|i've|i'd|we|we're|we've|my|our|me)\b/;
 const CLAIMS_IN_FIRST_PERSON: RegExp[] = [
   /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|several|many)\+? (?:years?|decades?)\b/,
   /\b(?:years?|decades?) of experience\b/,
 ];
+const claims = (s: string) => CLAIMS.some((re) => re.test(s)) || (FIRST_PERSON.test(s) && CLAIMS_IN_FIRST_PERSON.some((re) => re.test(s)));
 
 /**
- * Sentences that claim something about the sender's background and are not
- * one of the profile's facts word for word. Empty when the text is clean.
- * Cheap and strict: it reads the text with the facts taken out, so a fact
- * that was reworded, stretched or added to is caught here.
+ * Sentences that claim something about the sender's background and are not one of the profile's facts
+ * word for word; empty when clean. It reads the text with the facts taken out, so a fact that was
+ * reworded, stretched or added to is caught.
  */
 export function unsupportedSenderClaims(text: string, profile: Pick<SenderProfile, 'facts'> | null): string[] {
   let rest = norm(text);
   // Longest first, so a fact that contains another is taken out whole.
   for (const key of (profile?.facts ?? []).map(factKey).filter(Boolean).sort((a, b) => b.length - a.length)) rest = rest.split(key).join(' . ');
-  const out: string[] = [];
-  for (const sentence of rest.split(/(?<=[.?!])\s+/)) {
-    const s = sentence.trim();
-    if (s.length > 3 && (CLAIMS.some((re) => re.test(s)) || (FIRST_PERSON.test(s) && CLAIMS_IN_FIRST_PERSON.some((re) => re.test(s))))) out.push(s.length > 160 ? `${s.slice(0, 157)}...` : s);
-  }
-  return out;
+  return rest
+    .split(/(?<=[.?!])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 3 && claims(s))
+    .map((s) => (s.length > 160 ? `${s.slice(0, 157)}...` : s));
 }
