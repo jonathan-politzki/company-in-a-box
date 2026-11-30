@@ -1,19 +1,8 @@
-// Embeddings: text in, vectors out. https://api.openai.com/v1/embeddings
-//
-// Used by the capability index (src/capabilities/) to describe each project's
-// card as a vector, and to turn a need into one at search time.
-//
-// Model: text-embedding-3-small (checked against OpenAI's embeddings guide,
-// 2026-11-29): 1536 dimensions, 8192 input tokens, $0.02 per million tokens.
-// The table's column is vector(1536); a different model needs a migration.
-//
-// Key: OPENAI_API_KEY from the environment. Never logged. Tests never read it.
-//
-// An embedding changes nothing outside and is only charged for, like a model
-// call, so it is not written to the effects ledger. It is repeated on a
-// timeout or 5xx (the same text gives the same vector), its cost is charged
-// to the caller's sink, and each request is recorded in llm_calls (playbook
-// "embeddings") so its spend shows with the model's.
+// Embeddings for the capability index (src/capabilities/): https://api.openai.com/v1/embeddings, key OPENAI_API_KEY (never
+// logged; tests never read it). text-embedding-3-small: 1536 dimensions, 8192 input tokens, $0.02 per million tokens
+// (OpenAI's guide, 2026-11-29); the table's column is vector(1536), so another model needs a migration.
+// An embedding changes nothing outside, so it is not in the effects ledger: it is retried on a timeout or 5xx, charged to
+// the caller's sink, and recorded in llm_calls (playbook "embeddings") so its spend shows with the model's.
 
 import { config } from '../config';
 import { insert, newId, now } from '../db';
@@ -26,7 +15,6 @@ export const EMBEDDING_MODEL = 'text-embedding-3-small';
 export const EMBEDDING_DIMS = 1536;
 /** USD per million input tokens. */
 export const EMBEDDING_PRICE_PER_MTOK = 0.02;
-const URL_ = 'https://api.openai.com/v1/embeddings';
 /** OpenAI takes up to 2048 inputs a request; smaller batches keep one failure small. */
 const BATCH = 96;
 /** About 8192 tokens; text is cut well under it. */
@@ -76,7 +64,7 @@ export function makeEmbeddings(deps: EmbeddingsDeps = {}): Embedder {
       for (let i = 0; i < texts.length; i += BATCH) {
         const input = texts.slice(i, i + BATCH).map((t) => (t.trim() || '(empty)').slice(0, MAX_CHARS));
         const started = Date.now();
-        const data = await request<any>(EMBEDDINGS_PROVIDER, URL_, {
+        const data = await request<any>(EMBEDDINGS_PROVIDER, 'https://api.openai.com/v1/embeddings', {
           method: 'POST',
           headers: { authorization: `Bearer ${apiKey}` },
           body: { model: EMBEDDING_MODEL, input, encoding_format: 'float' },
@@ -94,21 +82,9 @@ export function makeEmbeddings(deps: EmbeddingsDeps = {}): Embedder {
         tokens += used;
         const cost = embeddingCost(used);
         await ctx.addCost(cost, `${EMBEDDING_MODEL} embeddings`);
-        await insert('llm_calls', {
-          id: newId('lc'),
-          test_id: null,
-          run_id: null,
-          playbook: 'embeddings',
-          playbook_hash: EMBEDDING_MODEL,
-          model: EMBEDDING_MODEL,
-          input_tokens: used,
-          output_tokens: 0,
-          cache_read_tokens: 0,
-          cost_usd: cost,
-          ok: 1,
-          duration_ms: Date.now() - started,
-          created_at: now(),
-        }).catch((e) => log.warn('embedding call not recorded', { error: (e as Error).message }));
+        const call = { id: newId('lc'), test_id: null, run_id: null, playbook: 'embeddings', playbook_hash: EMBEDDING_MODEL, model: EMBEDDING_MODEL };
+        const usage = { input_tokens: used, output_tokens: 0, cache_read_tokens: 0, cost_usd: cost, ok: 1, duration_ms: Date.now() - started, created_at: now() };
+        await insert('llm_calls', { ...call, ...usage }).catch((e) => log.warn('embedding call not recorded', { error: (e as Error).message }));
       }
       return { vectors, model: EMBEDDING_MODEL, tokens, costUsd: embeddingCost(tokens) };
     },
