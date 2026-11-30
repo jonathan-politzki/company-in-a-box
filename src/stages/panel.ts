@@ -1,24 +1,14 @@
-// Panel: a fast first answer. Before any real market test, ask a synthetic
-// panel of the customer profile about the active hypothesis, so the owner
-// learns at the start whether the idea should be shot down, has promise, and
-// what it is up against.
+// Panel: a fast first answer. Before any real market test, a synthetic panel of the customer
+// profile is asked about the active hypothesis, so the owner learns at the start whether the
+// idea should be shot down, has promise, and what it is up against. One call writes varied
+// personas grounded in the research; each is interviewed in its own call on the fast model, a
+// few at a time, shown the pitch as a cold email would put it; src/panel.ts scores in code.
 //
-//   1. One model call writes the personas: made-up people, varied on purpose
-//      (company size, seniority, how much the problem bites, people for whom
-//      it is not a problem, sceptics), grounded in the research notes.
-//   2. Each persona is interviewed in its own call on the fast model, a few at
-//      a time, in character, shown the pain, the offer and the angles as a
-//      cold email would put them.
-//   3. One panel_responses row per seat; the score and the summary are
-//      computed in code (src/panel.ts) and written to the test.
+// Synthetic answers are never market evidence: this stage writes only panel_responses and
+// tests.panel_score / panel_summary, nothing src/metrics.ts counts.
 //
-// Synthetic answers are never market evidence. This stage writes only
-// panel_responses and tests.panel_score / tests.panel_summary: no message, no
-// event, nothing src/metrics.ts counts.
-//
-// Safe to repeat: a seat is unique per test and hypothesis, so a second
-// attempt asks only for the seats that are still empty, and the score is
-// always recomputed from the rows that exist.
+// Safe to repeat: a seat is unique per test and hypothesis, so a second attempt asks only for
+// the empty seats, and the score is always recomputed from the rows that exist.
 
 import { all, getActiveHypothesis, insertIfAbsent, newId, now, run } from '../db';
 import { generateJson } from '../llm';
@@ -39,10 +29,8 @@ export interface PanelDeps {
   minInterviewBudgetUsd: number;
 }
 
-const defaults: PanelDeps = { generateJson, size: () => panelSize(), concurrency: 4, minBudgetUsd: 0.1, minInterviewBudgetUsd: 0.01 };
-
 export function makePanel(overrides: Partial<PanelDeps> = {}): StageFn {
-  const deps = { ...defaults, ...overrides };
+  const deps: PanelDeps = { generateJson, size: () => panelSize(), concurrency: 4, minBudgetUsd: 0.1, minInterviewBudgetUsd: 0.01, ...overrides };
 
   return async (ctx) => {
     const { test } = ctx;
@@ -55,14 +43,13 @@ export function makePanel(overrides: Partial<PanelDeps> = {}): StageFn {
     /** Score what is stored and write it to the test. The only place panel numbers are written. */
     const finish = async (why: string | null): Promise<StageResult> => {
       const rows = await panelRows(test.id, hypothesis.id);
-      if (rows.length < PANEL_MIN_ANSWERED) {
-        const summary = `Synthetic panel: ${rows.length} of ${size} seats answered${why ? ` (${why})` : ''}, too few to read anything from. No panel score was written.`;
-        await run('UPDATE tests SET panel_score = NULL, panel_summary = ?, updated_at = ? WHERE id = ?', summary, now(), test.id);
-        return { next: 'screen', summary };
-      }
-      const score = panelScore(rows)!;
-      const summary = panelSummary(tallyPanel(rows));
+      const enough = rows.length >= PANEL_MIN_ANSWERED;
+      const score = enough ? panelScore(rows) : null;
+      const summary = enough
+        ? panelSummary(tallyPanel(rows))
+        : `Synthetic panel: ${rows.length} of ${size} seats answered${why ? ` (${why})` : ''}, too few to read anything from. No panel score was written.`;
       await run('UPDATE tests SET panel_score = ?, panel_summary = ?, updated_at = ? WHERE id = ?', score, summary, now(), test.id);
+      if (!enough) return { next: 'screen', summary };
       ctx.log(`panel score ${score} from ${rows.length} synthetic seats (hypothesis v${hypothesis.version})`);
       return { next: 'screen', summary: `${summary} Panel score ${score} of 100 (synthetic)${why ? `; ${why}` : ''}.` };
     };

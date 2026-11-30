@@ -30,27 +30,19 @@ const seats = (spec: [PanelResponse['has_pain'], PanelResponse['would_reply'], s
 const many = (n: number, has_pain: PanelResponse['has_pain'], would_reply: PanelResponse['would_reply']) => Array.from({ length: n }, () => ({ has_pain, would_reply }));
 
 test('the panel size comes from PIVOT_PANEL_SIZE, held to 6-30, 12 by default', () => {
-  assert.equal(panelSize(undefined), PANEL_SIZE_DEFAULT);
   assert.equal(PANEL_SIZE_DEFAULT, 12);
-  assert.equal(panelSize(''), 12);
-  assert.equal(panelSize('abc'), 12);
-  assert.equal(panelSize('8'), 8);
-  assert.equal(panelSize('2'), 6);
-  assert.equal(panelSize('500'), 30);
-  assert.equal(panelSize('-4'), 6);
+  assert.deepEqual([undefined, '', 'abc', '8', '2', '500', '-4'].map((v) => panelSize(v)), [12, 12, 12, 8, 6, 30, 6]);
 });
 
 test('the score is 0 when nobody cares, 100 when everybody would reply, and null with no seats', () => {
   assert.equal(panelScore([]), null);
-  assert.equal(panelScore(many(12, 'no', 'no')), 0);
-  assert.equal(panelScore(many(12, 'yes', 'yes')), 100);
-  assert.equal(panelScore(many(12, 'yes', 'no')), 40, 'pain alone is 40 of 100');
-  assert.equal(panelScore(many(12, 'somewhat', 'no')), 20);
+  // Pain alone is 40 of 100.
+  const flat = [['no', 'no', 0], ['yes', 'yes', 100], ['yes', 'no', 40], ['somewhat', 'no', 20]] as const;
+  for (const [pain, reply, score] of flat) assert.equal(panelScore(many(12, pain, reply)), score, `${pain}/${reply}`);
 });
 
 test('"maybe" is discounted: a panel of maybes scores far below a panel of yeses', () => {
-  const maybes = panelScore(many(12, 'yes', 'maybe'))!;
-  assert.equal(maybes, 55);
+  assert.equal(panelScore(many(12, 'yes', 'maybe')), 55);
   assert.ok(REPLY_MAYBE <= 0.25);
   // Four maybes are worth one yes.
   assert.equal(panelScore([...many(4, 'no', 'maybe'), ...many(8, 'no', 'no')]), panelScore([...many(1, 'no', 'yes'), ...many(11, 'no', 'no')]));
@@ -60,17 +52,17 @@ test('"maybe" is discounted: a panel of maybes scores far below a panel of yeses
   assert.equal(panelScore(real), 27);
 });
 
+const SIX: Parameters<typeof seats>[0] = [
+  ['yes', 'yes', 'No-shows', null],
+  ['yes', 'maybe', 'No-shows', 'Price: I would not pay more than $20.'],
+  ['somewhat', 'no', 'Route', 'Already solved: we use a shared calendar.'],
+  ['no', 'no', null, 'Already solved: my daughter does the bookings.'],
+  ['no', 'no', null, 'No need: never happens to me.'],
+  ['no', 'no', null, 'something with no kind in front'],
+];
+
 test('the tally counts answers, angles and kinds of objection, most first', () => {
-  const t = tallyPanel(
-    seats([
-      ['yes', 'yes', 'No-shows', null],
-      ['yes', 'maybe', 'No-shows', 'Price: I would not pay more than $20.'],
-      ['somewhat', 'no', 'Route', 'Already solved: we use a shared calendar.'],
-      ['no', 'no', null, 'Already solved: my daughter does the bookings.'],
-      ['no', 'no', null, 'No need: never happens to me.'],
-      ['no', 'no', null, 'something with no kind in front'],
-    ]),
-  );
+  const t = tallyPanel(seats(SIX));
   assert.equal(t.seats, 6);
   assert.deepEqual(t.hasPain, { yes: 2, somewhat: 1, no: 3 });
   assert.deepEqual(t.wouldReply, { yes: 1, maybe: 1, no: 4 });
@@ -80,18 +72,7 @@ test('the tally counts answers, angles and kinds of objection, most first', () =
 });
 
 test('the summary is plain sentences, says synthetic first, and names the counts, the objection and the angle', () => {
-  const s = panelSummary(
-    tallyPanel(
-      seats([
-        ['yes', 'yes', 'No-shows', null],
-        ['yes', 'maybe', 'No-shows', 'Price: I would not pay more than $20.'],
-        ['somewhat', 'no', 'Route', 'Already solved: we use a shared calendar.'],
-        ['no', 'no', null, 'Already solved: my daughter does the bookings.'],
-        ['no', 'no', null, 'No need: never happens to me.'],
-        ['no', 'no', null, null],
-      ]),
-    ),
-  );
+  const s = panelSummary(tallyPanel(seats([...SIX.slice(0, 5), ['no', 'no', null, null]])));
   assert.ok(s.startsWith('Synthetic panel (6 made-up members'), s);
   assert.match(s, /not market evidence/);
   assert.match(s, /2 of 6 have the pain and 1 somewhat; 1 of 6 would reply to a cold email and 1 might\./);
@@ -127,9 +108,7 @@ test('the persona call sees the customer, the pain and the notes, but not the of
     notes: [{ kind: 'pain', claim: 'A groomer wrote about no-shows.', confidence: 'sourced', source_url: 'https://a.example.com' }, { kind: 'pain', claim: 'Guess.', confidence: 'guess', source_url: null }],
     count: 7,
   });
-  assert.equal(input.count, 7);
-  assert.deepEqual(input.note_counts, { total: 2, sourced: 1, sourced_pain: 1 });
-  assert.deepEqual(input.already_on_the_panel, []);
+  assert.deepEqual([input.count, input.note_counts, input.already_on_the_panel], [7, { total: 2, sourced: 1, sourced_pain: 1 }, []]);
   assert.doesNotMatch(JSON.stringify(input), /SECRET/);
 });
 
@@ -137,8 +116,7 @@ test('the interview shows the pitch as an email from a stranger, and nothing abo
   const persona = { name: 'Dana', title: 'Owner', company: 'a two-van groomer', context: 'Busy.' };
   const input = interviewInput({ persona, hypothesis: { pain: 'No-shows.', offer: 'A booking page.', angles: [{ name: 'Deposits', pitch: 'Take a deposit.' }] } });
   assert.deepEqual(input.you, persona);
-  assert.equal(input.the_email.the_problem_it_says_you_have, 'No-shows.');
-  assert.deepEqual(input.the_email.pitch_angles, [{ name: 'Deposits', pitch: 'Take a deposit.' }]);
+  assert.deepEqual([input.the_email.the_problem_it_says_you_have, input.the_email.pitch_angles], ['No-shows.', [{ name: 'Deposits', pitch: 'Take a deposit.' }]]);
 });
 
 const answer = (over: Partial<InterviewOutput> = {}): InterviewOutput => ({ has_pain: 'somewhat', current_solution: 'A paper diary.', would_reply: 'no', best_angle: 'Deposits', objection_kind: 'already_solved', objection: 'The diary works.', quote: 'I would not answer that.', ...over });
@@ -165,16 +143,11 @@ test('an answer is tidied: the angle must be a real one, the objection carries i
 });
 
 test('the interview playbook fights agreeableness, and both playbooks keep people made up', () => {
-  const interview = readFileSync(join(ROOT, 'playbooks', 'panel-interview.md'), 'utf8');
-  assert.match(interview, /Most cold email is ignored/);
-  assert.match(interview, /"No" is the common, honest answer/);
-  assert.match(interview, /Do not be agreeable/);
-  assert.match(interview, /busy/i);
-  const personas = readFileSync(join(ROOT, 'playbooks', 'panel-personas.md'), 'utf8');
-  assert.match(personas, /first name only/i);
-  assert.match(personas, /Never a real person and never a real company/);
-  assert.match(personas, /not a problem/);
-  assert.match(personas, /Sceptics/);
+  const playbook = (name: string) => readFileSync(join(ROOT, 'playbooks', `${name}.md`), 'utf8');
+  const interview = playbook('panel-interview');
+  for (const re of [/Most cold email is ignored/, /"No" is the common, honest answer/, /Do not be agreeable/, /busy/i]) assert.match(interview, re);
+  const personas = playbook('panel-personas');
+  for (const re of [/first name only/i, /Never a real person and never a real company/, /not a problem/, /Sceptics/]) assert.match(personas, re);
   assert.match(SYNTHETIC_LABEL, /^Synthetic/);
 });
 

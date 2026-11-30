@@ -1,16 +1,10 @@
-// The research brief: one model call over every line's notes for a pass.
-//
-// It states the facts, the gaps, the contradictions between lines and two or
-// three candidate customer segments with the evidence for and against each.
-// The hypothesis chooses its customer from these segments.
-//
-// The rules, enforced in code after the model:
-//   - every fact, contradiction and piece of segment evidence cites notes by
-//     the ids it was given; an id it was not given is dropped;
-//   - a fact is "sourced" only when a note it cites was read on a page;
-//     otherwise it is stored as a guess;
+// The research brief: one model call over every line's notes for a pass, stating the facts,
+// the gaps, the contradictions and two or three candidate customer segments, from which the
+// hypothesis chooses its customer. Enforced in code after the model:
+//   - every citation is a note id it was given; any other id is dropped;
+//   - a fact is "sourced" only when a note it cites was read on a page, else it is a guess;
 //   - a segment with no sourced note for it cannot be rated "strong".
-// Stored once per pass (research_briefs, unique per test and pass).
+// Stored once per pass (research_briefs is unique per test and pass).
 
 import { z } from 'zod';
 import { all, insertIfAbsent, newId, now, one } from '../db';
@@ -57,18 +51,8 @@ export interface BriefFact {
   confidence: 'sourced' | 'guess';
 }
 
-export interface BriefSegment {
-  name: string;
-  who: string;
-  pain: string;
-  evidence_for: string[];
-  evidence_against: string[];
-  how_to_reach: string;
-  alternatives_today: string;
-  strength: 'strong' | 'moderate' | 'weak';
-  /** How many notes for it were read on a page. Counted in code. */
-  sourced_evidence: number;
-}
+/** A segment with its evidence as research_notes ids, and how many notes for it were read on a page (counted in code). */
+export type BriefSegment = BriefOutput['segments'][number] & { sourced_evidence: number };
 
 export interface BriefLine {
   line: ResearchLine;
@@ -91,15 +75,10 @@ export interface ResearchBrief {
   adjustments: string[];
 }
 
-export interface BriefRow {
+interface BriefRow {
   id: string;
-  test_id: string;
-  hypothesis_id: string | null;
   pass_key: string;
   brief_json: string;
-  summary: string;
-  cost_usd: number;
-  created_at: string;
 }
 
 type NoteLike = Pick<ResearchNote, 'id' | 'kind' | 'claim' | 'confidence' | 'source_url'> & { line?: string | null };
@@ -124,9 +103,10 @@ export function briefInput(opts: {
   lines: { line: ResearchLine; question: string; summary: string | null; status: string; stopped_reason?: string | null }[];
 }) {
   const shown = notesForBrief(opts.notes);
+  const h = opts.activeHypothesis;
   return {
     idea: opts.idea,
-    active_hypothesis: opts.activeHypothesis ? { customer: opts.activeHypothesis.icp.summary, pain: opts.activeHypothesis.pain, offer: opts.activeHypothesis.offer } : null,
+    active_hypothesis: h ? { customer: h.icp.summary, pain: h.pain, offer: h.offer } : null,
     lines: opts.lines.map((l) => ({ line: LINE_LABEL[l.line], question: l.question, status: l.status, summary: l.summary, stopped_early: l.stopped_reason ?? null })),
     notes: shown,
     note_counts: {
@@ -137,38 +117,38 @@ export function briefInput(opts: {
   };
 }
 
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+
 /** Apply the rules to the model's brief, turning the short ids back into note ids. */
 export function cleanBrief(out: BriefOutput, notes: NoteLike[], lines: BriefLine[]): ResearchBrief {
   const byShort = new Map(notes.map((n, i) => [`n${i + 1}`, n]));
   const adjustments: string[] = [];
   let invented = 0;
+  /** The notes a list of short ids names, each once. */
   const resolve = (list: string[]): NoteLike[] => {
-    const seen = new Set<string>();
-    const outList: NoteLike[] = [];
+    const found = new Map<string, NoteLike>();
     for (const raw of list) {
-      const key = raw.trim().toLowerCase();
-      const n = byShort.get(key);
-      if (!n) {
-        invented++;
-        continue;
-      }
-      if (!seen.has(n.id)) outList.push(n), seen.add(n.id);
+      const n = byShort.get(raw.trim().toLowerCase());
+      if (n) found.set(n.id, n);
+      else invented++;
     }
-    return outList;
+    return [...found.values()];
   };
-  const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const idsOf = (list: string[]) => resolve(list).map((n) => n.id);
 
   const facts: BriefFact[] = out.facts.slice(0, MAX_FACTS).flatMap((f) => {
     const cited = resolve(f.notes);
     const statement = squash(f.statement);
     if (!statement) return [];
     const sourced = cited.some((n) => n.confidence === 'sourced');
-    return [{ statement: sourced || /^guess:/i.test(statement) ? statement : `Guess: ${statement}`, note_ids: cited.map((n) => n.id), confidence: sourced ? ('sourced' as const) : ('guess' as const) }];
+    return [{ statement: sourced || /^guess:/i.test(statement) ? statement : `Guess: ${statement}`, note_ids: cited.map((n) => n.id), confidence: sourced ? 'sourced' : 'guess' }];
   });
-  const contradictions = out.contradictions.slice(0, MAX_CONTRADICTIONS).map((c) => ({ statement: squash(c.statement), note_ids: resolve(c.notes).map((n) => n.id) })).filter((c) => c.statement);
-  const segments: BriefSegment[] = out.segments.slice(0, 3).map((s) => {
+  const contradictions = out.contradictions
+    .slice(0, MAX_CONTRADICTIONS)
+    .map((c) => ({ statement: squash(c.statement), note_ids: idsOf(c.notes) }))
+    .filter((c) => c.statement);
+  const segments = out.segments.slice(0, 3).map((s): BriefSegment => {
     const forNotes = resolve(s.evidence_for);
-    const against = resolve(s.evidence_against);
     const sourced = forNotes.filter((n) => n.confidence === 'sourced').length;
     let strength = s.strength;
     if (strength === 'strong' && sourced === 0) {
@@ -180,7 +160,7 @@ export function cleanBrief(out: BriefOutput, notes: NoteLike[], lines: BriefLine
       who: squash(s.who),
       pain: squash(s.pain),
       evidence_for: forNotes.map((n) => n.id),
-      evidence_against: against.map((n) => n.id),
+      evidence_against: idsOf(s.evidence_against),
       how_to_reach: squash(s.how_to_reach),
       alternatives_today: squash(s.alternatives_today),
       strength,
@@ -193,8 +173,11 @@ export function cleanBrief(out: BriefOutput, notes: NoteLike[], lines: BriefLine
 
 export const passKeyOf = (hypothesis: { id: string } | null): string => hypothesis?.id ?? 'first';
 
-export const getBrief = (testId: string, passKey: string): Promise<BriefRow | undefined> =>
-  one<BriefRow>('SELECT * FROM research_briefs WHERE test_id = ? AND pass_key = ?', testId, passKey);
+/** The stored brief of a pass, parsed. */
+export async function getBrief(testId: string, passKey: string): Promise<ResearchBrief | null> {
+  const row = await one<BriefRow>('SELECT * FROM research_briefs WHERE test_id = ? AND pass_key = ?', testId, passKey);
+  return row ? (JSON.parse(row.brief_json) as ResearchBrief) : null;
+}
 
 /** The newest brief of a test, parsed, or null. */
 export async function latestBrief(testId: string): Promise<(ResearchBrief & { id: string; pass_key: string }) | null> {
@@ -221,13 +204,17 @@ export async function storeBrief(opts: { testId: string; hypothesisId: string | 
   });
 }
 
+type PassNote = ResearchNote & { line: string | null };
+
 /** The notes the synthesis of a pass reads: this pass's first (by line), then earlier ones, bounded. */
-export async function notesForPass(testId: string, hypothesisId: string | null, limit = 90): Promise<(ResearchNote & { line: string | null })[]> {
-  const pass = hypothesisId
-    ? await all<ResearchNote & { line: string | null }>('SELECT * FROM research_notes WHERE test_id = ? AND hypothesis_id = ? ORDER BY line NULLS LAST, created_at, id', testId, hypothesisId)
-    : await all<ResearchNote & { line: string | null }>('SELECT * FROM research_notes WHERE test_id = ? AND hypothesis_id IS NULL ORDER BY line NULLS LAST, created_at, id', testId);
+export async function notesForPass(testId: string, hypothesisId: string | null, limit = 90): Promise<PassNote[]> {
+  const pass = await all<PassNote>(
+    `SELECT * FROM research_notes WHERE test_id = ? AND hypothesis_id ${hypothesisId ? '= ?' : 'IS NULL'} ORDER BY line NULLS LAST, created_at, id`,
+    testId,
+    ...(hypothesisId ? [hypothesisId] : []),
+  );
   if (pass.length >= limit || !hypothesisId) return pass.slice(0, limit);
-  const earlier = await all<ResearchNote & { line: string | null }>(
+  const earlier = await all<PassNote>(
     'SELECT * FROM research_notes WHERE test_id = ? AND (hypothesis_id IS NULL OR hypothesis_id <> ?) ORDER BY created_at DESC, id DESC LIMIT ?',
     testId,
     hypothesisId,

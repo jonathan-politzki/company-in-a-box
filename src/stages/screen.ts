@@ -1,31 +1,22 @@
-// Screen: score the idea from the desk (0 to 100) before it may use scarce
-// resources. One model call, judged only on evidence already gathered: the
-// hypothesis and the research notes. No outreach, no page, no prospects.
+// Screen: score the idea from the desk (0 to 100) before it may use scarce resources. One model
+// call, judged only on the hypothesis and the research notes; the allocator (src/portfolio.ts)
+// admits the best scores into the market, so a score that flatters every idea makes the queue
+// useless. The model rates four factors; enforced in code:
+//   - the desk score is the sum of the ratings, never a separate number the model could set;
+//   - a cited note must be one it was given; invented ids are dropped;
+//   - pain no cited, sourced note supports cannot rate above PAIN_CAP_UNSOURCED;
+//   - a customer outside the countries Pivot may email cannot rate above TESTABLE_CAP_ABROAD.
+// The synthetic panel, when asked, is one more input, labelled synthetic: it can colour a
+// rating but never stands in for a source, and is never a citable note.
 //
-// The allocator (src/portfolio.ts) admits the best-scoring tests into the
-// market, so a score that flatters every idea would make the queue useless.
-// The model rates four factors; the rules below are enforced in code:
-//   - the desk score is the sum of the four factor ratings, never a separate
-//     number the model could set apart from its own reasons;
-//   - a note the model cites must be one it was given; invented ids are dropped;
-//   - pain that no sourced note supports cannot rate above PAIN_CAP_UNSOURCED;
-//   - a customer outside the countries Pivot may email cannot rate above
-//     TESTABLE_CAP_ABROAD on "can a cold email test it".
-//
-// The synthetic panel (src/panel.ts), when one was asked, is passed in as one
-// more input, labelled synthetic. It can colour a rating; it cannot stand in
-// for a source: the pain cap above looks only at cited, sourced notes, so no
-// panel result lifts guessed pain past it, and a panel is never a citable note.
-//
-// Safe to repeat: the score is written once per hypothesis version. If the
-// test already carries a score for the active version, nothing is asked again.
+// Safe to repeat: the score is written once per hypothesis version.
 
 import { z } from 'zod';
 import { all, getActiveHypothesis, getTest, run } from '../db';
 import { generateJson } from '../llm';
 import { SYNTHETIC_LABEL, readPanel, type PanelRead } from '../panel';
 import type { Hypothesis, ResearchNote, StageFn } from '../types';
-import { notesForModel } from './hypothesize';
+import { hypothesisForModel, notesForModel } from './hypothesize';
 
 const MAX_NOTES = 60;
 const MAX_REASON_CHARS = 1800;
@@ -66,6 +57,7 @@ type NoteLike = Pick<ResearchNote, 'kind' | 'claim' | 'confidence' | 'source_url
 export function panelForScreen(panel: Pick<PanelRead, 'score' | 'summary' | 'tally'> | null | undefined) {
   if (!panel || !panel.tally.seats) return null;
   const t = panel.tally;
+  const best = t.angles[0];
   return {
     what_this_is: `${SYNTHETIC_LABEL} Weigh it below every sourced note. It is not a note and cannot be cited.`,
     seats: t.seats,
@@ -73,7 +65,7 @@ export function panelForScreen(panel: Pick<PanelRead, 'score' | 'summary' | 'tal
     would_reply_to_a_cold_email: t.wouldReply,
     panel_score_0_to_100: panel.score,
     top_objections: t.objections.slice(0, 3).map((o) => ({ kind: o.label, seats: o.count, example: o.example })),
-    angle_that_landed_best: t.angles[0] ? { angle: t.angles[0].angle, seats: t.angles[0].count } : null,
+    angle_that_landed_best: best ? { angle: best.angle, seats: best.count } : null,
     summary: panel.summary,
   };
 }
@@ -81,16 +73,15 @@ export function panelForScreen(panel: Pick<PanelRead, 'score' | 'summary' | 'tal
 /** What the screen playbook is given. Also used by the evals, so they judge what production sends. */
 export function screenInput(opts: {
   idea: string;
-  hypothesis: Pick<Hypothesis, 'version' | 'icp' | 'pain' | 'offer' | 'angles' | 'success_criteria' | 'kill_criteria' | 'rationale'>;
+  hypothesis: Parameters<typeof hypothesisForModel>[0];
   notes: NoteLike[];
   /** What the synthetic panel said about this hypothesis, when one was asked. */
   panel?: Pick<PanelRead, 'score' | 'summary' | 'tally'> | null;
 }) {
-  const h = opts.hypothesis;
   const sourced = opts.notes.filter((n) => n.confidence === 'sourced');
   return {
     idea: opts.idea,
-    hypothesis: { version: h.version, icp: h.icp, pain: h.pain, offer: h.offer, angles: h.angles, success_criteria: h.success_criteria, kill_criteria: h.kill_criteria, rationale: h.rationale },
+    hypothesis: hypothesisForModel(opts.hypothesis),
     research_notes: notesForModel(opts.notes),
     note_counts: {
       total: opts.notes.length,
@@ -101,11 +92,7 @@ export function screenInput(opts: {
       competitors: opts.notes.filter((n) => n.kind === 'competitor').length,
     },
     synthetic_panel: panelForScreen(opts.panel),
-    rules: {
-      factor_max: FACTOR_MAX,
-      pain_cap_without_a_sourced_note: PAIN_CAP_UNSOURCED,
-      testable_cap_outside_the_united_states: TESTABLE_CAP_ABROAD,
-    },
+    rules: { factor_max: FACTOR_MAX, pain_cap_without_a_sourced_note: PAIN_CAP_UNSOURCED, testable_cap_outside_the_united_states: TESTABLE_CAP_ABROAD },
   };
 }
 
@@ -121,6 +108,7 @@ export interface DeskScore {
   reason: string;
 }
 
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 const clampRating = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(FACTOR_MAX, Math.round(n))) : 0);
 
 /** The marker a stored reason starts with, so a repeated run can tell which hypothesis was scored. */
@@ -157,7 +145,6 @@ export function deskScore(out: ScreenOutput, opts: { hypothesis: Pick<Hypothesis
   const stated = Math.round(out.score);
   if (Number.isFinite(stated) && Math.abs(stated - score) > 2 && !adjustments.length) adjustments.push(`the model stated ${stated}; the sum of its ratings is ${score}`);
 
-  const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
   const parts = FACTORS.map((f) => `${LABEL[f]} ${ratings[f]}/${FACTOR_MAX}: ${squash(out[f].reason)}${cited[f].length ? ` [${cited[f].join(', ')}]` : ''}`);
   const sources = [...new Set(FACTORS.flatMap((f) => cited[f]))]
     .map((id) => ({ id, url: byId.get(id)!.source_url, confidence: byId.get(id)!.confidence }))
@@ -173,10 +160,12 @@ export interface ScreenDeps {
   generateJson: typeof generateJson;
 }
 
-const defaults: ScreenDeps = { generateJson };
-
 export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
-  const deps = { ...defaults, ...overrides };
+  const deps: ScreenDeps = { generateJson, ...overrides };
+  const already = (score: number, version: number) => ({
+    next: 'awaiting_capacity' as const,
+    summary: `Desk score ${Math.round(score)} of 100 was already recorded for hypothesis v${version}; nothing was repeated.`,
+  });
 
   return async (ctx) => {
     const { test } = ctx;
@@ -185,9 +174,8 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
 
     // The context may be older than the database (a retry after a crash): ask the database.
     const fresh = (await getTest(test.id)) ?? test;
-    if (fresh.desk_score != null && fresh.desk_score_reason?.startsWith(reasonPrefix(hypothesis.version))) {
-      return { next: 'awaiting_capacity', summary: `Desk score ${Math.round(fresh.desk_score)} of 100 was already recorded for hypothesis v${hypothesis.version}; nothing was repeated.` };
-    }
+    const prefix = reasonPrefix(hypothesis.version);
+    if (fresh.desk_score != null && fresh.desk_score_reason?.startsWith(prefix)) return already(fresh.desk_score, hypothesis.version);
 
     const notes = await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at, id LIMIT ?', test.id, MAX_NOTES);
     const out = await deps.generateJson({
@@ -207,17 +195,14 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
       desk.reason,
       new Date().toISOString(),
       test.id,
-      reasonPrefix(hypothesis.version).length,
-      reasonPrefix(hypothesis.version),
+      prefix.length,
+      prefix,
     );
-    if (!wrote) {
-      const kept = (await getTest(test.id))!;
-      return { next: 'awaiting_capacity', summary: `Desk score ${Math.round(kept.desk_score ?? desk.score)} of 100 was already recorded for hypothesis v${hypothesis.version}; nothing was repeated.` };
-    }
+    if (!wrote) return already((await getTest(test.id))!.desk_score ?? desk.score, hypothesis.version);
     ctx.log(`desk score ${desk.score}: ${FACTORS.map((f) => `${f} ${desk.ratings[f]}`).join(', ')}`);
     return {
       next: 'awaiting_capacity',
-      summary: `Desk score ${desk.score} of 100 (${FACTORS.map((f) => `${LABEL[f].toLowerCase()} ${desk.ratings[f]}`).join(', ')}). ${out.summary.replace(/\s+/g, ' ').trim()} Waiting for a place in the market.`,
+      summary: `Desk score ${desk.score} of 100 (${FACTORS.map((f) => `${LABEL[f].toLowerCase()} ${desk.ratings[f]}`).join(', ')}). ${squash(out.summary)} Waiting for a place in the market.`,
     };
   };
 }

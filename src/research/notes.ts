@@ -1,12 +1,11 @@
-// Turning what a research agent wrote into research_notes rows.
-//
-// A note is "sourced" only when its URL is in the read log of the agent that
-// wrote it: a page whose text a tool returned to that agent in this run.
-// Everything else is stored as a guess. A claim already held for the test is
-// not stored again.
+// Turning what a research agent wrote into research_notes rows. A note is "sourced" only
+// when its URL is in the read log of the agent that wrote it (a page whose text a tool
+// returned to that agent in this run); everything else is a guess. A claim the test
+// already holds is not stored again.
 
-import { newId } from '../db';
+import { insert, newId } from '../db';
 import { classifyLicense } from '../repos/license';
+import { attachRepo, upsertRepo } from '../repos/store';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import type { GithubRepo } from '../tools/github';
 import type { Hypothesis, NoteKind, ResearchNote, Test } from '../types';
@@ -31,7 +30,7 @@ const KINDS = new Set<NoteKind>(['competitor', 'trend', 'pain', 'technology', 'b
 
 export const claimKey = (claim: string): string => claim.trim().toLowerCase();
 
-/** The note Pivot writes for a foundation. The facts are GitHub's, as the tool returned them; only the reason is the model's. */
+/** The note written for a foundation: the facts are GitHub's, as the tool returned them; only the reason is the model's. */
 export function foundationClaim(f: Foundation): string {
   const r = f.repo;
   const licence = r.licenseSpdx ? `${r.licenseSpdx} licence, class ${classifyLicense(r.licenseSpdx)}` : "no licence, class none: it may not be used without the owner's permission";
@@ -42,17 +41,16 @@ export function buildNoteRows(opts: {
   test: Pick<Test, 'id'>;
   hypothesis: Pick<Hypothesis, 'id'> | null;
   notes: DraftNote[];
-  /** Claims the test already holds (lower case, trimmed), and those written by other lines in this run. */
+  /** Claims already held (claimKey), including those other lines wrote in this run. Added to. */
   seen: Set<string>;
   log: ReadLog;
   maxNotes: number;
   foundations?: Foundation[];
-  /** The research line, when the notes come from a team line. Left out for a single pass. */
+  /** The team line that wrote the notes; left out for a single pass. */
   line?: ResearchLine;
   /** Base time for created_at; notes are one millisecond apart so they keep the model's order. */
   at?: number;
 }): NoteRow[] {
-  const { log } = opts;
   const foundations = opts.foundations ?? [];
   const rows: NoteRow[] = [];
   const at = opts.at ?? Date.now();
@@ -62,7 +60,7 @@ export function buildNoteRows(opts: {
     if (!claim || opts.seen.has(key) || rows.length >= opts.maxNotes + foundations.length) return;
     opts.seen.add(key);
     const url = sourceUrl?.trim() || null;
-    const read = url ? log.get(normalizeUrl(url)) : undefined;
+    const read = url ? opts.log.get(normalizeUrl(url)) : undefined;
     rows.push({
       id: newId('n'),
       test_id: opts.test.id,
@@ -83,3 +81,15 @@ export function buildNoteRows(opts: {
   for (const f of foundations) add('technology', foundationClaim(f), f.repo.url, `${f.repo.fullName} on GitHub`);
   return rows;
 }
+
+/** Write a pass's notes and attach its foundations. Call inside the pass's transaction. */
+export async function storeNotes(testId: string, rows: NoteRow[], foundations: Foundation[]): Promise<void> {
+  for (const row of rows) await insert('research_notes', row);
+  for (const f of foundations) await attachRepo(testId, (await upsertRepo(f.repo)).id, 'foundation', f.reason);
+}
+
+/** How many rows are sourced, and how many cite a page that was not read (stored as guesses). */
+export const countRows = (rows: NoteRow[]) => ({
+  sourced: rows.filter((r) => r.confidence === 'sourced').length,
+  unread: rows.filter((r) => r.confidence === 'guess' && r.source_url).length,
+});
