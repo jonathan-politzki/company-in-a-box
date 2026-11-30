@@ -118,16 +118,21 @@ These are the properties to protect when everything else changes.
 - The tenth test is run visibly better than the first.
 - The owner finds out about a takeoff from Pivot, not by checking.
 
-## Known distance from here (2026-11-29)
+## Known distance from here (updated 2026-11-29)
 
 So nobody mistakes intent for fact:
 
-- Research is one agent per test. The intent in (2) and (6), several lines of
-  research per test and something coordinating across tests, is not built.
-- Cross-test learning exists as stored learnings fed into prompts. It is not
-  yet a view that reasons over the whole portfolio.
-- The software index is a small ranked list, not a searchable index of
-  capabilities.
-- No real email has been sent. Automatic approval is built and switched off.
+- No real email has been sent. Each test now sends from its own mailbox, and
+  the first test's batch is held until its own domain exists.
+- Research runs as a team (market map, buyers, what changed, building
+  blocks) with a synthesis brief, and a portfolio brain reads across tests.
+  Neither has yet seen real market evidence to reason about.
+- Studies with real recruited people (through Jean) are built and wait for a
+  workspace key and a person's spend approval. The synthetic panel has not
+  yet been calibrated against real answers.
+- The software index admits proven projects behind a quality gate and is
+  searchable by meaning; it holds hundreds of projects, not the world's.
 - Turning a winner into a company exports a folder; buying a domain and
-  deploying are still done by hand.
+  deploying are still done by hand. Products and demos are not generated:
+  a test shows a landing page.
+- One workspace, one person: no sign-in, per-customer accounts or billing.
