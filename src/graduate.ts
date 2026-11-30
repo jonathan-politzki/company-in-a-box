@@ -1,14 +1,11 @@
-// Graduate a test into a standalone company workspace: a folder that can
-// become its own repo, with the brief, the ICP, the research, the landing
-// page as a deployable site, and the contacts kept in a private folder.
-//
-// Graduating only writes files. Buying a domain, deploying and sending are
-// separate steps a person takes.
+// Graduate a test into a standalone company workspace: a folder that can become its own repo, with the brief, the ICP,
+// the research, the landing page as a deployable site, and the contacts kept in a private folder.
+// Graduating only writes files. Buying a domain, deploying and sending are separate steps a person takes.
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { config } from './config';
-import { all, getTest, parseHypothesis } from './db';
+import { all, getTest, one, parseHypothesis } from './db';
 import { testMetrics } from './metrics';
 import { licenseRequirements } from './repos/license';
 import { reposOfTest, type TestRepo } from './repos/store';
@@ -23,16 +20,23 @@ const csvCell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const csv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
+const oneLine = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+/** A markdown list, or what to say when there is nothing in it. */
+const bullets = <T>(xs: T[], line: (x: T) => string, none: string, sep = '\n') => (xs.length ? xs.map(line).join(sep) : none);
 
-/**
- * foundation.md: the open-source projects this company is, or could be, built
- * on. It prints the command that would fork each one; nothing here runs it.
- */
+/** foundation.md: the open-source projects this company is, or could be, built on. It prints the command that would fork each; nothing here runs it. */
 export function foundationDoc(repos: TestRepo[]): string {
   const section = (r: TestRepo): string => {
     // The name is checked before it is printed as part of a command.
     const name = parseFullName(r.full_name);
-    const oneLine = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+    const fork =
+      r.license_class === 'none'
+        ? 'Do not fork or build on this project: it has no licence.'
+        : `${r.license_class === 'restricted' ? 'Have a person confirm the licence allows what you intend before you build on it. Then, to fork it:' : 'To fork it into your own account and clone it:'}
+
+\`\`\`sh
+gh repo fork ${name} --clone
+\`\`\``;
     return `## ${name}
 
 - **Role:** ${r.relation === 'subject' ? 'the project this company sells a hosted, managed or supported version of' : 'a project the product could be built on'}
@@ -42,15 +46,7 @@ export function foundationDoc(repos: TestRepo[]): string {
 - **Licence:** ${r.license_spdx ?? 'none'} (${r.license_class})
 - **What the licence requires:** ${licenseRequirements(r.license_spdx)}${r.reason && r.relation === 'foundation' ? `\n- **Why it fits:** ${oneLine(r.reason)}` : ''}
 
-${
-  r.license_class === 'none'
-    ? 'Do not fork or build on this project: it has no licence.'
-    : `${r.license_class === 'restricted' ? 'Have a person confirm the licence allows what you intend before you build on it. Then, to fork it:' : 'To fork it into your own account and clone it:'}
-
-\`\`\`sh
-gh repo fork ${name} --clone
-\`\`\``
-}
+${fork}
 `;
   };
   return `# Foundation
@@ -76,30 +72,30 @@ export async function graduate(testId: string, opts: { outDir?: string } = {}): 
   const dir = opts.outDir ?? join(config.root, 'companies', test.slug);
   if (existsSync(dir) && readdirSync(dir).length) throw new Error(`${dir} already exists and is not empty`);
 
-  const hyps = (await all<HypothesisRow>('SELECT * FROM hypotheses WHERE test_id = ? ORDER BY version', test.id)).map(parseHypothesis);
+  const rows = <T>(table: string, where: string, order = 'created_at') => all<T>(`SELECT * FROM ${table} WHERE test_id = ?${where} ORDER BY ${order}`, test.id);
+  const hyps = (await rows<HypothesisRow>('hypotheses', '', 'version')).map(parseHypothesis);
   const current = hyps.find((h) => h.status === 'active') ?? hyps.at(-1) ?? null;
-  const notes = await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY kind, created_at', test.id);
-  const page = (await all<Page>("SELECT * FROM pages WHERE test_id = ? AND status != 'retired' ORDER BY created_at DESC LIMIT 1", test.id))[0];
-  const variants = await all<Variant>('SELECT * FROM variants WHERE test_id = ? ORDER BY created_at, label', test.id);
-  const learnings = await all<Learning>('SELECT * FROM learnings WHERE test_id = ? ORDER BY created_at', test.id);
-  const prospects = await all<Prospect>('SELECT * FROM prospects WHERE test_id = ? ORDER BY created_at', test.id);
-  const replies = await all<Message>("SELECT * FROM messages WHERE test_id = ? AND direction = 'in' ORDER BY created_at", test.id);
-  const signups = await all<EventRow>("SELECT * FROM events WHERE test_id = ? AND kind = 'signup' ORDER BY created_at", test.id);
+  const notes = await rows<ResearchNote>('research_notes', '', 'kind, created_at');
+  const page = await one<Page>("SELECT * FROM pages WHERE test_id = ? AND status != 'retired' ORDER BY created_at DESC LIMIT 1", test.id);
+  const variants = await rows<Variant>('variants', '', 'created_at, label');
+  const learnings = await rows<Learning>('learnings', '');
+  const prospects = await rows<Prospect>('prospects', '');
+  const replies = await rows<Message>('messages', " AND direction = 'in'");
+  const signups = await rows<EventRow>('events', " AND kind = 'signup'");
   const m = await testMetrics(test.id);
   const repos = await reposOfTest(test.id);
   // The mailbox and domain it sent from: the company's own sending identity, kept with it.
   const sending = await identityRecordOf(test.id);
   // A repo test whose study never ran still names its project.
   if (test.repo_id && !repos.some((r) => r.id === test.repo_id && r.relation === 'subject')) {
-    const subject = (await all<Repo>('SELECT * FROM repos WHERE id = ?', test.repo_id))[0];
+    const subject = await one<Repo>('SELECT * FROM repos WHERE id = ?', test.repo_id);
     if (subject) repos.unshift({ ...subject, relation: 'subject', reason: null });
   }
 
   const files: string[] = [];
   const write = (rel: string, content: string) => {
-    const full = join(dir, rel);
-    mkdirSync(join(full, '..'), { recursive: true });
-    writeFileSync(full, content);
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), content);
     files.push(rel);
   };
 
@@ -108,10 +104,19 @@ export async function graduate(testId: string, opts: { outDir?: string } = {}): 
       ? 'No emails have been sent for this test, so there is no market evidence yet.'
       : `${m.sent} emails sent; ${m.replies} replies from people (${m.positive} positive, ${m.neutral} neutral, ${m.negative} negative); ` +
         `${m.unsubscribes} unsubscribes; ${m.bounces} bounces; ${m.linkClicks} link clicks; ${m.signups} sign-ups.`;
-
-  const lineage = hyps
-    .map((h) => `${h.version}. **${h.icp.summary}** (${h.status})\n   Offer: ${h.offer}\n   Why: ${h.rationale}`)
-    .join('\n');
+  const lineage = bullets(hyps, (h) => `${h.version}. **${h.icp.summary}** (${h.status})\n   Offer: ${h.offer}\n   Why: ${h.rationale}`, 'No hypotheses.');
+  const identity = sending
+    ? `- **Mailbox:** ${sending.email}
+- **Domain:** ${sending.domain}${sending.heldNow ? ' (still held by this test: no other test is given it)' : ` (let go ${sending.releasedAt?.slice(0, 10)})`}
+- **Emails sent from it:** ${sending.sent ?? 0}`
+    : 'This test never had a sending mailbox of its own.';
+  const standing = current
+    ? `- **Customer:** ${current.icp.summary}
+- **Pain:** ${current.pain}
+- **Offer:** ${current.offer}
+- **Success would be:** ${current.success_criteria}
+- **Kill if:** ${current.kill_criteria}`
+    : 'No hypothesis was written.';
 
   write(
     'README.md',
@@ -133,29 +138,15 @@ ${evidence}
 
 ## Sending identity
 
-${
-  sending
-    ? `- **Mailbox:** ${sending.email}
-- **Domain:** ${sending.domain}${sending.heldNow ? ' (still held by this test: no other test is given it)' : ` (let go ${sending.releasedAt?.slice(0, 10)})`}
-- **Emails sent from it:** ${sending.sent ?? 0}`
-    : 'This test never had a sending mailbox of its own.'
-}
+${identity}
 
 ## Where the hypothesis stands
 
-${
-  current
-    ? `- **Customer:** ${current.icp.summary}
-- **Pain:** ${current.pain}
-- **Offer:** ${current.offer}
-- **Success would be:** ${current.success_criteria}
-- **Kill if:** ${current.kill_criteria}`
-    : 'No hypothesis was written.'
-}
+${standing}
 
 ## How it got here
 
-${lineage || 'No hypotheses.'}
+${lineage}
 
 ## What is in this folder
 
@@ -178,25 +169,17 @@ Each step costs money or is public, so each is yours to take.
 `,
   );
 
-  write(
-    'company.json',
-    JSON.stringify(
-      {
-        graduatedAt: new Date().toISOString(),
-        test: { id: test.id, slug: test.slug, idea: test.idea, verdict: test.verdict, verdictReason: test.verdict_reason, cycles: test.cycle, spentUsd: test.spent_usd },
-        hypotheses: hyps,
-        sendingIdentity: sending
-          ? { email: sending.email, domain: sending.domain, status: sending.status, heldNow: sending.heldNow, assignedAt: sending.assignedAt, releasedAt: sending.releasedAt, sent: sending.sent }
-          : null,
-        repos: repos.map((r) => ({ fullName: r.full_name, url: r.url, relation: r.relation, licence: r.license_spdx, licenceClass: r.license_class, stars: r.stars, reason: r.reason })),
-        metrics: m,
-        variants: variants.map(({ id, label, angle, subject, body, status }) => ({ id, label, angle, subject, body, status })),
-        learnings: learnings.map(({ topic, text, evidence }) => ({ topic, text, evidence })),
-      },
-      null,
-      2,
-    ) + '\n',
-  );
+  const company = {
+    graduatedAt: new Date().toISOString(),
+    test: { id: test.id, slug: test.slug, idea: test.idea, verdict: test.verdict, verdictReason: test.verdict_reason, cycles: test.cycle, spentUsd: test.spent_usd },
+    hypotheses: hyps,
+    sendingIdentity: sending,
+    repos: repos.map((r) => ({ fullName: r.full_name, url: r.url, relation: r.relation, licence: r.license_spdx, licenceClass: r.license_class, stars: r.stars, reason: r.reason })),
+    metrics: m,
+    variants: variants.map(({ id, label, angle, subject, body, status }) => ({ id, label, angle, subject, body, status })),
+    learnings: learnings.map(({ topic, text, evidence }) => ({ topic, text, evidence })),
+  };
+  write('company.json', JSON.stringify(company, null, 2) + '\n');
 
   if (current) {
     const i = current.icp;
@@ -229,74 +212,38 @@ ${current.angles.map((a) => `- **${a.name}:** ${a.pitch}`).join('\n')}
     );
   }
 
-  write(
-    'research.md',
-    `# Research\n\n` +
-      (notes.length
-        ? notes
-            .map((n) => `- [${n.kind}] ${n.claim} ${n.confidence === 'sourced' && n.source_url ? `([${n.source_title || 'source'}](${n.source_url}))` : '(guess, no source)'}`)
-            .join('\n')
-        : 'No research notes.') +
-      '\n',
-  );
-
+  const sourced = (n: ResearchNote) => (n.confidence === 'sourced' && n.source_url ? `([${n.source_title || 'source'}](${n.source_url}))` : '(guess, no source)');
+  write('research.md', `# Research\n\n${bullets(notes, (n) => `- [${n.kind}] ${n.claim} ${sourced(n)}`, 'No research notes.')}\n`);
   if (repos.length) write('foundation.md', foundationDoc(repos));
-
   if (page) write('site/index.html', page.html);
 
-  write(
-    'outreach/variants.md',
-    `# Outreach variants\n\n` +
-      (m.byVariant.length
-        ? variants
-            .map((v) => {
-              const vm = m.byVariant.find((x) => x.variantId === v.id);
-              return `## ${v.label}: ${v.angle}\n\nSent ${vm?.sent ?? 0}, replies ${vm?.replies ?? 0} (${vm?.positive ?? 0} positive), link clicks ${vm?.linkClicks ?? 0}, sign-ups ${vm?.signups ?? 0}.\n\n**Subject:** ${v.subject}\n\n${v.body}\n`;
-            })
-            .join('\n')
-        : 'No variants were drafted.\n'),
-  );
-
-  write(
-    'learnings.md',
-    `# Learnings\n\n` + (learnings.length ? learnings.map((l) => `- [${l.topic}] ${l.text}${l.evidence ? ` Evidence: ${l.evidence}` : ''}`).join('\n') : 'None recorded.') + '\n',
-  );
+  const variantDoc = (v: Variant) => {
+    const vm = m.byVariant.find((x) => x.variantId === v.id);
+    const numbers = `Sent ${vm?.sent ?? 0}, replies ${vm?.replies ?? 0} (${vm?.positive ?? 0} positive), link clicks ${vm?.linkClicks ?? 0}, sign-ups ${vm?.signups ?? 0}.`;
+    return `## ${v.label}: ${v.angle}\n\n${numbers}\n\n**Subject:** ${v.subject}\n\n${v.body}\n`;
+  };
+  // The variants are listed only once the metrics count any.
+  write('outreach/variants.md', `# Outreach variants\n\n${m.byVariant.length ? variants.map(variantDoc).join('\n') : 'No variants were drafted.\n'}`);
+  write('learnings.md', `# Learnings\n\n${bullets(learnings, (l) => `- [${l.topic}] ${l.text}${l.evidence ? ` Evidence: ${l.evidence}` : ''}`, 'None recorded.')}\n`);
 
   // Personal data. Kept apart and ignored by git from the first commit.
   write('.gitignore', 'private/\n');
-  write(
-    'private/contacts.csv',
-    csv(
-      ['name', 'title', 'company', 'domain', 'email', 'linkedin_url', 'country', 'status'],
-      prospects.map((p) => [p.name, p.title, p.company, p.domain, p.email, p.linkedin_url, p.country, p.status]),
-    ),
-  );
+  const contactCols = ['name', 'title', 'company', 'domain', 'email', 'linkedin_url', 'country', 'status'] as const;
+  write('private/contacts.csv', csv([...contactCols], prospects.map((p) => contactCols.map((c) => p[c]))));
   const byId = new Map(prospects.map((p) => [p.id, p]));
-  write(
-    'private/replies.md',
-    `# Replies\n\n` +
-      (replies.length
-        ? replies
-            .map((r) => {
-              const p = r.prospect_id ? byId.get(r.prospect_id) : undefined;
-              return `## ${p?.name ?? 'Unknown'}${p?.company ? `, ${p.company}` : ''} (${r.classification ?? 'unclassified'}, ${r.created_at.slice(0, 10)})\n\n${r.body}\n`;
-            })
-            .join('\n')
-        : 'No replies.\n'),
-  );
-  write(
-    'private/signups.csv',
-    csv(
-      ['email', 'answer', 'at'],
-      signups.map((e) => {
-        let d: { email?: string; answer?: string } = {};
-        try {
-          d = JSON.parse(e.data_json ?? '{}');
-        } catch {}
-        return [d.email, d.answer, e.created_at];
-      }),
-    ),
-  );
+  const reply = (r: Message) => {
+    const p = r.prospect_id ? byId.get(r.prospect_id) : undefined;
+    return `## ${p?.name ?? 'Unknown'}${p?.company ? `, ${p.company}` : ''} (${r.classification ?? 'unclassified'}, ${r.created_at.slice(0, 10)})\n\n${r.body}\n`;
+  };
+  write('private/replies.md', `# Replies\n\n${bullets(replies, reply, 'No replies.\n')}`);
+  const signup = (e: EventRow) => {
+    let d: { email?: string; answer?: string } = {};
+    try {
+      d = JSON.parse(e.data_json ?? '{}');
+    } catch {}
+    return [d.email, d.answer, e.created_at];
+  };
+  write('private/signups.csv', csv(['email', 'answer', 'at'], signups.map(signup)));
 
   return { dir, files };
 }

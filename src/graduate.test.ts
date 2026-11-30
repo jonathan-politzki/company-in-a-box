@@ -28,16 +28,13 @@ test('graduating exports a self-contained company workspace', async () => {
   const read = (f: string) => readFileSync(join(out, f), 'utf8');
 
   assert.ok(r.files.includes('site/index.html'));
-  assert.match(read('README.md'), /No emails have been sent/);
-  assert.match(read('README.md'), /Owners of mobile grooming vans/);
-  assert.match(read('research.md'), /\(guess, no source\)/);
-  assert.match(read('research.md'), /\[X pricing\]\(https:\/\/example.com\)/);
+  for (const re of [/No emails have been sent/, /Owners of mobile grooming vans/]) assert.match(read('README.md'), re);
+  for (const re of [/\(guess, no source\)/, /\[X pricing\]\(https:\/\/example.com\)/]) assert.match(read('research.md'), re);
   assert.equal(read('.gitignore'), 'private/\n');
   // Personal data stays in private/, and formula cells are neutralised.
   assert.match(read('private/contacts.csv'), /'=cmd\(\) Pat,,"Suds, Inc"/);
   assert.match(read('private/replies.md'), /Yes, tell me more/);
-  assert.ok(!read('company.json').includes('pat@suds.example'));
-  assert.ok(!read('README.md').includes('pat@suds.example'));
+  for (const f of ['company.json', 'README.md']) assert.ok(!read(f).includes('pat@suds.example'), f);
   // It will not overwrite an existing workspace.
   await assert.rejects(graduate(t.id, { outDir: out }), /not empty/);
 });
@@ -97,17 +94,14 @@ test('the exported company records the mailbox and domain it sent from', async (
   assert.ok((await assignSender(t.id)).ok);
   const held = mkdtempSync(join(tmpdir(), 'pivot-grad-'));
   await graduate(t.id, { outDir: held });
-  const company = JSON.parse(readFileSync(join(held, 'company.json'), 'utf8'));
-  assert.equal(company.sendingIdentity.email, email);
-  assert.equal(company.sendingIdentity.domain, email.split('@')[1]);
-  assert.equal(company.sendingIdentity.heldNow, true);
+  const { sendingIdentity: id } = JSON.parse(readFileSync(join(held, 'company.json'), 'utf8'));
+  assert.deepEqual([id.email, id.domain, id.heldNow], [email, email.split('@')[1], true]);
   assert.match(readFileSync(join(held, 'README.md'), 'utf8'), new RegExp(`## Sending identity[\\s\\S]*${email.replace(/\./g, '\\.')}`));
 
   // Once it let the mailbox go, the record is still there.
   await releaseSender(t.id, 'test over');
   const later = mkdtempSync(join(tmpdir(), 'pivot-grad-'));
   await graduate(t.id, { outDir: later });
-  const again = JSON.parse(readFileSync(join(later, 'company.json'), 'utf8'));
-  assert.equal(again.sendingIdentity.email, email);
-  assert.equal(again.sendingIdentity.heldNow, false);
+  const again = JSON.parse(readFileSync(join(later, 'company.json'), 'utf8')).sendingIdentity;
+  assert.deepEqual([again.email, again.heldNow], [email, false]);
 });
