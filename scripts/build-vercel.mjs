@@ -26,7 +26,7 @@ await build({
   format: 'esm',
   sourcemap: 'inline',
   // The embedded database is for local use only; pg-native is optional.
-  external: ['@electric-sql/pglite', 'pg-native'],
+  external: ['@electric-sql/pglite', '@electric-sql/pglite-pgvector', 'pg-native'],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: 'warning',
 });

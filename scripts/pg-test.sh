@@ -25,7 +25,7 @@ DEFAULT_FILES=(
 )
 if [[ $# -gt 0 ]]; then FILES=("$@"); else FILES=("${DEFAULT_FILES[@]}"); fi
 
-IMAGE="${PIVOT_PG_IMAGE:-postgres:16-alpine}"
+IMAGE="${PIVOT_PG_IMAGE:-pgvector/pgvector:pg16}"
 CONTAINER=""
 SERVER_URL="${PIVOT_PG_SERVER_URL:-}"
 RUN_ID="$(date +%s)_$$"

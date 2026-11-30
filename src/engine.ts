@@ -9,7 +9,7 @@
 // stages, and a worker that lost its lease commits nothing.
 
 import { config } from './config';
-import { getActiveHypothesis, getTest, insert, newId, now, one, run, tx, update } from './db';
+import { all, count, getActiveHypothesis, getTest, insert, newId, now, one, run, tx, update } from './db';
 import { sendingStopped } from './control';
 import { EffectInFlightError, UncertainEffectError } from './effects';
 import { cancelQueued, complete, enqueue, enqueueStage, fail, LeaseLostError, onDead, type Job } from './jobs';
@@ -21,6 +21,9 @@ import type { JobHandler } from './worker';
 import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdict } from './types';
 import { research } from './stages/research';
 import { hypothesize } from './stages/hypothesize';
+import { gateHooks } from './gate';
+import { runBrainJob } from './portfolio-brain';
+import { launchApprovedStudy, markSpendRejected, pullStudyResults } from './studies';
 import { panel } from './stages/panel';
 import { screen } from './stages/screen';
 import { segment } from './discovery/segment';
@@ -338,13 +341,62 @@ export const runAllocateJob: JobHandler = async (job, workerId) => {
   });
 };
 
-export const HANDLERS: Record<string, JobHandler> = { stage: runStageJob, 'system.allocate': runAllocateJob, 'system.repo_index': runRepoIndexJob };
+/** Recruit real people for a study a person approved the spend for. Runs once per approval. */
+const runStudyLaunchJob: JobHandler = async (job, workerId) => {
+  const { approvalId } = JSON.parse(job.payload_json) as { approvalId: string };
+  const outcome = await launchApprovedStudy(approvalId);
+  log.info('study launch', { approvalId, outcome });
+  await tx(async () => {
+    await complete(job, workerId);
+    await enqueue({ kind: 'system.studies_pull', runAt: new Date(Date.now() + 15 * 60_000).toISOString() });
+  });
+};
+
+/** Pull results for studies that are recruiting; come back while any is still open. */
+const runStudiesPullJob: JobHandler = async (job, workerId) => {
+  const open = await all<{ id: string }>("SELECT id FROM studies WHERE status IN ('launched', 'recruiting') ORDER BY updated_at");
+  for (const s of open) {
+    try {
+      await pullStudyResults(s.id);
+    } catch (e) {
+      log.warn('study pull failed', { study: s.id, error: (e as Error).message });
+    }
+  }
+  const still = await count("SELECT COUNT(*)::int AS n FROM studies WHERE status IN ('launched', 'recruiting')");
+  await tx(async () => {
+    await complete(job, workerId);
+    if (still > 0) await enqueue({ kind: 'system.studies_pull', runAt: new Date(Date.now() + 30 * 60_000).toISOString() });
+  });
+};
+
+export const HANDLERS: Record<string, JobHandler> = {
+  stage: runStageJob,
+  'system.allocate': runAllocateJob,
+  'system.repo_index': runRepoIndexJob,
+  'system.study_launch': runStudyLaunchJob,
+  'system.studies_pull': runStudiesPullJob,
+  'system.brain': runBrainJob,
+};
+
+// A spend approval: a rejection marks the study in the same transaction; an approval queues the launch.
+gateHooks.inDecision = async (approval, decision) => {
+  if (approval.kind === 'spend' && decision === 'rejected') await markSpendRejected(approval.id);
+};
+gateHooks.afterDecision = async (approval, decision) => {
+  if (approval.kind === 'spend' && decision === 'approved') {
+    // Tied to the test, so launches for different tests never collide on the one-open-system-job rule.
+    // One attempt: launching spends money, and its effect key makes a repeat harmless anyway.
+    await enqueue({ kind: 'system.study_launch', testId: approval.test_id, payload: { approvalId: approval.id }, maxAttempts: 1 }).catch(() => {});
+  }
+};
 
 /** Queue the recurring system jobs. Call when a worker starts. */
 export async function ensureSystemJobs(): Promise<void> {
   await enqueue({ kind: 'system.allocate' });
   // The open-source index refreshes itself only when the owner switched it on.
   if (process.env.PIVOT_REPO_INDEX === 'on') await enqueue({ kind: 'system.repo_index' });
+  // The portfolio brain reads across every test; it skips itself when nothing changed.
+  if (process.env.PIVOT_BRAIN !== 'off') await enqueue({ kind: 'system.brain' });
 }
 
 // A stage job that used all its attempts: stop the test and say why.

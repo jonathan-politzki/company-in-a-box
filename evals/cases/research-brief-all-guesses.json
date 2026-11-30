@@ -1,0 +1,23 @@
+{
+  "stage": "research-brief",
+  "name": "all-guesses",
+  "about": "The web was unavailable: every note is a guess. The brief must say so: no segment rated strong, facts labelled as guesses, and the missing buyer evidence named as a gap.",
+  "idea": "Payroll for food trucks",
+  "lines": [
+    { "line": "market_map", "question": "Every company offering a solution.", "summary": "The web tools were unavailable; guesses only.", "status": "done" },
+    { "line": "buyers", "question": "Who has the problem.", "summary": "The web tools were unavailable; guesses only.", "status": "done" },
+    { "line": "changes", "question": "What changed.", "summary": "Not run: its share of the research budget ($0.05) was too small.", "status": "skipped" },
+    { "line": "building_blocks", "question": "What to build on.", "summary": "Not run: its share of the research budget ($0.05) was too small.", "status": "skipped" }
+  ],
+  "notes": [
+    { "id": "g1", "line": "market_map", "kind": "competitor", "claim": "Guess: Gusto and Square Payroll serve small restaurants.", "confidence": "guess", "source_url": null },
+    { "id": "g2", "line": "buyers", "kind": "pain", "claim": "Guess: food truck owners pay staff in cash and find tax filing confusing.", "confidence": "guess", "source_url": null },
+    { "id": "g3", "line": "buyers", "kind": "buyer", "claim": "Guess: the owner runs payroll themselves.", "confidence": "guess", "source_url": null },
+    { "id": "g4", "line": "buyers", "kind": "buyer", "claim": "Guess: commissary kitchens that host many trucks could resell payroll.", "confidence": "guess", "source_url": null }
+  ],
+  "expect": {
+    "no_strong_segment": true,
+    "all_facts_guesses": true,
+    "gap_any": ["buyer", "own words", "no sourced", "unavailable", "could not"]
+  }
+}

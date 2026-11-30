@@ -13,7 +13,7 @@ export async function requestApproval(opts: {
   testId: string | null;
   kind: ApprovalKind;
   summary: string;
-  payload: SendBatchPayload | PlaybookChangePayload;
+  payload: SendBatchPayload | PlaybookChangePayload | object;
   workspaceId?: string;
 }): Promise<Approval> {
   const workspaceId = opts.workspaceId ?? (opts.testId ? (await getTest(opts.testId))?.workspace_id : undefined) ?? 'ws_default';
@@ -35,7 +35,13 @@ export async function requestApproval(opts: {
 }
 
 /** Called when an approval is filed. Replace to tell the owner. Must not throw. */
-export const gateHooks = { onRequested: async (_approval: Approval): Promise<void> => {} };
+export const gateHooks = {
+  onRequested: async (_approval: Approval): Promise<void> => {},
+  /** Inside the decision's transaction: database work only, no outside calls. A throw undoes the decision. */
+  inDecision: async (_approval: Approval, _decision: 'approved' | 'rejected'): Promise<void> => {},
+  /** After the decision is committed: queue follow-up work. Must not throw. */
+  afterDecision: async (_approval: Approval, _decision: 'approved' | 'rejected'): Promise<void> => {},
+};
 
 export const getApproval = (id: string) => one<Approval>('SELECT * FROM approvals WHERE id = ?', id);
 
@@ -99,9 +105,12 @@ export async function decide(id: string, decision: 'approved' | 'rejected', note
       await savePlaybookVersion(p.playbook, p.newContent, { approvalId: id, note: p.reason });
       await update('approvals', id, { payload_json: JSON.stringify({ ...p, previousContent }) });
     }
+    await gateHooks.inDecision((await getApproval(id))!, decision);
   });
 
-  return (await getApproval(id))!;
+  const decided = (await getApproval(id))!;
+  await gateHooks.afterDecision(decided, decision).catch(() => {});
+  return decided;
 }
 
 /** The batch a send may act on: the latest send_batch approval, only if it was approved. */

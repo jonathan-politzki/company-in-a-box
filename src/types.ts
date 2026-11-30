@@ -119,6 +119,8 @@ export interface ResearchNote {
   claim: string;
   source_url: string | null;
   source_title: string | null;
+  /** Which research line wrote it (market_map, buyers, changes, building_blocks); null for a single-pass note. */
+  line?: string | null;
   /** "sourced" only when source_url is a page that was actually read. */
   confidence: 'sourced' | 'guess';
   created_at: string;
@@ -203,7 +205,8 @@ export interface EventRow {
   created_at: string;
 }
 
-export type ApprovalKind = 'send_batch' | 'playbook_change';
+/** spend: money leaves the workspace (e.g. recruiting real people for a study). */
+export type ApprovalKind = 'send_batch' | 'playbook_change' | 'spend';
 
 export interface Approval {
   id: string;

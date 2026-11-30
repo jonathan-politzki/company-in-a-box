@@ -13,6 +13,8 @@ const SOURCES = {
   EXA_API_KEY: ['~/Desktop/Coding/buyers-list/.env', '~/Desktop/Coding/opencorporate/lab/exa/.env'],
   APOLLO_API_KEY: ['~/Desktop/Coding/buyers-list/.env'],
   INSTANTLY_API_KEY: ['~/.jean-engine.env', '~/hfm/.env'],
+  OPENAI_API_KEY: ['~/hfm/.env', '~/Desktop/Coding/demo/.env'],
+  APIFY_TOKEN: ['~/.jean-engine.env'],
 };
 
 const parse = (text) => {

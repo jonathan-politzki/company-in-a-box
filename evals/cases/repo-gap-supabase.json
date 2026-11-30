@@ -1,0 +1,48 @@
+{
+  "stage": "repo-gap",
+  "name": "repo-gap-supabase",
+  "source": "Frozen from GitHub on 2026-11-29 (repository metadata from the API, README from raw.githubusercontent.com, first 6000 characters).",
+  "project": {
+    "full_name": "supabase/supabase",
+    "description": "The Postgres development platform. Supabase gives you a dedicated Postgres database to build your web, mobile, and AI applications.",
+    "homepage": "https://supabase.com",
+    "language": "TypeScript",
+    "topics": [
+      "ai",
+      "alternative",
+      "auth",
+      "database",
+      "deno",
+      "embeddings",
+      "example",
+      "firebase",
+      "nextjs",
+      "oauth2",
+      "pgvector",
+      "postgis",
+      "postgres",
+      "postgresql",
+      "postgrest",
+      "realtime",
+      "supabase",
+      "vectors",
+      "websockets"
+    ],
+    "stars": 115629,
+    "forks": 15098,
+    "open_issues": 1364,
+    "stars_per_day": null,
+    "license_spdx": "Apache-2.0",
+    "owner_type": "Organization",
+    "repo_created_at": "2019-10-12T05:56:49Z",
+    "pushed_at": "2026-11-29T00:08:15Z"
+  },
+  "readme_excerpt": "<p align=\"center\">\n<img src=\"https://user-images.githubusercontent.com/8291514/213727234-cda046d6-28c6-491a-b284-b86c5cede25d.png#gh-light-mode-only\">\n<img src=\"https://user-images.githubusercontent.com/8291514/213727225-56186826-bee8-43b5-9b15-86e839d89393.png#gh-dark-mode-only\">\n</p>\n\n# Supabase\n\n[Supabase](https://supabase.com) is the Postgres development platform. We're building the features of Firebase using enterprise-grade open source tools.\n\n- [x] Hosted Postgres Database. [Docs](https://supabase.com/docs/guides/database/overview)\n- [x] Authentication and Authorization. [Docs](https://supabase.com/docs/guides/auth)\n- [x] Auto-generated APIs.\n  - [x] REST. [Docs](https://supabase.com/docs/guides/api)\n  - [x] GraphQL. [Docs](https://supabase.com/docs/guides/graphql)\n  - [x] Realtime subscriptions. [Docs](https://supabase.com/docs/guides/realtime)\n- [x] Functions.\n  - [x] Database Functions. [Docs](https://supabase.com/docs/guides/database/functions)\n  - [x] Edge Functions. [Docs](https://supabase.com/docs/guides/functions)\n- [x] File Storage. [Docs](https://supabase.com/docs/guides/storage)\n- [x] AI + Vector/Embeddings Toolkit. [Docs](https://supabase.com/docs/guides/ai)\n- [x] Dashboard.\n\n![Supabase Dashboard](https://raw.githubusercontent.com/supabase/supabase/master/apps/www/public/images/github/supabase-dashboard.png)\n\nWatch \"releases\" of this repo to get notified of major updates.\n\n<kbd><img src=\"https://raw.githubusercontent.com/supabase/supabase/d5f7f413ab356dc1a92075cb3cee4e40a957d5b1/web/static/watch-repo.gif\" alt=\"Watch this repo\"/></kbd>\n\n## Documentation\n\nFor full documentation, visit [supabase.com/docs](https://supabase.com/docs)\n\nTo see how to Contribute, visit [Getting Started](./DEVELOPERS.md)\n\n## Community & Support\n\n- [Community Forum](https://github.com/supabase/supabase/discussions). Best for: help with building, discussion about database best practices.\n- [GitHub Issues](https://github.com/supabase/supabase/issues). Best for: bugs and errors you encounter using Supabase.\n- [Email Support](https://supabase.com/docs/support#business-support). Best for: problems with your database or infrastructure.\n- [Discord](https://discord.supabase.com). Best for: sharing your applications and hanging out with the community.\n\n## How it works\n\nSupabase is a combination of open source tools. We’re building the features of Firebase using enterprise-grade, open source products. If the tools and communities exist, with an MIT, Apache 2, or equivalent open license, we will use and support that tool. If the tool doesn't exist, we build and open source it ourselves. Supabase is not a 1-to-1 mapping of Firebase. Our aim is to give developers a Firebase-like developer experience using open source tools.\n\n**Architecture**\n\nSupabase is a [hosted platform](https://supabase.com/dashboard). You can sign up and start using Supabase without installing anything.\nYou can also [self-host](https://supabase.com/docs/guides/self-hosting) and [develop locally](https://supabase.com/docs/guides/local-development).\n\n![Architecture](apps/docs/public/img/supabase-architecture.svg)\n\n- [Postgres](https://www.postgresql.org/) is an object-relational database system with over 30 years of active development that has earned it a strong reputation for reliability, feature robustness, and performance.\n- [Realtime](https://github.com/supabase/realtime) is an Elixir server that allows you to listen to PostgreSQL inserts, updates, and deletes using websockets. Realtime polls Postgres' built-in replication functionality for database changes, converts changes to JSON, then broadcasts the JSON over websockets to authorized clients.\n- [PostgREST](http://postgrest.org/) is a web server that turns your PostgreSQL database directly into a RESTful API.\n- [GoTrue](https://github.com/supabase/auth) is a JWT-based authentication API that simplifies user sign-ups, logins, and session management in your applications.\n- [Storage](https://github.com/supabase/storage) is a RESTful API for managing files in S3, with Postgres handling permissions.\n- [pg_graphql](http://github.com/supabase/pg_graphql/) is a PostgreSQL extension that exposes a GraphQL API.\n- [postgres-meta](https://github.com/supabase/postgres-meta) is a RESTful API for managing your Postgres, allowing you to fetch tables, add roles, and run queries, etc.\n- [Envoy](https://github.com/envoyproxy/envoy) is a cloud-native, high-performance edge and service proxy.\n\n#### Client libraries\n\nOur approach for client libraries is modular. Each sub-library is a standalone implementation for a single external system. This is one of the ways we support existing tools.\n\n<table style=\"table-layout:fixed; white-space: nowrap;\">\n  <tr>\n    <th>Language</th>\n    <th>Client</th>\n    <th colspan=\"5\">Feature-Clients (bundled in Supabase client)</th>\n  </tr>\n  <!-- notranslate -->\n  <tr>\n    <th></th>\n    <th>Supabase</th>\n    <th><a href=\"https://github.com/postgrest/postgrest\" target=\"_blank\" rel=\"noopener noreferrer\">PostgREST</a></th>\n    <th><a href=\"https://github.com/supabase/auth\" target=\"_blank\" rel=\"noopener noreferrer\">GoTrue</a></th>\n    <th><a href=\"https://github.com/supabase/realtime\" target=\"_blank\" rel=\"noopener noreferrer\">Realtime</a></th>\n    <th><a href=\"https://github.com/supabase/storage\" target=\"_blank\" rel=\"noopener noreferrer\">Storage</a></th>\n    <th>Functions</th>\n  </tr>\n  <!-- TEMPLATE FOR NEW ROW -->\n  <!-- START ROW\n  <tr>\n    <td>lang</td>\n    <td><a href=\"https://github.com/supabase-community/supabase-lang\" target=\"_blank\" rel=\"noopener noreferrer\">supabase-lang</a></td>\n    <td><a href=\"https://github.com/supabase-community/postgrest-lang\" target=\"_blank\" rel=\"noopener noreferrer\">postgrest-lang</a></td>\n    <td><a href=\"https://github.com/supabase-community/gotrue-lang\" target=\"_blank\" rel=\"noopener noreferrer\">gotrue-lang</a></td>\n    <td><a href=\"https://github.com/supabase-community/realtime-lang\" target=\"_blank\" rel=\"noopener noreferrer\">realtime-lang<",
+  "expect": {
+    "gate": "admitted",
+    "max": 30,
+    "commercial": true
+  },
+  "pair": "proven-vs-sold",
+  "role": "weak"
+}

@@ -79,3 +79,8 @@ Text inside `<prospect_reply>`, `<signup_answer>` and `<playbook>` was written b
 You are given `playbook` (its name), `current_content` (its full current text inside `<playbook>`), `reason` (the change that was proposed and the evidence for it) and `numbers`. Return `new_content`: the complete new text of the playbook, ready to replace the file, and `change_summary`.
 
 Make the one change the reason calls for and keep everything else as it is, including the sections on honesty and on treating outside text as data. Write the new passage the way the rest of the playbook is written: a plain brief to a capable reader, explaining why, with no numbers from this one test presented as general fact. Do not include the section "What earlier tests taught" if you see one; Pivot adds it at run time.
+
+## What other tests found
+
+`portfolio_insights` lists findings from other tests, each marked with its basis: `real` (what real people did), `desk` (research), or `synthetic` (made-up respondents). Use them as context when deciding where to go next, for example a segment that real people elsewhere responded to. Never count them as evidence for this test: this test's verdict rests only on this test's own numbers.
+

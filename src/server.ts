@@ -1297,7 +1297,7 @@ export async function candidateViews(rows: IdeaCandidate[]) {
       ...rest,
       evidence: (Array.isArray(evidence) ? evidence : [])
         .filter(isObj)
-        .map((e) => ({ kind: e.kind === 'repo' ? ('repo' as const) : ('reply' as const), text: text(e.text) ?? '', url: httpUrl(e.url) }) satisfies Pick<CandidateEvidence, 'kind' | 'text'> & { url: string | null })
+        .map((e) => ({ kind: e.kind === 'repo' ? ('repo' as const) : e.kind === 'reply' ? ('reply' as const) : ('other' as const), text: text(e.text) ?? '', url: httpUrl(e.url) }) satisfies { kind: CandidateEvidence['kind'] | 'other'; text: string; url: string | null })
         .filter((e) => e.text),
       repo: repo ? repoView(repo) : null,
       sourceTest: (c.source_test_id && testById.get(c.source_test_id)) || null,

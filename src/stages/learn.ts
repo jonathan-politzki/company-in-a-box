@@ -26,6 +26,7 @@ import { config } from '../config';
 import { all, count, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../db';
 import { requestApproval } from '../gate';
 import { generateJson } from '../llm';
+import { insightsForTest } from '../research/insights';
 import { currentPlaybook, listPlaybooks } from '../playbooks';
 import { addLearning, getLearning } from '../memory';
 import { testMetrics, type TestMetrics } from '../metrics';
@@ -67,6 +68,7 @@ export const rewriteSchema = z.object({
 
 export interface LearnDeps {
   generateJson: typeof generateJson;
+  insightsForTest: typeof insightsForTest;
   testMetrics: typeof testMetrics;
   requestApproval: typeof requestApproval;
   /** The current text of a playbook file. */
@@ -81,6 +83,7 @@ export interface LearnDeps {
 
 const defaults: LearnDeps = {
   generateJson,
+  insightsForTest,
   testMetrics,
   requestApproval,
   readPlaybook: currentPlaybook,
@@ -265,7 +268,8 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
     const decision = await deps.generateJson({
       ctx,
       playbook: 'learn',
-      input: learnInput({
+      input: {
+        ...learnInput({
         idea: test.idea,
         cycle,
         maxCycles: config.maxCycles,
@@ -278,6 +282,9 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
         minSentToKill: deps.minSentToKill,
         minSentForPlaybookChange: deps.minSentForPlaybookChange,
       }),
+        // What other tests found, each labelled with its basis (real, desk, synthetic) and its source test.
+        portfolio_insights: await deps.insightsForTest(test).catch(() => []),
+      },
       schema: decisionSchema,
       effort: 'high',
     });

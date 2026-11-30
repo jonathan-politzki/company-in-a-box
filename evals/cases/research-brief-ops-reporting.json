@@ -1,0 +1,30 @@
+{
+  "stage": "research-brief",
+  "name": "ops-reporting",
+  "about": "The idea names operations leaders in general. The buyers line finds revenue operations managers at SaaS companies describing the pain in their own words; the market map finds a crowded market aimed at enterprise BI teams. The brief must favour the group the buyers line shows, keep the idea's named group only with evidence against it, and record the missing price as a gap.",
+  "idea": "A managed AI operations workspace that automates recurring reporting and follow-ups for operations leaders at 50-500 person companies",
+  "lines": [
+    { "line": "market_map", "question": "Every company offering a solution to this problem.", "summary": "Crowded with BI and workflow tools aimed at data teams.", "status": "done" },
+    { "line": "buyers", "question": "Who has the problem, in their own words.", "summary": "RevOps managers at SaaS companies complain about weekly reports.", "status": "done" },
+    { "line": "changes", "question": "What changed.", "summary": "LLM agents can now draft reports.", "status": "done" },
+    { "line": "building_blocks", "question": "What to build on.", "summary": "n8n and similar workflow tools exist.", "status": "done" }
+  ],
+  "notes": [
+    { "id": "a1", "line": "market_map", "kind": "competitor", "claim": "Looker Studio is free and connects to Google Sheets and BigQuery for scheduled reports.", "confidence": "sourced", "source_url": "https://lookerstudio.google.com/overview" },
+    { "id": "a2", "line": "market_map", "kind": "competitor", "claim": "Rollstack charges by quote only; its site says it automates slide decks and documents from BI dashboards for data teams.", "confidence": "sourced", "source_url": "https://www.rollstack.com/pricing" },
+    { "id": "a3", "line": "market_map", "kind": "competitor", "claim": "Zapier's Team plan starts at $69 a month and is sold self-serve.", "confidence": "sourced", "source_url": "https://zapier.com/pricing" },
+    { "id": "a4", "line": "market_map", "kind": "competitor", "claim": "Guess: Notion AI and Microsoft Copilot are used by operations teams to draft status reports.", "confidence": "guess", "source_url": null },
+    { "id": "b1", "line": "buyers", "kind": "pain", "claim": "A revenue operations manager at a 150-person SaaS company wrote that building the Monday pipeline report by hand takes four hours every week.", "confidence": "sourced", "source_url": "https://www.reddit.com/r/revops/comments/abc123/weekly_reporting/" },
+    { "id": "b2", "line": "buyers", "kind": "pain", "claim": "Two RevOps practitioners in the same thread said follow-up tasks after the weekly forecast call get lost in Slack.", "confidence": "sourced", "source_url": "https://www.reddit.com/r/revops/comments/abc123/weekly_reporting/" },
+    { "id": "b3", "line": "buyers", "kind": "buyer", "claim": "A job post for a Revenue Operations Manager at a 200-person software company lists 'own weekly and monthly business reporting' as a core duty.", "confidence": "sourced", "source_url": "https://jobs.lever.co/example/revops-manager" },
+    { "id": "b4", "line": "buyers", "kind": "buyer", "claim": "Guess: COOs at 300-person manufacturers sign off on operations software.", "confidence": "guess", "source_url": null },
+    { "id": "b5", "line": "buyers", "kind": "pain", "claim": "A G2 review of a BI tool by an operations director at a 400-person logistics company says the dashboards are fine but 'nobody reads them, so I still write the summary email myself'.", "confidence": "sourced", "source_url": "https://www.g2.com/products/example-bi/reviews" },
+    { "id": "c1", "line": "changes", "kind": "technology", "claim": "In 2025 several BI vendors shipped natural-language summaries of dashboards.", "confidence": "sourced", "source_url": "https://www.example-news.com/bi-summaries-2025" },
+    { "id": "d1", "line": "building_blocks", "kind": "technology", "claim": "n8n is an open-source workflow tool with connectors for Salesforce, HubSpot and Slack.", "confidence": "sourced", "source_url": "https://github.com/n8n-io/n8n" }
+  ],
+  "expect": {
+    "top_segment_any": ["revenue operations", "revops"],
+    "gap_any": ["price", "pricing"],
+    "min_sourced_facts": 4
+  }
+}

@@ -55,9 +55,10 @@ const clean = (params: Param[]) => params.map((p) => (p === undefined ? null : t
 
 async function pgliteDriver(dataDir: string | undefined): Promise<Driver> {
   const { PGlite } = await import('@electric-sql/pglite');
+  // pgvector, for the capability index (migrations/007). Loaded here so the embedded database has what Neon has.
+  const { vector } = await import('@electric-sql/pglite-pgvector');
   if (dataDir) mkdirSync(dataDir, { recursive: true });
-  const db = new PGlite(dataDir);
-  await db.waitReady;
+  const db = await PGlite.create({ dataDir, extensions: { vector } });
   const wrap = (q: { query: (sql: string, params?: any[]) => Promise<any>; exec: (sql: string) => Promise<any> }): Executor => ({
     async query(sql, params) {
       const r = await q.query(sql, params as any[]);

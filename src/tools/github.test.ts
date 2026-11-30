@@ -4,7 +4,7 @@ import { closeDb } from '../db';
 import { deps as http, resetBreaker } from '../http';
 import { classifyLicense } from '../repos/license';
 import { type ReadLog, wasRead } from './exa';
-import { findOpenSourceTool, GITHUB_PROVIDER, GithubRateLimitError, makeGithub, parseFullName, type GithubClient, type GithubRepo } from './github';
+import { findOpenSourceTool, GITHUB_PROVIDER, GITHUB_RAW_PROVIDER, GithubRateLimitError, makeGithub, parseFullName, starRateFrom, type GithubClient, type GithubRepo } from './github';
 
 /** Script what the one HTTP client (src/http.ts) receives, and record what it was asked. */
 function fakeFetch(answers: ({ status?: number; body: unknown; headers?: Record<string, string> } | Error)[]) {
@@ -22,6 +22,7 @@ function fakeFetch(answers: ({ status?: number; body: unknown; headers?: Record<
 beforeEach(async () => {
   http.sleep = async () => {};
   await resetBreaker(GITHUB_PROVIDER);
+  await resetBreaker(GITHUB_RAW_PROVIDER);
 });
 after(closeDb);
 
@@ -38,7 +39,8 @@ test('search asks /search/repositories, only ever with GET, and shapes the answe
   const url = new URL(calls[0].url);
   assert.equal(url.origin + url.pathname, 'https://api.github.com/search/repositories');
   assert.equal(url.searchParams.get('q'), 'topic:agents stars:>1000');
-  assert.equal(url.searchParams.get('per_page'), '50');
+  assert.equal(url.searchParams.get('per_page'), '100');
+  assert.equal(url.searchParams.get('page'), null, 'the first page is not named');
   assert.equal(calls[0].init.method, 'GET');
   assert.equal(calls[0].init.body, undefined);
   assert.equal(calls[0].init.headers.authorization, 'Bearer tok_test');
@@ -167,4 +169,80 @@ test('find_open_source says so once the rate limit is reached and does not ask G
   await assert.rejects(tool.run({ query: 'b' }), /Do not call find_open_source again/);
   assert.equal(calls, 1);
   await assert.rejects(tool.run({}), /needs \{ query \}/);
+});
+
+// ---------------------------------------------------------------------------
+// The reads the index makes
+
+test('a later page of a search is asked for by number, and never past the 1000 results GitHub serves', async () => {
+  const { calls } = fakeFetch([{ body: { items: [] } }, { body: { items: [] } }]);
+  const gh = makeGithub();
+  await gh.searchRepos('stars:2000..5000', { perPage: 100, page: 2 });
+  await gh.searchRepos('stars:2000..5000', { perPage: 100, page: 40 });
+  assert.equal(new URL(calls[0].url).searchParams.get('page'), '2');
+  assert.equal(new URL(calls[1].url).searchParams.get('page'), '10');
+});
+
+test('the raw README is read from raw.githubusercontent.com, trying the usual names in turn, with GET only', async () => {
+  const { calls } = fakeFetch([{ status: 404, body: 'Not Found' }, { body: '# Tool\n\nnpm install tool' }]);
+  const r = await makeGithub().getReadmeRaw('Acme/Tool', { maxChars: 1000 });
+  assert.deepEqual(calls.map((c) => new URL(c.url).pathname), ['/Acme/Tool/HEAD/README.md', '/Acme/Tool/HEAD/readme.md']);
+  assert.ok(calls.every((c) => new URL(c.url).host === 'raw.githubusercontent.com' && c.init.method === 'GET'));
+  assert.ok(calls.every((c) => !('authorization' in c.init.headers)), 'the token never goes to the CDN');
+  assert.equal(r?.text, '# Tool\n\nnpm install tool');
+  assert.equal(r?.url, 'https://github.com/Acme/Tool/blob/HEAD/readme.md');
+});
+
+test('no README under any usual name is null', async () => {
+  fakeFetch(Array.from({ length: 7 }, () => ({ status: 404, body: 'Not Found' })));
+  assert.equal(await makeGithub().getReadmeRaw('acme/none'), null);
+});
+
+test('contributors are counted up to two, and a history GitHub will not list is unknown', async () => {
+  const { calls } = fakeFetch([{ body: [{ login: 'a' }, { login: 'b' }] }, { body: [{ login: 'a' }] }, { status: 403, body: { message: 'The history or contributor list is too large to list contributors for this repository via the API.' } }]);
+  const gh = makeGithub();
+  assert.equal(await gh.countContributors('acme/team'), 2);
+  assert.equal(new URL(calls[0].url).searchParams.get('per_page'), '2');
+  assert.equal(await gh.countContributors('acme/solo'), 1);
+  assert.equal(await gh.countContributors('acme/huge'), null);
+});
+
+test('star growth comes from the newest stargazers: the last page, and the one before when it is short', async () => {
+  const at = Date.parse('2026-11-29T00:00:00Z');
+  const day = (d: number) => new Date(at - d * 86_400_000).toISOString();
+  const { calls } = fakeFetch([{ body: Array.from({ length: 10 }, (_, i) => ({ starred_at: day(i / 10) })) }, { body: Array.from({ length: 100 }, (_, i) => ({ starred_at: day(1 + i / 100) })) }]);
+  const rate = await makeGithub().recentStarRate('acme/tool', 1210, at);
+  assert.deepEqual(calls.map((c) => new URL(c.url).searchParams.get('page')), ['13', '12']);
+  assert.equal(calls[0].init.headers.accept, 'application/vnd.github.star+json');
+  assert.equal(rate?.sample, 110);
+  assert.ok(rate && rate.perDay > 50 && rate.perDay <= 110, `about 55 a day, got ${rate?.perDay}`);
+});
+
+test('a project with more stars than GitHub lists gets no star rate and costs no call', async () => {
+  const { calls } = fakeFetch([]);
+  assert.equal(await makeGithub().recentStarRate('acme/huge', 90_000), null);
+  assert.equal(calls.length, 0);
+});
+
+test('starRateFrom: the sample over the time since its oldest star, at least a day', () => {
+  const at = Date.parse('2026-11-29T00:00:00Z');
+  assert.equal(starRateFrom([], at), null);
+  assert.equal(starRateFrom(['2026-11-28T00:00:00Z', '2026-11-28T12:00:00Z'], at)?.perDay, 2);
+  assert.equal(starRateFrom(['2026-11-19T00:00:00Z', '2026-11-28T00:00:00Z'], at)?.perDay, 0.2);
+});
+
+test('an owner profile keeps an organisation\'s public address and website, and never a person\'s address', async () => {
+  fakeFetch([
+    { body: { login: 'yc-software', type: 'Organization', name: 'YC Software', blog: 'labs.ycombinator.com', email: 'hello@example.org', twitter_username: 'yc', description: 'Software from YC' } },
+    { body: { login: 'solo-dev', type: 'User', name: 'A Person', blog: 'https://person.example', email: 'person@example.com', company: '@acme', bio: 'I build things' } },
+  ]);
+  const gh = makeGithub();
+  const org = await gh.getOwner('yc-software');
+  assert.equal(org?.email, 'hello@example.org');
+  assert.equal(org?.blog, 'https://labs.ycombinator.com/');
+  assert.equal(org?.url, 'https://github.com/yc-software');
+  const user = await gh.getOwner('solo-dev');
+  assert.equal(user?.email, null, "a person's address is not stored");
+  assert.equal(user?.company, '@acme');
+  assert.equal(await gh.getOwner('not a login'), null);
 });

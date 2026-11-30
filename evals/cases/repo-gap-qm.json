@@ -1,0 +1,37 @@
+{
+  "stage": "repo-gap",
+  "name": "repo-gap-qm",
+  "source": "Frozen from GitHub on 2026-11-29 (repository metadata from the API, README from raw.githubusercontent.com, first 6000 characters).",
+  "project": {
+    "full_name": "yc-software/qm",
+    "description": "Multiplayer agent harness for teams",
+    "homepage": "https://labs.ycombinator.com/qm",
+    "language": "TypeScript",
+    "topics": [
+      "ai",
+      "assistant",
+      "harness",
+      "qm"
+    ],
+    "stars": 16053,
+    "forks": 1997,
+    "open_issues": 1096,
+    "stars_per_day": 130,
+    "license_spdx": "MIT",
+    "owner_type": "Organization",
+    "repo_created_at": "2026-07-29T20:03:08Z",
+    "pushed_at": "2026-11-29T00:24:53Z"
+  },
+  "readme_excerpt": "<p align=\"center\">\n  <img src=\"docs/images/qm-logo.png\" alt=\"QM\" width=\"120\">\n</p>\n\n<div align=\"center\">\n\n**A multiplayer agent harness for teams. In Slack and on the web.**<br>\nRun it in your own cloud, with your own models and keys.\n\n[![CI](https://img.shields.io/github/actions/workflow/status/yc-software/qm/cicd.yml?branch=main&label=CI&style=flat-square)](https://github.com/yc-software/qm/actions/workflows/cicd.yml)\n[![license](https://img.shields.io/badge/license-MIT-4c1?style=flat-square)](./LICENSE)\n[![node](https://img.shields.io/badge/node-24.15%2B-3178c6?style=flat-square)](./package.json)\n[![npm](https://img.shields.io/npm/v/@yc-software/qm?label=npm&color=000&style=flat-square)](https://www.npmjs.com/package/@yc-software/qm)\n\n[Deploy](#deploy-it-for-your-org) · [How it works](#how-it-works) · [Security model](#security-and-secrets) · [Customize](#customize-your-instance) · [Contribute](#contributing) · [Documentation](https://labs.ycombinator.com/qm/)\n\n</div>\n\n## Overview\n\nMost agents are designed like personal assistants. You can make one work for a whole\nteam, but it quickly gets complex. QM is designed for teams. Everyone gets\ntheir own isolated workspace, and can also collaborate with the agent in channels, group messages, and projects.\n\nEach person and each room has its own scoped memory, files, keychain view, permissions,\ncrons, web apps, and durable sandbox.\n\nAgents are always on. Each one has its own computer and memory, and keeps working on\nschedules and webhooks while you're away. Hosted always-on agents like ChatGPT Dots and\nGrok Bot run in the vendor's cloud on the vendor's models. QM runs in yours.\n\nIt's built with open source in mind. Pick your own model and switch between models; Pi\nruns models from many providers, so a deployment isn't tied to any single vendor.\n\n## Setup\n\nTell your coding agent of choice `Let's deploy https://github.com/yc-software/qm`. From here, it should follow the deployment guide in this repo.\n\nAn easy way to run QM yourself is with [DigitalOcean](https://marketplace.digitalocean.com/apps/yc-qm), [E2B](https://e2b.dev/docs/agents/qm), [Render](https://render.com/docs/deploy-yc-qm), or [Superserve](https://docs.superserve.ai/integrations/agent-platforms/qm).\n\nIf you'd rather a fully hosted option, you can try [Agent 37](https://www.agent37.com/qm).\n\nIf you're an infra provider interested in offering a hosted version of QM, feel free to reach out.\n\nIf you're at a bigger company and are interested in a hosted version of QM, let us know [here](https://docs.google.com/forms/d/e/1FAIpQLSfEAhWOYgGHSNHHm7Ae5rS0qH72tZgjA32jDvNmhfFMGsTfOg/viewform).\n\n## Features\n\n- **Personal and shared scopes.** People customize the agent to be _theirs_, and still\n  work with it collaboratively in Slack channels and projects.\n- **Slack and web.** The same identity and configuration carries between Slack and the\n  web app.\n- **Admin control.** Set org-level configuration, security and sharing postures. Choose which\n  models are available.\n- **Web apps.** Spin up custom internal apps and publish them to the right people.\n- **Shared skills.** Skills are scope-owned and shareable by grant, with admin-gated\n  promotion to the whole org and skill packs imported from git repositories.\n- **Background work.** Crons, watches, and inbound webhooks work while you're away.\n\n## What you can do with it\n\n- Search internal notes, email, documents, databases, and the web together\n- Build internal apps, publish them to the right people, and keep their data current\n- Learn your writing voice from past sends, then triage your inbox on a schedule —\n  labels and reply drafts included\n- Work in an existing repository: run tests, open PRs, monitor CI, check system logs\n- Track a project in a shared channel and post updates and follow-ups\n\n## Architecture\n\n```mermaid\nflowchart LR\n  DB[(\"Postgres<br/>sessions · memory · queue\")]\n\n  subgraph CORE[\"Headless core\"]\n    API[\"API · identity · policy · scheduler\"]\n    LOOP[\"Agent loop<br/>(Pi)\"]\n    API <--> LOOP\n  end\n\n  SBX[\"Per-scope sandbox<br/>files · tools · logged-in services\"]\n\n  DB <--> API\n  LOOP <--> SBX\n```\n\nCore requires Postgres: set `DATABASE_URL`. Tests need one too: `DATABASE_URL=<disposable Postgres> npm test` creates a\nthrowaway database per test file and per test app. To exercise a branch against a real model and real Postgres, run\n`npm run dev-instance:web` for the web UI and settings or `npm run dev-instance:slack` for Slack.\nUse `npm run dev-instance:both` when testing both surfaces together. Bare\n`npm run dev-instance` defaults to web for new instances and preserves the surface\non reload. Switch an existing instance with an explicit surface command.\n\n## How it works\n\nEvery turn runs through a central core, which can use a variety of models\nto generate the response. A Postgres persistence layer holds user data, session history,\nand other durable state. The agent has a small, fixed tool surface; one of those tools is\n`execute`, which runs commands in the scope's own isolated sandbox — its durable computer,\nwhere installed tools stay installed. Core also serves the public front door: sign-in, the optional built-in\nauth broker, and the web UI, whose browser bundle ships as a static release that `qm ui publish` can update\nwithout restarting core. These modules communicate with core over its HTTP API.\nSee [the core-hosted front door](docs/combined-services.md) for configuration and migration;\nSlack is an optional in-process plugin that core starts\nand supervises through a direct service client.\n\nThe core runs TypeScript directly on Node and uses Fastify for HTTP. The Slack plugin\nuses Bolt; the web UI builds with Vite and renders with Lit.\n\nThe core itself is generic. Everything specific to one team — org config, custom tools\nand skills, sandbox image, infrastructure — lives in a **deployment directory** that the\n[`qm` CLI](./cli/README.md) validates and deploys. Every substrate (session store,\nsandbox, memory) sits behind an i",
+  "expect": {
+    "gate": "admitted",
+    "min": 70,
+    "commercial": false,
+    "deploy_any": [
+      "self_host",
+      "saas_like"
+    ]
+  },
+  "pair": "proven-vs-sold",
+  "role": "strong"
+}

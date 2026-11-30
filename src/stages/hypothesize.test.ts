@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run } from '../db';
 import type { HypothesisRow, StageContext, Test } from '../types';
-import { hypothesisDraftSchema, hypothesizeInput, insertHypothesis, makeHypothesize, normalizeIcp, notesForModel, type HypothesisDraft } from './hypothesize';
+import { storeBrief, type ResearchBrief } from '../research/brief';
+import { hypothesisDraftSchema, hypothesizeInput, hypothesizeSchemaFor, insertHypothesis, makeHypothesize, normalizeIcp, notesForModel, segmentRationale, type HypothesisDraft } from './hypothesize';
 
 after(closeDb);
 
@@ -176,4 +177,78 @@ test('a repo test with no project, or one with no licence, is paused without cal
   assert.match(missing.pause!, /no project attached/);
   const unlicensed = await never(await repoCtx({ spdx: null, klass: 'none' }));
   assert.match(unlicensed.pause!, /has no licence/);
+});
+
+// --- The customer comes from the research brief.
+
+async function withBrief() {
+  const ctx = await makeCtx();
+  const a = newId('n');
+  const b = newId('n');
+  await insert('research_notes', { id: a, test_id: ctx.test.id, kind: 'pain', claim: 'A groomer wrote that double bookings cost a day a week.', source_url: 'https://forum.example.com/t', confidence: 'sourced', created_at: '2026-01-01T00:00:00.000Z', line: 'buyers' });
+  await insert('research_notes', { id: b, test_id: ctx.test.id, kind: 'competitor', claim: 'SalonPro sells to salons at $99.', source_url: 'https://salonpro.com', confidence: 'sourced', created_at: '2026-01-01T00:00:00.001Z', line: 'market_map' });
+  const brief: ResearchBrief = {
+    summary: 'Owners of vans complain; salons are served.',
+    facts: [{ statement: 'SalonPro sells to salons at $99.', note_ids: [b], confidence: 'sourced' }],
+    gaps: ['No price for van software.'],
+    contradictions: [],
+    segments: [
+      { name: 'Mobile groomer owners', who: 'Owners of 1-3 vans', pain: 'Double bookings', evidence_for: [a], evidence_against: [], how_to_reach: 'Owner', alternatives_today: 'Paper', strength: 'strong', sourced_evidence: 1 },
+      { name: 'Salon managers', who: 'Managers at salons', pain: 'No-shows', evidence_for: [], evidence_against: [b], how_to_reach: 'Manager', alternatives_today: 'SalonPro', strength: 'weak', sourced_evidence: 0 },
+    ],
+    lines: [],
+    adjustments: [],
+  };
+  await storeBrief({ testId: ctx.test.id, hypothesisId: null, passKey: 'first', brief, costUsd: 0.01 });
+  return { ctx, a, b };
+}
+
+const choice = { chosen: 's1', why_this_one: 'a groomer states the pain in n1', alternatives: [{ segment: 's2', why_not: 'salons are already served by SalonPro (n2).' }] };
+
+test('with a research brief, the model is given its segments with the same note ids, must choose one and say why not the others', async () => {
+  const { ctx } = await withBrief();
+  let given: any;
+  const stage = makeHypothesize({ generateJson: (async (opts: any) => ((given = opts), { ...draft(), segment_choice: choice })) as any, insightsForTest: async () => [] });
+  const result = await stage(ctx);
+
+  const brief = given.input.research_brief;
+  assert.deepEqual(brief.candidate_segments.map((s: any) => [s.id, s.name, s.evidence_for, s.evidence_against]), [
+    ['s1', 'Mobile groomer owners', ['n1'], []],
+    ['s2', 'Salon managers', [], ['n2']],
+  ]);
+  assert.deepEqual(brief.facts[0].notes, ['n2']);
+  assert.equal(given.input.research_notes[1].claim, 'SalonPro sells to salons at $99.');
+  assert.notEqual(given.schema, hypothesisDraftSchema);
+
+  const h = (await getActiveHypothesis(ctx.test.id))!;
+  assert.match(h.rationale, /^Rests on the forum notes; the buyer is a guess\. Customer chosen from the research brief: "Mobile groomer owners" \(strong, 1 sourced notes\), because a groomer states the pain in n1\. Not chosen: "Salon managers" \(weak, 0 sourced\): salons are already served by SalonPro \(n2\)\.$/);
+  assert.match(result.summary, /segment s1 of 2 in the research brief/);
+});
+
+test('the schema refuses a segment that is not in the brief, and a choice that leaves an alternative unexplained', () => {
+  const schema = hypothesizeSchemaFor(['s1', 's2', 's3']);
+  const ok = { ...draft(), segment_choice: { ...choice, alternatives: [...choice.alternatives, { segment: 's3', why_not: 'thin' }] } };
+  assert.equal(schema.safeParse(ok).success, true);
+  const invented = schema.safeParse({ ...ok, segment_choice: { ...ok.segment_choice, chosen: 'dentists' } });
+  assert.equal(invented.success, false);
+  assert.match(JSON.stringify(invented.error!.issues), /Choose one of the candidate segments/);
+  const missing = schema.safeParse({ ...ok, segment_choice: { ...choice } });
+  assert.match(JSON.stringify(missing.error!.issues), /missing: s3/);
+  assert.equal(schema.safeParse(draft()).success, false, 'with a brief, segment_choice is required');
+  assert.equal(hypothesizeSchemaFor([]), hypothesisDraftSchema);
+});
+
+test('segmentRationale names the chosen segment and every other one with why not', () => {
+  const brief = { segments: [{ name: 'A', strength: 'strong', sourced_evidence: 3 }, { name: 'B', strength: 'moderate', sourced_evidence: 1 }] } as any;
+  assert.equal(segmentRationale({ chosen: 'S2', why_this_one: 'it is reachable.', alternatives: [{ segment: 's1', why_not: 'crowded.' }] }, brief), 'Customer chosen from the research brief: "B" (moderate, 1 sourced notes), because it is reachable. Not chosen: "A" (strong, 3 sourced): crowded.');
+  assert.equal(segmentRationale({ chosen: 's9', why_this_one: 'x', alternatives: [] }, brief), '');
+});
+
+test('the portfolio brain\'s insights for the test are given, labelled with their tests and their kind of evidence', async () => {
+  const ctx = await makeCtx();
+  let given: any;
+  const insights = [{ kind: 'segment' as const, evidence: 'Synthetic: made-up respondents played by a model. A first read, not market evidence.', insight: 'Owners keep showing up.', numbers: null, from_tests: [{ test: 'other-test', idea: 'Van software', this_test: false }] }];
+  await makeHypothesize({ generateJson: (async (opts: any) => ((given = opts), draft())) as any, insightsForTest: async (t) => (assert.equal(t.id, ctx.test.id), insights) })(ctx);
+  assert.deepEqual(given.input.portfolio_insights, insights);
+  assert.ok(!('research_brief' in given.input), 'no brief, no brief section');
 });

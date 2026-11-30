@@ -11,6 +11,14 @@
 // project's facts, so the offer is one that can honestly be made: hosting,
 // managed operation, support, integration, or a product built on it.
 //
+// The customer is a conclusion from the research, never an assumption: when
+// the research wrote a brief (src/research/brief.ts), the hypothesis must pick
+// one of its candidate segments, and say in its rationale why that one beat
+// each of the others. The choice is checked in code and written into the
+// stored rationale. It is also given the portfolio brain's insights that
+// matter to this test (src/research/insights.ts), each labelled with the tests
+// it came from and whether it rests on real, desk or synthetic evidence.
+//
 // Either way the synthetic panel comes next.
 
 import { z } from 'zod';
@@ -19,9 +27,12 @@ import { generateJson } from '../llm';
 import { learningsOfTest } from '../memory';
 import { licenseRequirements } from '../repos/license';
 import { repoFacts } from '../repos/store';
+import { latestBrief, type ResearchBrief } from '../research/brief';
+import { insightsForTest, type InsightForModel } from '../research/insights';
 import type { HypothesisRow, Icp, Learning, PitchAngle, Repo, ResearchNote, StageFn } from '../types';
 
-const MAX_NOTES = 60;
+/** The newest notes are kept when there are more: a brief cites the notes of its own pass. */
+const MAX_NOTES = 120;
 export const DEFAULT_LOCATIONS = ['United States'];
 
 const list = z.array(z.string());
@@ -115,17 +126,97 @@ export function notesForModel(notes: Pick<ResearchNote, 'kind' | 'claim' | 'conf
   return notes.map((n, i) => ({ id: `n${i + 1}`, kind: n.kind, claim: n.claim, confidence: n.confidence, source_url: n.source_url }));
 }
 
+type BriefLike = Pick<ResearchBrief, 'summary' | 'facts' | 'gaps' | 'contradictions' | 'segments'>;
+
+/** The brief as the hypothesize playbook sees it: segments as s1..s3, and every note id turned into the short id of the notes it was given. */
+export function briefForModel(brief: BriefLike, notes: { id?: string }[]) {
+  const short = new Map(notes.map((n, i) => [n.id ?? `#${i}`, `n${i + 1}`]));
+  const cite = (ids: string[]) => ids.map((id) => short.get(id)).filter((x): x is string => !!x);
+  return {
+    summary: brief.summary,
+    facts: brief.facts.map((f) => ({ statement: f.statement, confidence: f.confidence, notes: cite(f.note_ids) })),
+    gaps: brief.gaps,
+    contradictions: brief.contradictions.map((c) => ({ statement: c.statement, notes: cite(c.note_ids) })),
+    candidate_segments: brief.segments.map((s, i) => ({
+      id: `s${i + 1}`,
+      name: s.name,
+      who: s.who,
+      pain: s.pain,
+      evidence_for: cite(s.evidence_for),
+      evidence_against: cite(s.evidence_against),
+      sourced_notes_for_it: s.sourced_evidence,
+      how_to_reach: s.how_to_reach,
+      alternatives_today: s.alternatives_today,
+      strength: s.strength,
+    })),
+  };
+}
+
+/**
+ * The hypothesis schema for a test whose research wrote a brief: the draft
+ * plus the segment it chose and, for every other segment, why not. Without a
+ * brief it is the plain draft schema.
+ */
+export function hypothesizeSchemaFor(segmentIds: string[]) {
+  if (!segmentIds.length) return hypothesisDraftSchema;
+  const ids = segmentIds.map((s) => s.toLowerCase());
+  return hypothesisDraftSchema
+    .extend({
+      segment_choice: z
+        .object({
+          chosen: z.string().min(1).describe(`The id of the candidate segment the icp is drawn from: one of ${segmentIds.join(', ')}.`),
+          why_this_one: z.string().min(1).describe('Why this segment, citing the notes (n ids) that carry it.'),
+          alternatives: z
+            .array(z.object({ segment: z.string().min(1).describe('The id of another candidate segment.'), why_not: z.string().min(1).describe('Why not this one, citing notes.') }))
+            .describe('Every other candidate segment, each with why it was not chosen.'),
+        })
+        .describe('Which candidate segment of the research brief the customer comes from, and why it beat the others.'),
+    })
+    .superRefine((d, issue) => {
+      const chosen = d.segment_choice.chosen.trim().toLowerCase();
+      if (!ids.includes(chosen)) issue.addIssue({ code: z.ZodIssueCode.custom, path: ['segment_choice', 'chosen'], message: `Choose one of the candidate segments: ${segmentIds.join(', ')}.` });
+      const named = new Set(d.segment_choice.alternatives.map((a) => a.segment.trim().toLowerCase()));
+      const missing = ids.filter((id) => id !== chosen && !named.has(id));
+      if (missing.length) issue.addIssue({ code: z.ZodIssueCode.custom, path: ['segment_choice', 'alternatives'], message: `Say why not for every other segment; missing: ${missing.join(', ')}.` });
+    });
+}
+
+export interface SegmentChoice {
+  chosen: string;
+  why_this_one: string;
+  alternatives: { segment: string; why_not: string }[];
+}
+
+/** The sentence the stored rationale ends with: the segment chosen from the brief and why each other one was not. Written by code. */
+export function segmentRationale(choice: SegmentChoice, brief: Pick<ResearchBrief, 'segments'>): string {
+  const byId = new Map(brief.segments.map((s, i) => [`s${i + 1}`, s]));
+  const squash = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '');
+  const chosen = byId.get(choice.chosen.trim().toLowerCase());
+  if (!chosen) return '';
+  const others = choice.alternatives
+    .map((a) => ({ seg: byId.get(a.segment.trim().toLowerCase()), why: a.why_not }))
+    .filter((a) => a.seg && a.seg !== chosen)
+    .map((a) => `"${a.seg!.name}" (${a.seg!.strength}, ${a.seg!.sourced_evidence} sourced): ${squash(a.why)}`);
+  return `Customer chosen from the research brief: "${chosen.name}" (${chosen.strength}, ${chosen.sourced_evidence} sourced notes), because ${squash(choice.why_this_one)}.${others.length ? ` Not chosen: ${others.join('; ')}.` : ''}`;
+}
+
 /** What the hypothesize playbook is given. Also used by the evals, so they judge what production sends. */
 export function hypothesizeInput(opts: {
   idea: string;
-  notes: Pick<ResearchNote, 'kind' | 'claim' | 'confidence' | 'source_url'>[];
+  /** With their ids when a brief is given, so its citations can be shown as n1, n2, ... */
+  notes: (Pick<ResearchNote, 'kind' | 'claim' | 'confidence' | 'source_url'> & { id?: string })[];
   learnings: Pick<Learning, 'topic' | 'text' | 'evidence'>[];
   earlier: Pick<HypothesisRow, 'version' | 'status' | 'icp_json' | 'pain' | 'offer'>[];
   /** A 'repo' test only: the open-source project the offer is built on. */
   project?: Repo;
+  /** The research brief of the newest pass, when research wrote one. Its note ids must be among `notes`. */
+  brief?: BriefLike | null;
+  /** What the portfolio brain found that matters to this test. */
+  insights?: InsightForModel[];
 }) {
   return {
     idea: opts.idea,
+    ...(opts.brief ? { research_brief: briefForModel(opts.brief, opts.notes) } : {}),
     ...(opts.project
       ? {
           project: {
@@ -146,14 +237,16 @@ export function hypothesizeInput(opts: {
       pain: h.pain,
       offer: h.offer,
     })),
+    ...(opts.insights?.length ? { portfolio_insights: opts.insights } : {}),
   };
 }
 
 export interface HypothesizeDeps {
   generateJson: typeof generateJson;
+  insightsForTest: typeof insightsForTest;
 }
 
-const defaults: HypothesizeDeps = { generateJson };
+const defaults: HypothesizeDeps = { generateJson, insightsForTest };
 
 export function makeHypothesize(overrides: Partial<HypothesizeDeps> = {}): StageFn {
   const deps = { ...defaults, ...overrides };
@@ -166,7 +259,7 @@ export function makeHypothesize(overrides: Partial<HypothesizeDeps> = {}): Stage
       return { next: 'panel', summary: `Hypothesis v${active.version} is already active; nothing was written.` };
     }
 
-    const notes = await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at, id LIMIT ?', test.id, MAX_NOTES);
+    const notes = (await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at DESC, id DESC LIMIT ?', test.id, MAX_NOTES)).reverse();
     const earlier = await all<HypothesisRow>('SELECT * FROM hypotheses WHERE test_id = ? ORDER BY version', test.id);
     const sourced = notes.filter((n) => n.confidence === 'sourced').length;
 
@@ -182,13 +275,21 @@ export function makeHypothesize(overrides: Partial<HypothesizeDeps> = {}): Stage
       }
     }
 
-    const draft = await deps.generateJson({
+    // The brief of the newest pass, with the segments the customer must come from.
+    const brief = project ? null : await latestBrief(test.id);
+    const segmentIds = brief?.segments.map((_, i) => `s${i + 1}`) ?? [];
+    const insights = await deps.insightsForTest(test);
+    const out = (await deps.generateJson({
       ctx,
       playbook: project ? 'hypothesize-repo' : 'hypothesize',
-      input: hypothesizeInput({ idea: test.idea, notes, learnings: await learningsOfTest(test.id), earlier, project }),
-      schema: hypothesisDraftSchema,
+      input: hypothesizeInput({ idea: test.idea, notes, learnings: await learningsOfTest(test.id), earlier, project, brief, insights }),
+      schema: hypothesizeSchemaFor(segmentIds) as typeof hypothesisDraftSchema,
       effort: 'high',
-    });
+    })) as HypothesisDraft & { segment_choice?: SegmentChoice };
+    const { segment_choice: choice, ...rest } = out;
+    const why = choice && brief ? segmentRationale(choice, brief) : '';
+    const draft: HypothesisDraft = why ? { ...rest, rationale: `${rest.rationale.trim()} ${why}` } : rest;
+    if (why) ctx.log(why.slice(0, 400));
 
     const parent = earlier.at(-1) ?? null;
     let row: HypothesisRow;
@@ -205,7 +306,7 @@ export function makeHypothesize(overrides: Partial<HypothesizeDeps> = {}): Stage
     ctx.log(`hypothesis v${row.version}: ${icp.summary}`);
     return {
       next: 'panel',
-      summary: `Hypothesis v${row.version}: ${icp.summary}. Pain: ${row.pain} Success: ${row.success_criteria} Kill: ${row.kill_criteria} (from ${notes.length} notes, ${sourced} sourced).`,
+      summary: `Hypothesis v${row.version}: ${icp.summary}. Pain: ${row.pain} Success: ${row.success_criteria} Kill: ${row.kill_criteria} (from ${notes.length} notes, ${sourced} sourced${brief ? `; segment ${choice?.chosen ?? '?'} of ${brief.segments.length} in the research brief` : ''}${insights.length ? `; ${insights.length} portfolio insights` : ''}).`,
     };
   };
 }
