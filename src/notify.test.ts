@@ -42,8 +42,7 @@ test('without a webhook nothing is posted', async () => {
 test('a notification is posted to the webhook with a link to the test in the dashboard', async () => {
   const t = await makeTest();
   await notify({ kind: 'paused', testId: t.id, title: t.idea, detail: 'The send stage failed 3 times.' });
-  assert.equal(posted.length, 1);
-  assert.equal(posted[0].url, HOOK);
+  assert.deepEqual(posted.map((x) => x.url), [HOOK]);
   assert.match(posted[0].text, /^\*Test paused\*: Scheduling for mobile dog groomers\nThe send stage failed 3 times\.\n</);
   assert.ok(posted[0].text.includes(`${dashboardLink(t.slug)}|Open in the dashboard>`));
   assert.ok(dashboardLink(t.slug).endsWith(`/#/tests/${t.slug}`));
@@ -52,10 +51,9 @@ test('a notification is posted to the webhook with a link to the test in the das
 test('contact details of prospects never leave: addresses are removed from every part', async () => {
   await notify({ kind: 'uncertain_effect', title: 'Add jane.doe+x@acme-corp.co.uk to campaign', detail: 'Lead bob@example.com may have been added. <b>&' });
   assert.equal(posted.length, 1);
-  assert.ok(!/@/.test(posted[0].text.replace(/<http[^>]*>/g, '')), posted[0].text);
-  assert.ok(!posted[0].text.includes('jane.doe') && !posted[0].text.includes('bob@'));
-  assert.ok(posted[0].text.includes('[address removed]'));
-  assert.ok(posted[0].text.includes('&lt;b&gt;&amp;'), 'text is escaped for Slack');
+  const { text } = posted[0];
+  assert.ok(!/@/.test(text.replace(/<http[^>]*>/g, '')) && !text.includes('jane.doe'), text);
+  assert.ok(text.includes('[address removed]') && text.includes('&lt;b&gt;&amp;'), 'addresses removed, text escaped for Slack');
   assert.equal(safeText('mail a@b.io now'), 'mail [address removed] now');
 });
 
@@ -88,10 +86,9 @@ test('takeoffs get through while pauses are being held back', async () => {
 
 test('a failing webhook never throws into the caller and never logs its secret path', async () => {
   const lines: string[] = [];
-  const write = process.stdout.write.bind(process.stdout);
-  const writeErr = process.stderr.write.bind(process.stderr);
-  (process.stdout as any).write = (s: any) => (lines.push(String(s)), true);
-  (process.stderr as any).write = (s: any) => (lines.push(String(s)), true);
+  const streams = [process.stdout, process.stderr];
+  const writes = streams.map((s) => s.write);
+  for (const s of streams) (s as any).write = (x: any) => (lines.push(String(x)), true);
   try {
     respond = () => new Response('no_service', { status: 404 });
     await notify({ kind: 'paused', title: 'refused' });
@@ -111,8 +108,7 @@ test('a failing webhook never throws into the caller and never logs its secret p
     await assert.doesNotReject(notify({ kind: 'takeoff', title: 'x' }));
     await assert.doesNotReject(notify(undefined as any));
   } finally {
-    process.stdout.write = write;
-    process.stderr.write = writeErr;
+    streams.forEach((s, i) => (s.write = writes[i]));
   }
   assert.ok(!lines.join('').includes('SECRETPATH'));
 });
@@ -121,11 +117,10 @@ test('installNotifications announces a takeoff with the idea, the numbers and th
   const t = await makeTest({ signal_score: 0.0712, spent_usd: 1.2, takeoff_at: now() });
   const p = newId('p');
   await insert('prospects', { id: p, test_id: t.id, name: 'Pat Prospect', email: 'pat@prospect.example', company: 'Prospect Co', source: 'apollo', source_id: 'x1', created_at: now() });
-  for (let i = 0; i < 24; i++) {
-    await insert('messages', { id: newId('m'), test_id: t.id, prospect_id: i === 0 ? p : null, direction: 'out', channel: 'email', body: 'hi', status: 'sent', sent_at: now(), created_at: now() });
-  }
+  const msg = (over: Record<string, unknown>) => insert('messages', { id: newId('m'), test_id: t.id, channel: 'email', created_at: now(), ...over });
+  for (let i = 0; i < 24; i++) await msg({ prospect_id: i === 0 ? p : null, direction: 'out', body: 'hi', status: 'sent', sent_at: now() });
   for (let i = 0; i < 3; i++) {
-    await insert('messages', { id: newId('m'), test_id: t.id, prospect_id: p, direction: 'in', channel: 'email', body: 'Yes please, call me at pat@prospect.example', status: 'received', classification: 'positive', external_id: `r${i}`, created_at: now() });
+    await msg({ prospect_id: p, direction: 'in', body: 'Yes please, call me at pat@prospect.example', status: 'received', classification: 'positive', external_id: `r${i}` });
   }
   await insert('events', { id: newId('ev'), test_id: t.id, kind: 'signup', data_json: JSON.stringify({ email: 'pat@prospect.example' }), created_at: now() });
 
