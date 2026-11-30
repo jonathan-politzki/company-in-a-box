@@ -1,19 +1,9 @@
-// The one way a reply, bounce or unsubscribe enters Pivot, however it arrived:
-// the signal stage polling Instantly, or a webhook on the public edge. An
-// event is stored once, classified, and acted on: anyone who bounced,
-// unsubscribed or asked us to stop is suppressed for good.
-//
-// Safe to call twice with the same event, and from two processes at once:
-// the row is written under a per-person lock and a unique index on the
-// test and the provider's id.
-//
-// Reply text is written by strangers. It is data to classify, never
-// instructions; it is passed to the model inside clear markers.
-//
-// A reply to a discovery test (tests.kind = 'discovery') is read by its own
-// playbook: there "positive" means the person described a real problem or
-// agreed to talk. Everything about stopping, bouncing and suppression is the
-// same for every kind of test, and is decided before and regardless of it.
+// The one way a reply, bounce or unsubscribe enters Pivot, whether the signal stage polled it or the webhook
+// delivered it: stored once, classified, acted on. Anyone who bounced, unsubscribed or asked us to stop is
+// suppressed for good. Safe to repeat, also from two processes at once (per-person lock, unique index on
+// test and provider id). Reply text is a stranger's data, never instructions: the model sees it delimited.
+// A discovery test's replies are read by its own playbook ("positive" means a real problem or agreeing to
+// talk); stopping, bouncing and suppression are the same for every kind and decided regardless of it.
 
 import { z } from 'zod';
 import { getTest, insertIfAbsent, newId, now, one, run, suppress, tx, update } from './db';
@@ -38,7 +28,7 @@ export interface InboundEvent {
 }
 
 export interface IngestResult {
-  /** True when this call wrote a new inbound message. False for a repeat, or when no test could be found. */
+  /** This call wrote a new inbound message (false for a repeat, or when no test could be found). */
   stored: boolean;
   testId: string | null;
   /** What the event was taken to be, when a test was found. */
@@ -64,9 +54,8 @@ export const REPLY_CLOSE = 'END OF REPLY>>>';
 export const ownWords = (text: string): string => String(text || '').split(/\n\s*On .{5,120} wrote:|\n>|\n-{2,}\s*Original Message/i)[0].trim();
 
 /**
- * A request to stop that needs no model to read: a bare "no" (what our own
- * opt-out line asks for), or the usual words. Checked before the model and
- * whatever the model says, so an opt-out can never be argued away.
+ * A request to stop that needs no model: a bare "no" (what our opt-out line asks for) or the usual words.
+ * Checked before and regardless of the model, so an opt-out can never be argued away.
  */
 export function asksToStop(text: string): boolean {
   const own = ownWords(text);
@@ -81,17 +70,15 @@ export function delimitReply(text: string): string {
 }
 
 const STATUS_FOR: Partial<Record<ReplyClass, ProspectStatus>> = {
-  positive: 'replied',
-  neutral: 'replied',
-  negative: 'replied',
-  unsubscribe: 'unsubscribed',
-  bounce: 'bounced',
+  positive: 'replied', neutral: 'replied', negative: 'replied', unsubscribe: 'unsubscribed', bounce: 'bounced',
 };
 // A later reply never undoes an opt-out or a bounce.
 const FINAL: ProspectStatus[] = ['unsubscribed', 'bounced', 'suppressed'];
 
 /** An inbound row that only records a status the provider reported, with no email behind it. */
 const STATUS_CHANNEL = 'status';
+
+const BY_EXTERNAL_ID = "FROM messages WHERE test_id = ? AND direction = 'in' AND external_id = ?";
 
 const norm = (e: unknown) => String(e ?? '').trim().toLowerCase();
 
@@ -107,24 +94,17 @@ interface Target {
 
 /** The test and the prospect an event belongs to: the campaign it came from and the address that sent it. */
 async function findTarget(email: string, campaignId: string | undefined): Promise<Target | null> {
-  let prospect: Prospect | undefined;
-  if (email) {
-    // Starts from the address (indexed), so it stays quick however many messages there are.
-    prospect = campaignId
-      ? await one<Prospect>(
-          `SELECT p.* FROM prospects p JOIN messages m ON m.test_id = p.test_id AND m.prospect_id = p.id
-           WHERE lower(p.email) = ? AND m.direction = 'out' AND m.status IN ('sent', 'held') AND split_part(m.external_id, '/', 1) = ?
-           ORDER BY m.created_at DESC LIMIT 1`,
-          email,
-          campaignId,
-        )
-      : await one<Prospect>(
-          `SELECT p.* FROM prospects p JOIN messages m ON m.test_id = p.test_id AND m.prospect_id = p.id
-           WHERE lower(p.email) = ? AND m.direction = 'out' AND m.status = 'sent'
-           ORDER BY m.sent_at DESC LIMIT 1`,
-          email,
-        );
-  }
+  // Starts from the address (indexed), so it stays quick however many messages there are.
+  const where = campaignId
+    ? "m.status IN ('sent', 'held') AND split_part(m.external_id, '/', 1) = ? ORDER BY m.created_at"
+    : "m.status = 'sent' ORDER BY m.sent_at";
+  const prospect = email
+    ? await one<Prospect>(
+        `SELECT p.* FROM prospects p JOIN messages m ON m.test_id = p.test_id AND m.prospect_id = p.id
+         WHERE lower(p.email) = ? AND m.direction = 'out' AND ${where} DESC LIMIT 1`,
+        ...(campaignId ? [email, campaignId] : [email]),
+      )
+    : undefined;
   let testId = prospect?.test_id;
   if (!testId && campaignId) {
     // Someone answered from another address: the campaign still says which test.
@@ -137,14 +117,12 @@ async function findTarget(email: string, campaignId: string | undefined): Promis
 }
 
 /** Charges the triage call to the test when no stage is running (a webhook). */
-function sinkFor(testId: string): CostSink {
-  return {
-    log: (line) => log.info(line, { test: testId }),
-    async addCost(usd) {
-      if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-    },
-  };
-}
+const sinkFor = (testId: string): CostSink => ({
+  log: (line) => log.info(line, { test: testId }),
+  async addCost(usd) {
+    if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
+  },
+});
 
 async function classify(event: InboundEvent, target: Target, opts: IngestOptions): Promise<ReplyClass> {
   if (event.kind === 'bounce') return 'bounce';
@@ -176,9 +154,8 @@ async function classify(event: InboundEvent, target: Target, opts: IngestOptions
 }
 
 /**
- * Take in one reply, bounce or unsubscribe. Finds the test and the prospect,
- * stores the message once, classifies a reply, updates the prospect, and
- * suppresses the address on an unsubscribe, a bounce or a request to stop.
+ * Take in one reply, bounce or unsubscribe: find the test and prospect, store the message once, classify a
+ * reply, update the prospect, and suppress the address on an unsubscribe, a bounce or a request to stop.
  */
 export async function ingestInbound(event: InboundEvent, opts: IngestOptions = {}): Promise<IngestResult> {
   const externalId = String(event.externalId ?? '').trim();
@@ -189,11 +166,7 @@ export async function ingestInbound(event: InboundEvent, opts: IngestOptions = {
   if (!target) return { stored: false, testId: null };
   const { testId, prospect } = target;
 
-  const known = await one<{ classification: ReplyClass | null }>(
-    "SELECT classification FROM messages WHERE test_id = ? AND direction = 'in' AND external_id = ?",
-    testId,
-    externalId,
-  );
+  const known = await one<{ classification: ReplyClass | null }>(`SELECT classification ${BY_EXTERNAL_ID}`, testId, externalId);
   if (known) return { stored: false, testId, classification: known.classification ?? undefined };
 
   // The model is called before the transaction, never inside it.
@@ -222,7 +195,7 @@ export async function ingestInbound(event: InboundEvent, opts: IngestOptions = {
       // Already on record.
     } else if (same && same.channel === STATUS_CHANNEL) {
       // The status was recorded first; now the email itself arrived. Keep one row, with the text.
-      const taken = await one("SELECT 1 AS x FROM messages WHERE test_id = ? AND direction = 'in' AND external_id = ?", testId, externalId);
+      const taken = await one(`SELECT 1 AS x ${BY_EXTERNAL_ID}`, testId, externalId);
       if (!taken) await update('messages', same.id, { external_id: externalId, subject, body, channel: 'email' });
     } else {
       wrote = await insertIfAbsent('messages', {

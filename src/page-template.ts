@@ -1,7 +1,5 @@
-// The landing page template. The model supplies copy as data (PageCopy); this
-// file is the only place that turns it into HTML, and it escapes every string.
-// The result is one self-contained document: inline CSS, one small inline
-// script, no requests to any other host.
+// The landing page template: the only place model copy (PageCopy, data) becomes HTML, and every string is
+// escaped. One self-contained document: inline CSS, one small inline script, no requests to other hosts.
 
 export interface PageCopy {
   productName: string;
@@ -10,24 +8,22 @@ export interface PageCopy {
   benefits: { title: string; detail: string }[];
   howItWorks: { title: string; detail: string }[];
   faq: { question: string; answer: string }[];
-  /** The label on the sign-up button, e.g. "Request early access". */
+  /** The sign-up button, e.g. "Request early access". */
   ctaLabel: string;
-  /** One optional question asked on the sign-up form. */
+  /** One optional question asked on the form. */
   formQuestion: string;
 }
 
 export interface PageOptions {
-  /** The test's slug. The accent colour and type are derived from it. */
+  /** The test's slug; colour and type derive from it. */
   testSlug: string;
-  /** The page's own slug, used for the sign-up route. */
+  /** The page's own slug, for the sign-up route. */
   pageSlug: string;
-  /** Who is running this exploration, shown in the footer when known. */
+  /** Who runs this exploration, shown in the footer when known. */
   operator?: string;
   /**
-   * Set when the offering is built on an open-source project its seller does
-   * not own. The page then says so, links to the project and states that it is
-   * independent of it. The page stage sets this from the repo row; it is never
-   * left to the model.
+   * The open-source project the offering is built on, when its seller does not own it: the page says so,
+   * links to it and states independence. Set by the page stage from the repo row, never by the model.
    */
   builtOn?: { name: string; url: string };
 }
@@ -49,16 +45,11 @@ export const HONEYPOT_FIELD = 'ref_code_2';
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
 
 /** Escape text for use in HTML content or a quoted attribute. */
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"'`]/g, (ch) => ESCAPES[ch]);
-}
+export const escapeHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"'`]/g, (ch) => ESCAPES[ch]);
 
 /** Collapse whitespace, drop control characters and cap the length. */
 function tidy(value: unknown, max: number): string {
-  const s = String(value ?? '')
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const s = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }
 
@@ -66,12 +57,10 @@ const t = (value: unknown, max: number) => escapeHtml(tidy(value, max));
 
 // ---------- colour ----------
 
+/** FNV-1a. */
 function hash(s: string): number {
   let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }
 
@@ -98,22 +87,13 @@ export function oklchHex(l: number, c: number, h: number): string {
   const hex = rgb.map((v) => {
     const x = Math.min(1, Math.max(0, v));
     const g = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-    return Math.round(g * 255)
-      .toString(16)
-      .padStart(2, '0');
+    return Math.round(g * 255).toString(16).padStart(2, '0');
   });
   return `#${hex.join('')}`;
 }
 
-export interface Palette {
-  paper: string;
-  panel: string;
-  ink: string;
-  muted: string;
-  line: string;
-  accent: string;
-  onAccent: string;
-}
+const TONES = ['paper', 'panel', 'ink', 'muted', 'line', 'accent'] as const;
+export type Palette = Record<(typeof TONES)[number] | 'onAccent', string>;
 
 export interface Theme {
   hue: number;
@@ -132,11 +112,7 @@ export interface Theme {
 const SANS = `"Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif`;
 const DISPLAYS: Pick<Theme, 'display' | 'displayWeight' | 'displayTracking'>[] = [
   { display: SANS, displayWeight: 800, displayTracking: '-0.035em' },
-  {
-    display: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`,
-    displayWeight: 700,
-    displayTracking: '-0.02em',
-  },
+  { display: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`, displayWeight: 700, displayTracking: '-0.02em' },
   {
     display: `"Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", "Segoe UI", "Helvetica Neue", Arial, sans-serif`,
     displayWeight: 700,
@@ -144,30 +120,18 @@ const DISPLAYS: Pick<Theme, 'display' | 'displayWeight' | 'displayTracking'>[] =
   },
 ];
 
+/** A palette from the lightness and chroma of each tone, in TONES order. */
+const palette = (hue: number, lc: [number, number][], onAccent: string): Palette =>
+  ({ ...Object.fromEntries(TONES.map((k, i) => [k, oklchHex(lc[i][0], lc[i][1], hue)])), onAccent }) as Palette;
+
 /** The look of a test's page, derived only from its slug. */
 export function themeFor(testSlug: string): Theme {
   const n = hash(testSlug);
   const hue = n % 360;
   return {
     hue,
-    light: {
-      paper: oklchHex(0.972, 0.012, hue),
-      panel: oklchHex(0.935, 0.022, hue),
-      ink: oklchHex(0.22, 0.03, hue),
-      muted: oklchHex(0.44, 0.03, hue),
-      line: oklchHex(0.84, 0.025, hue),
-      accent: oklchHex(0.5, 0.17, hue),
-      onAccent: '#ffffff',
-    },
-    dark: {
-      paper: oklchHex(0.185, 0.02, hue),
-      panel: oklchHex(0.235, 0.028, hue),
-      ink: oklchHex(0.94, 0.012, hue),
-      muted: oklchHex(0.76, 0.025, hue),
-      line: oklchHex(0.36, 0.03, hue),
-      accent: oklchHex(0.83, 0.12, hue),
-      onAccent: oklchHex(0.17, 0.03, hue),
-    },
+    light: palette(hue, [[0.972, 0.012], [0.935, 0.022], [0.22, 0.03], [0.44, 0.03], [0.84, 0.025], [0.5, 0.17]], '#ffffff'),
+    dark: palette(hue, [[0.185, 0.02], [0.235, 0.028], [0.94, 0.012], [0.76, 0.025], [0.36, 0.03], [0.83, 0.12]], oklchHex(0.17, 0.03, hue)),
     field: oklchHex(0.985, 0.006, hue),
     fieldInk: oklchHex(0.2, 0.03, hue),
     button: oklchHex(0.13, 0.025, hue),
@@ -176,8 +140,7 @@ export function themeFor(testSlug: string): Theme {
   };
 }
 
-const vars = (p: Palette) =>
-  `--paper:${p.paper};--panel:${p.panel};--ink:${p.ink};--muted:${p.muted};--line:${p.line};--accent:${p.accent};--on-accent:${p.onAccent};`;
+const vars = (p: Palette) => `${TONES.map((k) => `--${k}:${p[k]};`).join('')}--on-accent:${p.onAccent};`;
 
 function css(th: Theme): string {
   return `
@@ -300,16 +263,16 @@ export const signupPath = (pageSlug: string): string => `/p/${encodeURIComponent
 /** The path the form posts to when the page is served at the root of the test's own domain. */
 export const OWN_DOMAIN_SIGNUP_PATH = '/signup';
 
+const formTag = (action: string) => `<form id="request" method="post" action="${action}">`;
+
 /**
- * The same page, for serving at the root of the test's own domain: the form
- * posts to /signup on that host. Only the form's action attribute changes
- * (the style and script blocks are untouched, so their hashes still hold).
+ * The same page for the root of the test's own domain: only the first form's action changes, to /signup
+ * (style and script blocks are untouched, so their hashes still hold).
  */
 export function forOwnDomain(html: string, pageSlug: string): string {
-  const from = `<form id="request" method="post" action="${escapeHtml(signupPath(pageSlug))}">`;
+  const from = formTag(escapeHtml(signupPath(pageSlug)));
   const at = html.indexOf(from);
-  if (at < 0) return html;
-  return `${html.slice(0, at)}<form id="request" method="post" action="${OWN_DOMAIN_SIGNUP_PATH}">${html.slice(at + from.length)}`;
+  return at < 0 ? html : `${html.slice(0, at)}${formTag(OWN_DOMAIN_SIGNUP_PATH)}${html.slice(at + from.length)}`;
 }
 
 /** Render the complete landing page. Every string from `copy` is escaped. */
@@ -320,6 +283,9 @@ export function renderPage(copy: PageCopy, opts: PageOptions): string {
   const sub = t(copy.subheadline, 320);
   const cta = t(copy.ctaLabel, 40) || 'Request early access';
   const question = t(copy.formQuestion, 160);
+  const ask = question
+    ? `<label for="answer">${question} <span>(optional)</span></label>\n<textarea id="answer" name="answer" rows="3" maxlength="${ANSWER_MAX}"></textarea>`
+    : '';
   const operator = t(opts.operator, 80);
   const action = escapeHtml(signupPath(opts.pageSlug));
 
@@ -332,18 +298,10 @@ export function renderPage(copy: PageCopy, opts: PageOptions): string {
     built = `${escapeHtml(d.before)}<a href="${escapeHtml(href)}" rel="noopener noreferrer nofollow">${escapeHtml(project)}</a>${escapeHtml(d.after)}`;
   }
 
-  const benefits = (copy.benefits ?? [])
-    .slice(0, 5)
-    .map((b) => `<div><dt>${t(b.title, 90)}</dt><dd>${t(b.detail, 260)}</dd></div>`)
-    .join('\n');
-  const steps = (copy.howItWorks ?? [])
-    .slice(0, 4)
-    .map((s) => `<li><div><h3>${t(s.title, 90)}</h3><p>${t(s.detail, 260)}</p></div></li>`)
-    .join('\n');
-  const faq = (copy.faq ?? [])
-    .slice(0, 6)
-    .map((q) => `<details><summary>${t(q.question, 160)}</summary><p>${t(q.answer, 480)}</p></details>`)
-    .join('\n');
+  const list = <T,>(items: T[] | undefined, max: number, row: (x: T) => string) => (items ?? []).slice(0, max).map(row).join('\n');
+  const benefits = list(copy.benefits, 5, (b) => `<div><dt>${t(b.title, 90)}</dt><dd>${t(b.detail, 260)}</dd></div>`);
+  const steps = list(copy.howItWorks, 4, (s) => `<li><div><h3>${t(s.title, 90)}</h3><p>${t(s.detail, 260)}</p></div></li>`);
+  const faq = list(copy.faq, 6, (q) => `<details><summary>${t(q.question, 160)}</summary><p>${t(q.answer, 480)}</p></details>`);
 
   const body = `<a class="skip" href="#request">Skip to the early access form</a>
 <header class="wrap top">
@@ -357,16 +315,11 @@ export function renderPage(copy: PageCopy, opts: PageOptions): string {
 <p class="lede">${sub}</p>${built ? `\n<p class="built" id="built-on">${built}</p>` : ''}
 </div>
 <div class="slip">
-<form id="request" method="post" action="${action}">
+${formTag(action)}
 <h2>${cta}</h2>
 <label for="email">Work email</label>
 <input id="email" name="email" type="email" required maxlength="${EMAIL_MAX}" autocomplete="email" inputmode="email" spellcheck="false">
-${
-  question
-    ? `<label for="answer">${question} <span>(optional)</span></label>
-<textarea id="answer" name="answer" rows="3" maxlength="${ANSWER_MAX}"></textarea>`
-    : ''
-}
+${ask}
 <div class="hp" aria-hidden="true">
 <label for="${HONEYPOT_FIELD}">Leave this field empty</label>
 <input id="${HONEYPOT_FIELD}" name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off">
@@ -406,8 +359,7 @@ export function renderNotice(opts: {
   const th = themeFor(opts.testSlug);
   const name = t(opts.productName, 60);
   const heading = t(opts.heading, 120);
-  const back =
-    opts.backHref && opts.backLabel ? `\n<a class="back" href="${escapeHtml(opts.backHref)}">${t(opts.backLabel, 60)}</a>` : '';
+  const back = opts.backHref && opts.backLabel ? `\n<a class="back" href="${escapeHtml(opts.backHref)}">${t(opts.backLabel, 60)}</a>` : '';
   const body = `<header class="wrap top"><p class="brand">${name}</p></header>
 <main class="wrap notice">
 <h1>${heading}</h1>

@@ -31,6 +31,9 @@ const BROWSER = { 'user-agent': UA };
 const FORM = { ...BROWSER, 'content-type': 'application/x-www-form-urlencoded' };
 const JSON_FORM = { ...FORM, accept: 'application/json' };
 const SECRET = 'whsec_test_5f3c9a7e1b2d4c6f';
+const DAY = 86_400_000;
+const MARCH_1 = Date.parse('2026-03-01T10:00:00Z');
+type Headers = Record<string, string>;
 
 const sampleCopy: PageCopy = {
   productName: 'Ledgerline',
@@ -79,6 +82,9 @@ async function events(testId: string, kind?: string): Promise<EventRow[]> {
   const rows = await all<EventRow>('SELECT * FROM events WHERE test_id = ? ORDER BY created_at, id', testId);
   return rows.filter((e) => !kind || e.kind === kind);
 }
+const counted = async (testId: string, kind?: string) => (await events(testId, kind)).length;
+const attributed = (e: EventRow) => [e.message_id, e.variant_id, e.prospect_id];
+const sent = (w: World) => [w.message.id, w.variant.id, w.prospect.id];
 
 function harness(over: Partial<PublicDeps> = {}) {
   const inbound: InboundEvent[] = [];
@@ -101,20 +107,23 @@ function harness(over: Partial<PublicDeps> = {}) {
 type App = ReturnType<typeof createPublicApp>;
 
 const { app } = harness();
-const view = (w: World, path = `/p/${w.page.slug}`, headers: Record<string, string> = BROWSER, address = w.address, a: App = app) =>
+const view = (w: World, path = `/p/${w.page.slug}`, headers: Headers = BROWSER, address = w.address, a: App = app) =>
   a.request(path, { headers }, from(address));
-const signup = (w: World, fields: Record<string, string>, headers: Record<string, string> = FORM, address = w.address, a: App = app, path = `/p/${w.page.slug}/signup`) =>
+const signup = (w: World, fields: Headers, headers: Headers = FORM, address = w.address, a: App = app, path = `/p/${w.page.slug}/signup`) =>
   a.request(path, { method: 'POST', headers, body: new URLSearchParams(fields).toString() }, from(address));
 
 const SECURITY_HEADERS = ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'x-frame-options', 'x-robots-tag', 'cache-control'];
-function assertHardened(res: Response, what: string) {
+function assertHardened(res: Response, what: string, status?: number) {
+  if (status !== undefined) assert.equal(res.status, status, what);
   for (const h of SECURITY_HEADERS) assert.ok(res.headers.get(h), `${what}: ${h}`);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff', what);
-  assert.match(res.headers.get('content-security-policy')!, /frame-ancestors 'none'/, what);
-  assert.match(res.headers.get('content-security-policy')!, /default-src 'none'/, what);
-  assert.ok(!res.headers.get('content-security-policy')!.includes('unsafe'), what);
+  const csp = res.headers.get('content-security-policy')!;
+  assert.match(csp, /frame-ancestors 'none'/, what);
+  assert.match(csp, /default-src 'none'/, what);
+  assert.ok(!csp.includes('unsafe'), what);
   assert.equal(res.headers.get('cache-control'), 'no-store', what);
 }
+const isSecure = (res: Response) => /;\s*Secure/i.test(res.headers.get('set-cookie')!);
 
 // ---------- pages ----------
 
@@ -122,21 +131,17 @@ test('serves draft and live pages with no-index and a policy that fits the page'
   for (const status of ['draft', 'live'] as const) {
     const w = await world(status);
     const res = await view(w);
-    assert.equal(res.status, 200);
+    assertHardened(res, 'page', 200);
     assert.match(res.headers.get('content-type')!, /text\/html/);
     assert.match(res.headers.get('x-robots-tag')!, /noindex/);
-    assertHardened(res, 'page');
     const html = await res.text();
     assert.equal(html, w.page.html);
-    const csp = res.headers.get('content-security-policy')!;
     for (const tag of ['style', 'script']) {
       const inner = html.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))![1];
-      assert.ok(csp.includes(`'sha256-${createHash('sha256').update(inner).digest('base64')}'`), `${tag} hash`);
+      assert.ok(res.headers.get('content-security-policy')!.includes(`'sha256-${createHash('sha256').update(inner).digest('base64')}'`), `${tag} hash`);
     }
     const [seen] = await events(w.test.id);
-    assert.equal(seen.kind, 'page_view');
-    assert.equal(seen.page_id, w.page.id);
-    assert.equal(seen.message_id, null);
+    assert.deepEqual([seen.kind, seen.page_id, seen.message_id], ['page_view', w.page.id, null]);
   }
 });
 
@@ -144,25 +149,20 @@ test('unknown and retired pages are 404, hardened, and record nothing', async ()
   const w = await world('retired');
   for (const path of [`/p/${w.page.slug}`, '/p/no-such-page', '/p/%3Cscript%3E', `/p/${'a'.repeat(300)}`, '/', '/nothing/here', '/p/', '/.env']) {
     const res = await view(w, path);
-    assert.equal(res.status, 404, path);
-    assertHardened(res, path);
+    assertHardened(res, path, 404);
     assert.equal(await res.text(), 'Not found');
   }
   assert.equal((await signup(w, { email: 'a@example.com' })).status, 404);
   assert.equal((await signup(w, { email: 'a@example.com' }, FORM, w.address, app, '/p/no-such-page/signup')).status, 404);
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal(await counted(w.test.id), 0);
 });
 
 test('a page view with ?m= is attributed to the message, its variant and prospect', async () => {
   const w = await world();
-  const res = await view(w, `/p/${w.page.slug}?m=${w.message.id}`);
-  const cookie = res.headers.get('set-cookie')!;
-  assert.match(cookie, new RegExp(`pivot_m=${w.message.id}`));
-  assert.match(cookie, /HttpOnly/i);
-  assert.match(cookie, /SameSite=Lax/i);
-  assert.match(cookie, /Path=\//i);
+  const cookie = (await view(w, `/p/${w.page.slug}?m=${w.message.id}`)).headers.get('set-cookie')!;
+  for (const part of [new RegExp(`pivot_m=${w.message.id}`), /HttpOnly/i, /SameSite=Lax/i, /Path=\//i]) assert.match(cookie, part);
   const [seen] = await events(w.test.id, 'page_view');
-  assert.deepEqual([seen.message_id, seen.variant_id, seen.prospect_id], [w.message.id, w.variant.id, w.prospect.id]);
+  assert.deepEqual(attributed(seen), sent(w));
 });
 
 test('attribution also comes from the cookie, and never from another test or a made-up id', async () => {
@@ -174,7 +174,7 @@ test('attribution also comes from the cookie, and never from another test or a m
   await view(w, `/p/${w.page.slug}?m=${encodeURIComponent("'; DROP TABLE events; --")}`, { ...BROWSER, cookie: 'pivot_m=<script>' }, freshAddress());
   const views = await events(w.test.id, 'page_view');
   assert.deepEqual(views.map((v) => v.message_id).sort(), [null, null, null, w.message.id].sort());
-  assert.equal((await events(other.test.id)).length, 0);
+  assert.equal(await counted(other.test.id), 0);
 });
 
 test('bots, link previewers, prefetches and HEAD requests are served but not counted', async () => {
@@ -193,38 +193,37 @@ test('bots, link previewers, prefetches and HEAD requests are served but not cou
     assert.equal((await view(w, `/r/${w.message.id}`, { 'user-agent': ua })).status, 302, ua);
   }
   await view(w, `/p/${w.page.slug}`, { ...BROWSER, 'sec-purpose': 'prefetch;prerender' });
-  const head = await app.request(`/p/${w.page.slug}`, { method: 'HEAD', headers: BROWSER }, from(w.address));
-  assert.equal(head.status, 200);
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal((await app.request(`/p/${w.page.slug}`, { method: 'HEAD', headers: BROWSER }, from(w.address))).status, 200);
+  assert.equal(await counted(w.test.id), 0);
 });
 
 // ---------- counting cannot be inflated ----------
 
 test('one page view per visitor per page per day, however often they reload', async () => {
   const w = await world();
-  let t = Date.parse('2026-03-01T10:00:00Z');
+  let t = MARCH_1;
   const { app: a } = harness({ now: () => t });
-  for (let i = 0; i < 6; i++) assert.equal((await view(w, undefined, BROWSER, w.address, a)).status, 200);
-  assert.equal((await events(w.test.id, 'page_view')).length, 1);
+  const again = (headers = BROWSER, address = w.address, at = w) => view(at, undefined, headers, address, a);
+  for (let i = 0; i < 6; i++) assert.equal((await again()).status, 200);
+  assert.equal(await counted(w.test.id, 'page_view'), 1);
 
   // Another browser at the same address, and the same browser at another address, are other visitors.
-  await view(w, undefined, { 'user-agent': `${UA} Edg/130.0` }, w.address, a);
-  await view(w, undefined, BROWSER, freshAddress(), a);
-  assert.equal((await events(w.test.id, 'page_view')).length, 3);
+  await again({ 'user-agent': `${UA} Edg/130.0` });
+  await again(BROWSER, freshAddress());
+  assert.equal(await counted(w.test.id, 'page_view'), 3);
 
   // The same visitor on another test's page is counted there.
   const other = await world();
-  await view(other, undefined, BROWSER, w.address, a);
-  assert.equal((await events(other.test.id, 'page_view')).length, 1);
+  await again(BROWSER, w.address, other);
+  assert.equal(await counted(other.test.id, 'page_view'), 1);
 
   // The next day they count once more, under a key that cannot be matched to yesterday's.
-  t += 86_400_000;
-  await view(w, undefined, BROWSER, w.address, a);
-  await view(w, undefined, BROWSER, w.address, a);
+  t += DAY;
+  await again();
+  await again();
   const views = await events(w.test.id, 'page_view');
   assert.equal(views.length, 4);
-  const first = JSON.parse(views[0].data_json!);
-  const last = JSON.parse(views[3].data_json!);
+  const [first, last] = [views[0], views[3]].map((v) => JSON.parse(v.data_json!));
   assert.deepEqual([first.day, last.day], ['2026-03-01', '2026-03-02']);
   assert.match(first.visitor, /^[0-9a-f]{32}$/);
   assert.notEqual(first.visitor, last.visitor);
@@ -235,12 +234,8 @@ test('no address or user agent is stored anywhere', async () => {
   const address = '203.0.113.201';
   await view(w, undefined, BROWSER, address);
   await signup(w, { email: 'stored@example.com' }, FORM, address);
-  const dump = JSON.stringify([
-    await all('SELECT * FROM events WHERE test_id = ?', w.test.id),
-    await all('SELECT * FROM event_once'),
-    await all('SELECT * FROM rate_limits'),
-    await all('SELECT * FROM edge_salts'),
-  ]);
+  const tables = ['event_once', 'rate_limits', 'edge_salts'].map((t) => all(`SELECT * FROM ${t}`));
+  const dump = JSON.stringify(await Promise.all([all('SELECT * FROM events WHERE test_id = ?', w.test.id), ...tables]));
   assert.ok(!dump.includes(address));
   assert.ok(!dump.includes('Safari'));
   // The sign-up's email is in its event (that is the point) and nowhere else.
@@ -249,81 +244,72 @@ test('no address or user agent is stored anywhere', async () => {
 
 test('a visitor seen by two processes is still counted once', async () => {
   const w = await world();
-  const one = harness().app;
-  const two = harness().app;
-  await view(w, undefined, BROWSER, w.address, one);
-  resetPublicMemory(); // the second process remembers nothing of the first
-  await view(w, undefined, BROWSER, w.address, two);
-  await view(w, `/r/${w.message.id}`, BROWSER, w.address, one);
-  resetPublicMemory();
-  await view(w, `/r/${w.message.id}`, BROWSER, w.address, two);
-  assert.equal((await events(w.test.id, 'page_view')).length, 1);
-  assert.equal((await events(w.test.id, 'link_click')).length, 1);
+  const [one, two] = [harness().app, harness().app];
+  for (const path of [undefined, `/r/${w.message.id}`]) {
+    await view(w, path, BROWSER, w.address, one);
+    resetPublicMemory(); // the second process remembers nothing of the first
+    await view(w, path, BROWSER, w.address, two);
+  }
+  assert.equal(await counted(w.test.id, 'page_view'), 1);
+  assert.equal(await counted(w.test.id, 'link_click'), 1);
 });
 
 test('one address changing its user agent cannot run up the page views', async () => {
   const w = await world();
-  for (let i = 0; i < 45; i++) {
-    const res = await view(w, undefined, { 'user-agent': `${UA} Build/${i}` });
-    assert.equal(res.status, 200, 'the page is still served');
-  }
-  assert.equal((await events(w.test.id, 'page_view')).length, 30);
+  for (let i = 0; i < 45; i++) assert.equal((await view(w, undefined, { 'user-agent': `${UA} Build/${i}` })).status, 200, 'the page is still served');
+  assert.equal(await counted(w.test.id, 'page_view'), 30);
   // Someone else is unaffected.
   await view(w, undefined, BROWSER, freshAddress());
-  assert.equal((await events(w.test.id, 'page_view')).length, 31);
+  assert.equal(await counted(w.test.id, 'page_view'), 31);
 });
 
 test('concurrent views by one visitor write one event', async () => {
   const w = await world();
   await Promise.all(Array.from({ length: 12 }, () => view(w)));
-  assert.equal((await events(w.test.id, 'page_view')).length, 1);
+  assert.equal(await counted(w.test.id, 'page_view'), 1);
 });
 
 // ---------- tracked links ----------
 
 test('a tracked link records one click a day, sets the cookie and redirects to the current page', async () => {
   const w = await world();
-  let t = Date.parse('2026-03-01T10:00:00Z');
+  let t = MARCH_1;
   const { app: a } = harness({ now: () => t });
-  const res = await view(w, `/r/${w.message.id}`, BROWSER, w.address, a);
-  assert.equal(res.status, 302);
-  assertHardened(res, 'redirect');
+  const click = (address = w.address) => view(w, `/r/${w.message.id}`, BROWSER, address, a);
+  const res = await click();
+  assertHardened(res, 'redirect', 302);
   assert.equal(res.headers.get('location'), `${config.publicBaseUrl}/p/${w.page.slug}?m=${w.message.id}`);
   assert.match(res.headers.get('set-cookie')!, new RegExp(`pivot_m=${w.message.id}.*HttpOnly`, 'i'));
-  const [click] = await events(w.test.id);
-  assert.equal(click.kind, 'link_click');
-  assert.deepEqual([click.message_id, click.variant_id, click.prospect_id], [w.message.id, w.variant.id, w.prospect.id]);
+  const [first] = await events(w.test.id);
+  assert.equal(first.kind, 'link_click');
+  assert.deepEqual(attributed(first), sent(w));
 
   // Clicking again, from anywhere, the same day: still one click for this message.
-  for (let i = 0; i < 5; i++) assert.equal((await view(w, `/r/${w.message.id}`, BROWSER, freshAddress(), a)).status, 302);
-  assert.equal((await events(w.test.id, 'link_click')).length, 1);
-  t += 86_400_000;
-  await view(w, `/r/${w.message.id}`, BROWSER, w.address, a);
-  assert.equal((await events(w.test.id, 'link_click')).length, 2);
+  for (let i = 0; i < 5; i++) assert.equal((await click(freshAddress())).status, 302);
+  assert.equal(await counted(w.test.id, 'link_click'), 1);
+  t += DAY;
+  await click();
+  assert.equal(await counted(w.test.id, 'link_click'), 2);
 
   // After a pivot the old link lands on the page that replaced it, not a retired one.
   await update('pages', w.page.id, { status: 'retired' });
   const next = await insert<Page>('pages', { id: newId('pg'), test_id: w.test.id, hypothesis_id: null, slug: `${w.test.slug}-v2`, title: 'T', html: '<p>x</p>', status: 'draft', created_at: now() });
-  const again = await view(w, `/r/${w.message.id}`, BROWSER, w.address, a);
-  assert.equal(again.headers.get('location'), `${config.publicBaseUrl}/p/${next.slug}?m=${w.message.id}`);
+  assert.equal((await click()).headers.get('location'), `${config.publicBaseUrl}/p/${next.slug}?m=${w.message.id}`);
 });
 
 test('tracked links never redirect anywhere the request asks for', async () => {
   const w = await world();
-  for (const path of [
-    `/r/${w.message.id}?next=https://evil.example/&url=//evil.example&redirect=https://evil.example`,
-    `/r/${w.message.id}?m=https://evil.example`,
-  ]) {
-    for (const headers of [
-      { ...BROWSER, referer: 'https://evil.example/', host: 'evil.example' },
-      { ...BROWSER, 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https', forwarded: 'host=evil.example' },
-    ]) {
+  const paths = [`/r/${w.message.id}?next=https://evil.example/&url=//evil.example&redirect=https://evil.example`, `/r/${w.message.id}?m=https://evil.example`];
+  const spoofs = [
+    { ...BROWSER, referer: 'https://evil.example/', host: 'evil.example' },
+    { ...BROWSER, 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https', forwarded: 'host=evil.example' },
+  ];
+  for (const path of paths) {
+    for (const headers of spoofs) {
       const res = await view(w, path, headers);
       assert.equal(res.status, 302);
       const to = new URL(res.headers.get('location')!);
-      assert.equal(to.origin, new URL(config.publicBaseUrl).origin);
-      assert.equal(to.pathname, `/p/${w.page.slug}`);
-      assert.equal(to.search, `?m=${w.message.id}`);
+      assert.deepEqual([to.origin, to.pathname, to.search], [new URL(config.publicBaseUrl).origin, `/p/${w.page.slug}`, `?m=${w.message.id}`]);
     }
   }
   for (const path of ['/r/m_unknown', '/r/https:%2F%2Fevil.example', '/r/%2F%2Fevil.example', `/r/${w.prospect.id}`, `/r/${'m'.repeat(200)}`]) {
@@ -341,38 +327,32 @@ test('tracked links never redirect anywhere the request asks for', async () => {
 test('a sign-up by fetch is recorded with its attribution and answers JSON', async () => {
   const w = await world();
   const res = await signup(w, { email: '  Dana@Example.COM ', answer: 'A shared inbox', m: w.message.id }, JSON_FORM);
-  assert.equal(res.status, 200);
-  assertHardened(res, 'sign-up');
+  assertHardened(res, 'sign-up', 200);
   assert.deepEqual(await res.json(), { ok: true });
   const [e] = await events(w.test.id, 'signup');
   assert.equal(e.page_id, w.page.id);
-  assert.deepEqual([e.message_id, e.variant_id, e.prospect_id], [w.message.id, w.variant.id, w.prospect.id]);
+  assert.deepEqual(attributed(e), sent(w));
   assert.deepEqual(JSON.parse(e.data_json!), { email: 'dana@example.com', answer: 'A shared inbox' });
 });
 
 test('a plain form post gets a thank-you page, with attribution from the cookie', async () => {
   const w = await world();
   const res = await signup(w, { email: 'sam@example.com', answer: '' }, { ...FORM, cookie: `pivot_m=${w.message.id}` });
-  assert.equal(res.status, 200);
+  assertHardened(res, 'thank-you', 200);
   assert.match(res.headers.get('content-type')!, /text\/html/);
   assert.match(res.headers.get('content-security-policy')!, /script-src 'none'/);
-  assertHardened(res, 'thank-you');
   assert.match(await res.text(), /Request received/);
   const [e] = await events(w.test.id, 'signup');
-  assert.equal(e.message_id, w.message.id);
-  assert.equal(e.variant_id, w.variant.id);
+  assert.deepEqual([e.message_id, e.variant_id], [w.message.id, w.variant.id]);
 });
 
 test('a JSON body works too, and a sign-up with no attribution is still recorded', async () => {
   const w = await world();
-  const res = await app.request(
-    `/p/${w.page.slug}/signup`,
-    { method: 'POST', headers: { ...BROWSER, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'j@example.com', m: 'm_made_up', answer: { nested: true } }) },
-    from(w.address),
-  );
+  const body = JSON.stringify({ email: 'j@example.com', m: 'm_made_up', answer: { nested: true } });
+  const res = await app.request(`/p/${w.page.slug}/signup`, { method: 'POST', headers: { ...BROWSER, 'content-type': 'application/json' }, body }, from(w.address));
   assert.deepEqual(await res.json(), { ok: true });
   const [e] = await events(w.test.id, 'signup');
-  assert.deepEqual([e.message_id, e.variant_id, e.prospect_id], [null, null, null]);
+  assert.deepEqual(attributed(e), [null, null, null]);
   assert.deepEqual(JSON.parse(e.data_json!), { email: 'j@example.com', answer: '' });
 });
 
@@ -386,15 +366,13 @@ test('one sign-up per person per page, whatever they do to the address', async (
   assert.equal(rows.length, 1);
   assert.equal(JSON.parse(rows[0].data_json!).answer, 'first');
 
-  await signup(w, { email: 'jane.doe@gmail.com' });
-  await signup(w, { email: 'janedoe+x@googlemail.com' });
-  await signup(w, { email: 'j.a.n.e.d.o.e@gmail.com' });
-  assert.equal((await events(w.test.id, 'signup')).length, 2);
+  for (const email of ['jane.doe@gmail.com', 'janedoe+x@googlemail.com', 'j.a.n.e.d.o.e@gmail.com']) await signup(w, { email });
+  assert.equal(await counted(w.test.id, 'signup'), 2);
 
   // The same person on another test's page is a separate sign-up.
   const other = await world();
   await signup(other, { email: 'dup@example.com' });
-  assert.equal((await events(other.test.id, 'signup')).length, 1);
+  assert.equal(await counted(other.test.id, 'signup'), 1);
   assert.equal(emailIdentity('a.b+c@example.com'), 'a.b@example.com');
 });
 
@@ -403,7 +381,7 @@ test('the same sign-up sent many times at once is stored once', async () => {
   const { app: a } = harness({ limiter: createRateLimiter() });
   const results = await Promise.all(Array.from({ length: 8 }, () => signup(w, { email: 'race@example.com' }, JSON_FORM, w.address, a)));
   assert.ok(results.every((r) => r.status === 200));
-  assert.equal((await events(w.test.id, 'signup')).length, 1);
+  assert.equal(await counted(w.test.id, 'signup'), 1);
 });
 
 test('a filled honeypot looks like success and stores nothing', async () => {
@@ -411,7 +389,7 @@ test('a filled honeypot looks like success and stores nothing', async () => {
   const res = await signup(w, { email: 'bot@example.com', ref_code_2: 'http://spam.example' }, JSON_FORM);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: true });
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal(await counted(w.test.id), 0);
 });
 
 test('bad emails are refused, and nothing typed is echoed back', async () => {
@@ -428,13 +406,12 @@ test('bad emails are refused, and nothing typed is echoed back', async () => {
     assert.equal(((await res.json()) as { ok: boolean }).ok, false);
   }
   const plain = await signup(w, { email: '<script>alert(1)</script>', answer: '<img src=x onerror=alert(2)>', m: '"><svg onload=alert(3)>' }, FORM, freshAddress());
-  assert.equal(plain.status, 400);
-  assertHardened(plain, '400');
+  assertHardened(plain, '400', 400);
   const html = await plain.text();
   assert.match(html, /Check your email address/);
   assert.ok(!html.includes('<script'));
   assert.ok(!/alert\(/.test(html));
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal(await counted(w.test.id), 0);
   assert.equal(cleanEmail('First.Last+tag@sub.example.co.uk'), 'first.last+tag@sub.example.co.uk');
   assert.equal(cleanEmail(42), null);
   assert.equal(cleanEmail(['a@example.com']), null);
@@ -442,8 +419,7 @@ test('bad emails are refused, and nothing typed is echoed back', async () => {
 
 test('the answer is stored as plain data, capped in length', async () => {
   const w = await world();
-  const answer = `<script>alert(1)</script>\u0000\n${'y'.repeat(2000)}`;
-  await signup(w, { email: 'long@example.com', answer });
+  await signup(w, { email: 'long@example.com', answer: `<script>alert(1)</script>\u0000\n${'y'.repeat(2000)}` });
   const data = JSON.parse((await events(w.test.id, 'signup'))[0].data_json!);
   assert.equal(data.answer.length, 500);
   assert.ok(data.answer.startsWith('<script>alert(1)</script> y'));
@@ -451,38 +427,34 @@ test('the answer is stored as plain data, capped in length', async () => {
 
 test('oversized bodies are refused, with or without an honest Content-Length', async () => {
   const w = await world();
-  const res = await signup(w, { email: 'big@example.com', answer: 'z'.repeat(20_000) }, JSON_FORM);
-  assert.equal(res.status, 413);
-  assertHardened(res, '413');
+  assertHardened(await signup(w, { email: 'big@example.com', answer: 'z'.repeat(20_000) }, JSON_FORM), '413', 413);
 
   // A streamed body that never says how long it is: reading stops at the cap.
-  let sent = 0;
+  let chunks = 0;
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
-      sent += 1;
-      if (sent > 2000) return controller.close();
-      controller.enqueue(new TextEncoder().encode(sent === 1 ? 'email=big2@example.com&answer=' : 'z'.repeat(1024)));
+      if (++chunks > 2000) return controller.close();
+      controller.enqueue(new TextEncoder().encode(chunks === 1 ? 'email=big2@example.com&answer=' : 'z'.repeat(1024)));
     },
   });
   const req = new Request(`http://localhost/p/${w.page.slug}/signup`, { method: 'POST', headers: JSON_FORM, body: stream, duplex: 'half' } as RequestInit);
-  const streamed = await app.request(req, undefined, from(w.address));
-  assert.equal(streamed.status, 413);
-  assert.ok(sent < 50, `stopped reading early (read ${sent} chunks)`);
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal((await app.request(req, undefined, from(w.address))).status, 413);
+  assert.ok(chunks < 50, `stopped reading early (read ${chunks} chunks)`);
+  assert.equal(await counted(w.test.id), 0);
 });
 
 test('a form on another site cannot sign a visitor up', async () => {
   const w = await world();
   const res = await signup(w, { email: 'victim@example.com' }, { ...FORM, 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' });
   assert.equal(res.status, 403);
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal(await counted(w.test.id), 0);
   assert.equal((await signup(w, { email: 'me@example.com' }, { ...FORM, 'sec-fetch-site': 'same-origin' })).status, 200);
 });
 
 test('sign-ups are rate limited per address, and the limit cannot be dodged with headers', async () => {
   const w = await world();
   const address = freshAddress();
-  const post = (i: number, headers: Record<string, string> = {}, addr = address) => signup(w, { email: `p${i}@example.com` }, { ...JSON_FORM, ...headers }, addr);
+  const post = (i: number, headers: Headers = {}, addr = address) => signup(w, { email: `p${i}@example.com` }, { ...JSON_FORM, ...headers }, addr);
   const statuses: number[] = [];
   for (let i = 0; i < 12; i++) statuses.push((await post(i)).status);
   assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429]);
@@ -492,7 +464,7 @@ test('sign-ups are rate limited per address, and the limit cannot be dodged with
   assert.equal((await post(99, {}, freshAddress())).status, 200, 'another address is not affected');
   // Forwarded headers are not believed unless PIVOT_TRUST_PROXY=1.
   assert.equal((await post(100, { 'x-forwarded-for': '9.9.9.9', 'x-real-ip': '9.9.9.9', forwarded: 'for=9.9.9.9' })).status, 429);
-  assert.equal((await events(w.test.id, 'signup')).length, 11);
+  assert.equal(await counted(w.test.id, 'signup'), 11);
   // The plain-form answer is a page, not JSON, and is hardened too.
   const html = await signup(w, { email: 'x@example.com' }, FORM, address);
   assert.equal(html.status, 429);
@@ -502,17 +474,14 @@ test('sign-ups are rate limited per address, and the limit cannot be dodged with
 test('guessing page names uses up the same allowance as signing up', async () => {
   const w = await world();
   const address = freshAddress();
-  for (let i = 0; i < 10; i++) {
-    assert.equal((await signup(w, { email: 'a@example.com' }, JSON_FORM, address, app, `/p/guess-${i}/signup`)).status, 404);
-  }
+  for (let i = 0; i < 10; i++) assert.equal((await signup(w, { email: 'a@example.com' }, JSON_FORM, address, app, `/p/guess-${i}/signup`)).status, 404);
   assert.equal((await signup(w, { email: 'real@example.com' }, JSON_FORM, address)).status, 429);
 });
 
 test('two public processes share one sign-up limit', async () => {
   const w = await world();
   const address = freshAddress();
-  const a = harness().app;
-  const b = harness().app;
+  const [a, b] = [harness().app, harness().app];
   const statuses: number[] = [];
   for (let i = 0; i < 14; i++) statuses.push((await signup(w, { email: `s${i}@example.com` }, JSON_FORM, address, i % 2 ? a : b)).status);
   assert.equal(statuses.filter((s) => s === 200).length, 10);
@@ -533,27 +502,26 @@ test('with PIVOT_TRUST_PROXY=1 the address is the hop the proxy wrote, and cooki
   assert.equal((await post(11, `1.2.3.4, ${client}`)).status, 429);
   assert.equal((await post(12, `${client}, ${freshAddress()}`)).status, 200, 'a different real client behind the same proxy is fine');
 
-  const https = await view(w, `/p/${w.page.slug}?m=${w.message.id}`, { ...BROWSER, 'x-forwarded-for': freshAddress(), 'x-forwarded-proto': 'https' }, proxy, a);
-  assert.match(https.headers.get('set-cookie')!, /;\s*Secure/i);
+  const visit = (proto: string) => view(w, `/p/${w.page.slug}?m=${w.message.id}`, { ...BROWSER, 'x-forwarded-for': freshAddress(), 'x-forwarded-proto': proto }, proxy, a);
+  const https = await visit('https');
+  assert.ok(isSecure(https));
   assert.match(https.headers.get('strict-transport-security')!, /max-age=\d+/);
-  const http = await view(w, `/p/${w.page.slug}?m=${w.message.id}`, { ...BROWSER, 'x-forwarded-for': freshAddress(), 'x-forwarded-proto': 'http' }, proxy, a);
-  assert.ok(!/;\s*Secure/i.test(http.headers.get('set-cookie')!));
+  assert.ok(!isSecure(await visit('http')));
 });
 
 test('the real environment variable is what the default app reads', async () => {
   const w = await world();
   const before = process.env.PIVOT_TRUST_PROXY;
+  const visit = () => publicApp.request(`/p/${w.page.slug}?m=${w.message.id}`, { headers: { ...BROWSER, 'x-forwarded-proto': 'https' } }, from(freshAddress()));
   try {
     delete process.env.PIVOT_TRUST_PROXY;
-    const plain = await publicApp.request(`/p/${w.page.slug}?m=${w.message.id}`, { headers: { ...BROWSER, 'x-forwarded-proto': 'https' } }, from(freshAddress()));
-    assert.ok(!/;\s*Secure/i.test(plain.headers.get('set-cookie')!), 'X-Forwarded-Proto is not believed by default');
+    const plain = await visit();
+    assert.ok(!isSecure(plain), 'X-Forwarded-Proto is not believed by default');
     assert.equal(plain.headers.get('strict-transport-security'), null);
     process.env.PIVOT_TRUST_PROXY = '1';
-    const trusted = await publicApp.request(`/p/${w.page.slug}?m=${w.message.id}`, { headers: { ...BROWSER, 'x-forwarded-proto': 'https' } }, from(freshAddress()));
-    assert.match(trusted.headers.get('set-cookie')!, /;\s*Secure/i);
+    assert.ok(isSecure(await visit()));
     process.env.PIVOT_TRUST_PROXY = 'true';
-    const loose = await publicApp.request(`/p/${w.page.slug}?m=${w.message.id}`, { headers: { ...BROWSER, 'x-forwarded-proto': 'https' } }, from(freshAddress()));
-    assert.ok(!/;\s*Secure/i.test(loose.headers.get('set-cookie')!), 'only the value 1 turns it on');
+    assert.ok(!isSecure(await visit()), 'only the value 1 turns it on');
   } finally {
     if (before === undefined) delete process.env.PIVOT_TRUST_PROXY;
     else process.env.PIVOT_TRUST_PROXY = before;
@@ -566,61 +534,57 @@ async function ownDomain(w: World, hostname: string, status: 'active' | 'pending
   await insert('domains', { hostname, test_id: w.test.id, status, created_at: now() });
   return hostname;
 }
-const onHost = (host: string, extra: Record<string, string> = {}) => ({ ...BROWSER, host, ...extra });
+const onHost = (host: string, extra: Headers = {}) => ({ ...BROWSER, host, ...extra });
 
 test('on its own domain a test serves its page at /, takes sign-ups at /signup and follows /r links', async () => {
   const w = await world();
   const host = await ownDomain(w, `ledgerline-${seq}.example`);
 
   const res = await view(w, `/?m=${w.message.id}`, onHost(host));
-  assert.equal(res.status, 200);
-  assertHardened(res, 'own domain page');
+  assertHardened(res, 'own domain page', 200);
   const html = await res.text();
   assert.match(html, /<form id="request" method="post" action="\/signup">/);
   assert.ok(!html.includes(`/p/${w.page.slug}`));
   assert.match(html, /Close the month without chasing receipts/);
   const [seen] = await events(w.test.id, 'page_view');
-  assert.equal(seen.page_id, w.page.id);
-  assert.equal(seen.message_id, w.message.id);
+  assert.deepEqual([seen.page_id, seen.message_id], [w.page.id, w.message.id]);
 
   // Host matching: case and port do not matter.
   assert.equal((await view(w, '/', onHost(`${host.toUpperCase()}:8443`), freshAddress())).status, 200);
 
-  const posted = await signup(w, { email: 'own@example.com', answer: 'hello' }, { ...FORM, host }, w.address, app, '/signup');
+  const post = (email: string, answer?: string) => signup(w, { email, ...(answer ? { answer } : {}) }, { ...FORM, host }, w.address, app, '/signup');
+  const posted = await post('own@example.com', 'hello');
   assert.equal(posted.status, 200);
   assert.match(await posted.text(), /Request received/);
   const [s] = await events(w.test.id, 'signup');
   assert.equal(s.page_id, w.page.id);
   assert.equal(JSON.parse(s.data_json!).email, 'own@example.com');
 
-  const refused = await signup(w, { email: 'nope' }, { ...FORM, host }, w.address, app, '/signup');
+  const refused = await post('nope');
   assert.equal(refused.status, 400);
   assert.match(await refused.text(), /<a class="back" href="\/">/);
 
   const link = await view(w, `/r/${w.message.id}`, onHost(host));
   assert.equal(link.status, 302);
   assert.equal(link.headers.get('location'), `/?m=${w.message.id}`, 'a relative redirect: the host is never echoed');
-  assert.equal((await events(w.test.id, 'link_click')).length, 1);
+  assert.equal(await counted(w.test.id, 'link_click'), 1);
 });
 
-test('everything else on a test\'s own domain is 404', async () => {
+test("everything else on a test's own domain is 404", async () => {
   const w = await world();
   const other = await world();
   const host = await ownDomain(w, `only-${seq}.example`);
   const { app: a } = harness({ webhookSecret: () => SECRET });
   const gets = [`/p/${w.page.slug}`, `/p/${other.page.slug}`, '/signup', '/r/', '/r/a/b', `/r/${other.message.id}`, '/api/tests', '/healthz', '/metrics', '/index.html', '//', '/p', '/signup/', '/%2e%2e/p'];
-  for (const path of gets) {
-    const res = await view(w, path, onHost(host), w.address, a);
-    assert.equal(res.status, 404, path);
-    assertHardened(res, path);
+  for (const path of gets) assertHardened(await view(w, path, onHost(host), w.address, a), path, 404);
+  const others = [['POST', '/'], ['POST', `/p/${w.page.slug}/signup`], ['POST', '/webhooks/instantly'], ['PUT', '/signup'], ['DELETE', '/'], ['POST', `/r/${w.message.id}`]];
+  for (const [method, path] of others) {
+    const body = method === 'DELETE' ? undefined : 'email=a@example.com';
+    const res = await a.request(path, { method, headers: { ...FORM, host, authorization: `Bearer ${SECRET}` }, body }, from(w.address));
+    assertHardened(res, `${method} ${path}`, 404);
   }
-  for (const [method, path] of [['POST', '/'], ['POST', `/p/${w.page.slug}/signup`], ['POST', '/webhooks/instantly'], ['PUT', '/signup'], ['DELETE', '/'], ['POST', `/r/${w.message.id}`]]) {
-    const res = await a.request(path, { method, headers: { ...FORM, host, authorization: `Bearer ${SECRET}` }, body: method === 'DELETE' ? undefined : 'email=a@example.com' }, from(w.address));
-    assert.equal(res.status, 404, `${method} ${path}`);
-    assertHardened(res, `${method} ${path}`);
-  }
-  assert.equal((await events(w.test.id)).length, 0);
-  assert.equal((await events(other.test.id)).length, 0);
+  assert.equal(await counted(w.test.id), 0);
+  assert.equal(await counted(other.test.id), 0);
 });
 
 test('a domain that is not active, or not ours, behaves like any other host', async () => {
@@ -645,68 +609,70 @@ test('X-Forwarded-Host picks the domain only when the proxy is trusted', async (
   assert.equal((await view(w, `/p/${w.page.slug}`, spoof)).status, 200);
 
   const { app: trusting } = harness({ trustProxy: () => true });
-  assert.equal((await view(w, '/', { ...spoof, 'x-forwarded-for': freshAddress() }, '10.0.0.5', trusting)).status, 200);
+  const viaProxy = (headers: Headers) => view(w, '/', { ...headers, 'x-forwarded-for': freshAddress() }, '10.0.0.5', trusting);
+  assert.equal((await viaProxy(spoof)).status, 200);
   // With a chain, the last value is the one our proxy wrote.
-  assert.equal((await view(w, '/', { ...BROWSER, 'x-forwarded-host': `${host}, other.example`, 'x-forwarded-for': freshAddress() }, '10.0.0.5', trusting)).status, 404);
+  assert.equal((await viaProxy({ ...BROWSER, 'x-forwarded-host': `${host}, other.example` })).status, 404);
 });
 
 test('a hostname lookup is remembered briefly, so made-up hosts do not each cost a query', async () => {
   const w = await world();
   const host = `late-${seq}.example`;
-  let t = Date.parse('2026-03-01T10:00:00Z');
+  let t = MARCH_1;
   const { app: a } = harness({ domainCacheMs: 30_000, now: () => t });
-  assert.equal((await view(w, '/', onHost(host), w.address, a)).status, 404);
+  const root = async () => (await view(w, '/', onHost(host), w.address, a)).status;
+  assert.equal(await root(), 404);
   await ownDomain(w, host);
-  assert.equal((await view(w, '/', onHost(host), w.address, a)).status, 404, 'still the remembered answer');
+  assert.equal(await root(), 404, 'still the remembered answer');
   t += 31_000;
-  assert.equal((await view(w, '/', onHost(host), w.address, a)).status, 200);
+  assert.equal(await root(), 200);
 });
 
-test('mounted inside another app it leaves that app\'s routes and headers alone', async () => {
+test("mounted inside another app it leaves that app's routes and headers alone", async () => {
   const w = await world();
   const host = await ownDomain(w, `mounted-${seq}.example`);
   const outer = new Hono();
   outer.route('/', harness().app);
   outer.get('/api/tests', (c) => c.json({ private: true }));
   outer.all('*', (c) => c.text('dashboard'));
+  const get = (path: string, headers: Headers = BROWSER) => outer.request(path, { headers }, from(w.address));
 
-  const ui = await outer.request('/anything', { headers: BROWSER }, from(w.address));
+  const ui = await get('/anything');
   assert.equal(await ui.text(), 'dashboard');
   assert.equal(ui.headers.get('content-security-policy'), null, 'the other app sets its own policy');
-  assert.equal((await outer.request(`/p/${w.page.slug}`, { headers: BROWSER }, from(w.address))).status, 200);
-  assert.equal((await (await outer.request('/api/tests', { headers: BROWSER }, from(w.address))).json() as { private: boolean }).private, true);
+  assert.equal((await get(`/p/${w.page.slug}`)).status, 200);
+  assert.equal(((await (await get('/api/tests')).json()) as { private: boolean }).private, true);
 
   // On a test's own domain nothing of the other app is reachable, because the public routes were mounted first.
   for (const path of ['/api/tests', '/anything']) {
-    const res = await outer.request(path, { headers: onHost(host) }, from(w.address));
+    const res = await get(path, onHost(host));
     assert.equal(res.status, 404, path);
     assert.equal(await res.text(), 'Not found');
   }
-  assert.equal((await outer.request('/', { headers: onHost(host) }, from(w.address))).status, 200);
+  assert.equal((await get('/', onHost(host))).status, 200);
 });
 
 // ---------- failures ----------
 
 test('an internal failure is a plain 500 with the headers and no detail', async () => {
   const w = await world();
-  const { app: a } = harness({
-    limiter: { hit: async () => { throw new Error(`boom at /srv/pivot/src/secret.ts for dana@example.com ${w.test.id}`); }, cleanup: async () => 0, forget: () => {} },
-  });
+  const boom = async () => {
+    throw new Error(`boom at /srv/pivot/src/secret.ts for dana@example.com ${w.test.id}`);
+  };
+  const { app: a } = harness({ limiter: { hit: boom, cleanup: async () => 0, forget: () => {} } });
   const res = await signup(w, { email: 'x@example.com' }, FORM, w.address, a);
-  assert.equal(res.status, 500);
-  assertHardened(res, '500');
-  const body = await res.text();
-  assert.equal(body, 'Something went wrong. Try again in a moment.');
+  assertHardened(res, '500', 500);
+  assert.equal(await res.text(), 'Something went wrong. Try again in a moment.');
   // A page is still served when counting fails.
-  const page = await view(w, undefined, BROWSER, w.address, a);
-  assert.equal(page.status, 200);
-  assert.equal((await events(w.test.id)).length, 0);
+  assert.equal((await view(w, undefined, BROWSER, w.address, a)).status, 200);
+  assert.equal(await counted(w.test.id), 0);
 });
 
 // ---------- the webhook ----------
 
-const hook = (a: App, body: unknown, headers: Record<string, string> = { authorization: `Bearer ${SECRET}` }, address = '192.0.2.10', path = '/webhooks/instantly') =>
+const hook = (a: App, body: unknown, headers: Headers = { authorization: `Bearer ${SECRET}` }, address = '192.0.2.10', path = '/webhooks/instantly') =>
   a.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }, from(address));
+const hooked = () => harness({ webhookSecret: () => SECRET });
 
 const replyPayload = {
   timestamp: '2026-02-11T15:04:05.000Z',
@@ -724,12 +690,10 @@ const replyPayload = {
 
 test('with no secret configured the webhook route does not exist', async () => {
   const { app: a, inbound } = harness({ webhookSecret: () => '' });
-  const attempts: Record<string, string>[] = [{}, { authorization: 'Bearer ' }, { authorization: `Bearer ${SECRET}` }, { 'x-pivot-webhook-secret': '' }];
-  for (const headers of attempts) {
+  for (const headers of [{}, { authorization: 'Bearer ' }, { authorization: `Bearer ${SECRET}` }, { 'x-pivot-webhook-secret': '' }] as Headers[]) {
     const res = await hook(a, replyPayload, headers);
-    assert.equal(res.status, 404);
+    assertHardened(res, 'unconfigured webhook', 404);
     assert.equal(await res.text(), 'Not found');
-    assertHardened(res, 'unconfigured webhook');
   }
   assert.equal(inbound.length, 0);
   // And the default app reads PIVOT_WEBHOOK_SECRET, which tests never set.
@@ -738,17 +702,16 @@ test('with no secret configured the webhook route does not exist', async () => {
 });
 
 test('the webhook needs the shared secret, and guessing is rate limited', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
+  const { app: a, inbound } = hooked();
   const address = freshAddress();
-  const wrong: Record<string, string>[] = [
+  const wrong: Headers[] = [
     {}, { authorization: 'Bearer wrong' }, { authorization: `Bearer ${SECRET}x` }, { authorization: `Bearer ${SECRET.slice(0, -1)}` }, { authorization: SECRET },
     { authorization: `Basic ${SECRET}` }, { 'x-pivot-webhook-secret': '' }, { 'x-pivot-webhook-secret': SECRET.toUpperCase() }, { authorization: `Bearer ${'a'.repeat(5000)}` },
   ];
   for (const headers of wrong) {
     const res = await hook(a, replyPayload, headers, address);
-    assert.equal(res.status, 401, JSON.stringify(headers));
+    assertHardened(res, JSON.stringify(headers), 401);
     assert.deepEqual(await res.json(), { ok: false });
-    assertHardened(res, '401');
   }
   assert.equal((await hook(a, replyPayload, {}, address, '/webhooks/instantly?secret=nope')).status, 401);
   // Ten failures used: further guesses from this address are turned away...
@@ -762,7 +725,7 @@ test('the webhook needs the shared secret, and guessing is rate limited', async 
 });
 
 test('the secret may come as a bearer token, a header or a query parameter', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
+  const { app: a, inbound } = hooked();
   assert.equal((await hook(a, replyPayload, { authorization: `Bearer ${SECRET}` })).status, 200);
   assert.equal((await hook(a, replyPayload, { 'x-pivot-webhook-secret': SECRET })).status, 200);
   assert.equal((await hook(a, replyPayload, {}, '192.0.2.10', `/webhooks/instantly?secret=${SECRET}`)).status, 200);
@@ -772,48 +735,41 @@ test('the secret may come as a bearer token, a header or a query parameter', asy
 });
 
 test('a reply, a bounce and an unsubscribe are mapped and handed to ingestInbound', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
+  const { app: a, inbound } = hooked();
   const res = await hook(a, replyPayload);
-  assert.equal(res.status, 200);
+  assertHardened(res, 'webhook 200', 200);
   assert.deepEqual(await res.json(), { ok: true });
-  assertHardened(res, 'webhook 200');
-  assert.deepEqual(inbound[0], {
-    provider: 'instantly',
-    externalId: 'email-uuid-1',
-    kind: 'reply',
-    fromEmail: 'dana@example.com',
-    campaignId: 'camp-123',
-    subject: 'Re: receipts',
-    body: 'Yes, tell me more.\n\nOn Tue, someone wrote:\n> hi',
-    receivedAt: '2026-02-11T15:04:05.000Z',
-  });
-
   await hook(a, { event_type: 'email_bounced', campaign_id: 'camp-123', lead_email: 'gone@example.com', timestamp: '2026-02-11T16:00:00Z', email_id: 'sent-email-9' });
-  assert.deepEqual(inbound[1], {
-    provider: 'instantly', externalId: 'instantly-bounced:camp-123:gone@example.com', kind: 'bounce', fromEmail: 'gone@example.com', campaignId: 'camp-123', receivedAt: '2026-02-11T16:00:00.000Z',
-  });
-
   await hook(a, { event_type: 'lead_unsubscribed', campaign_id: 'camp-123', lead_email: 'stop@example.com' });
-  assert.deepEqual(inbound[2], { provider: 'instantly', externalId: 'instantly-unsubscribed:camp-123:stop@example.com', kind: 'unsubscribe', fromEmail: 'stop@example.com', campaignId: 'camp-123' });
+  const base = { provider: 'instantly', campaignId: 'camp-123' };
+  assert.deepEqual(inbound, [
+    {
+      ...base, externalId: 'email-uuid-1', kind: 'reply', fromEmail: 'dana@example.com', subject: 'Re: receipts',
+      body: 'Yes, tell me more.\n\nOn Tue, someone wrote:\n> hi', receivedAt: '2026-02-11T15:04:05.000Z',
+    },
+    { ...base, externalId: 'instantly-bounced:camp-123:gone@example.com', kind: 'bounce', fromEmail: 'gone@example.com', receivedAt: '2026-02-11T16:00:00.000Z' },
+    { ...base, externalId: 'instantly-unsubscribed:camp-123:stop@example.com', kind: 'unsubscribe', fromEmail: 'stop@example.com' },
+  ]);
 });
 
 test('the same event delivered twice is handed over with the same id, and both get 200', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
-  const rowsOfOurs = async () => [await count('SELECT COUNT(*)::int AS n FROM event_once'), await count('SELECT COUNT(*)::int AS n FROM events'), await count('SELECT COUNT(*)::int AS n FROM messages')];
+  const { app: a, inbound } = hooked();
+  const rowsOfOurs = () => Promise.all(['event_once', 'events', 'messages'].map((t) => count(`SELECT COUNT(*)::int AS n FROM ${t}`)));
   const before = await rowsOfOurs();
   const noId = { ...replyPayload, email_id: undefined };
   for (const payload of [replyPayload, replyPayload, noId, noId]) assert.equal((await hook(a, payload)).status, 200);
-  assert.equal(inbound.length, 4);
-  assert.equal(inbound[0].externalId, inbound[1].externalId);
-  assert.equal(inbound[2].externalId, inbound[3].externalId);
-  assert.match(inbound[2].externalId, /^instantly-webhook:[0-9a-f]{40}$/);
-  assert.notEqual(inbound[0].externalId, inbound[2].externalId);
+  const ids = inbound.map((e) => e.externalId);
+  assert.equal(ids.length, 4);
+  assert.equal(ids[0], ids[1]);
+  assert.equal(ids[2], ids[3]);
+  assert.match(ids[2], /^instantly-webhook:[0-9a-f]{40}$/);
+  assert.notEqual(ids[0], ids[2]);
   // The edge keeps no record of deliveries: storing once is ingestInbound's job.
   assert.deepEqual(await rowsOfOurs(), before);
 });
 
 test('events it does not understand are acknowledged and not ingested', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
+  const { app: a, inbound } = hooked();
   const odd: unknown[] = [
     { event_type: 'email_opened', lead_email: 'a@example.com' },
     { event_type: 'campaign_completed', campaign_id: 'c' },
@@ -835,7 +791,7 @@ test('events it does not understand are acknowledged and not ingested', async ()
 });
 
 test('what a webhook carries is cleaned before it is handed on', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
+  const { app: a, inbound } = hooked();
   await hook(a, {
     event_type: 'Reply Received',
     data: { lead_email: ' Lee@Example.com ', campaign_id: 'c\u00001', email_id: 'e\u0000\n1' },
@@ -844,39 +800,32 @@ test('what a webhook carries is cleaned before it is handed on', async () => {
     timestamp: 'not a date',
   });
   const [e] = inbound;
-  assert.equal(e.kind, 'reply');
-  assert.equal(e.fromEmail, 'lee@example.com');
-  assert.equal(e.campaignId, 'c 1');
-  assert.equal(e.externalId, 'e 1');
+  assert.deepEqual([e.kind, e.fromEmail, e.campaignId, e.externalId, e.receivedAt], ['reply', 'lee@example.com', 'c 1', 'e 1', undefined]);
   assert.ok(e.subject!.length <= 500);
   assert.ok(!JSON.stringify(e).includes('\\u0000'), 'no NUL reaches the database');
   assert.ok(e.body!.startsWith('Line one'));
   assert.ok(!e.body!.includes('<'));
   assert.ok(e.body!.length <= 20_000);
-  assert.equal(e.receivedAt, undefined);
 
   // The shape of Instantly's API email objects is understood too.
-  assert.deepEqual(parseInstantlyEvent({ event: 'reply', id: 'api-1', lead: 'api@example.com', subject: 'Re: x', body: { text: 'ok', html: '<b>ok</b>' }, timestamp_email: '2026-02-01T00:00:00Z', campaign_id: 'c' }), {
+  const api = { event: 'reply', id: 'api-1', lead: 'api@example.com', subject: 'Re: x', body: { text: 'ok', html: '<b>ok</b>' }, timestamp_email: '2026-02-01T00:00:00Z', campaign_id: 'c' };
+  assert.deepEqual(parseInstantlyEvent(api), {
     event: { provider: 'instantly', externalId: 'api-1', kind: 'reply', fromEmail: 'api@example.com', campaignId: 'c', subject: 'Re: x', body: 'ok', receivedAt: '2026-02-01T00:00:00.000Z' },
   });
   assert.deepEqual(parseInstantlyEvent({ event_type: 'email_opened' }), { ignored: 'event type not handled', eventType: 'email_opened' });
 });
 
 test('several events in one delivery are each handed on, up to a cap', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
-  const many = Array.from({ length: 150 }, (_, i) => ({ ...replyPayload, email_id: `batch-${i}` }));
-  assert.equal((await hook(a, many)).status, 200);
+  const { app: a, inbound } = hooked();
+  assert.equal((await hook(a, Array.from({ length: 150 }, (_, i) => ({ ...replyPayload, email_id: `batch-${i}` })))).status, 200);
   assert.equal(inbound.length, 100);
 });
 
 test('an oversized webhook body is refused before it is parsed', async () => {
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET });
-  const res = await hook(a, { ...replyPayload, reply_text: 'x'.repeat(600_000) });
-  assert.equal(res.status, 413);
-  assertHardened(res, 'webhook 413');
+  const { app: a, inbound } = hooked();
+  assertHardened(await hook(a, { ...replyPayload, reply_text: 'x'.repeat(600_000) }), 'webhook 413', 413);
   // Deeply nested JSON within the cap does not take the process down.
-  const deep = `${'['.repeat(50_000)}${']'.repeat(50_000)}`;
-  assert.ok([200, 500].includes((await hook(a, deep)).status));
+  assert.ok([200, 500].includes((await hook(a, `${'['.repeat(50_000)}${']'.repeat(50_000)}`)).status));
   assert.equal((await hook(a, replyPayload)).status, 200);
   assert.equal(inbound.length, 1);
 });
@@ -893,8 +842,7 @@ test('when storing fails the provider is told to retry, and told nothing else', 
     },
   });
   const res = await hook(a, replyPayload);
-  assert.equal(res.status, 500);
-  assertHardened(res, 'webhook 500');
+  assertHardened(res, 'webhook 500', 500);
   assert.equal(await res.text(), '{"ok":false}');
   fail = false;
   assert.equal((await hook(a, replyPayload)).status, 200, 'the retry succeeds');
@@ -902,8 +850,7 @@ test('when storing fails the provider is told to retry, and told nothing else', 
 });
 
 test('webhook deliveries are rate limited per address', async () => {
-  const limiter = createRateLimiter();
-  const { app: a, inbound } = harness({ webhookSecret: () => SECRET, limiter });
+  const { app: a, inbound } = harness({ webhookSecret: () => SECRET, limiter: createRateLimiter() });
   const address = freshAddress();
   let last = 200;
   let accepted = 0;
@@ -937,10 +884,9 @@ test('logs name what happened and never carry an email address or the secret', a
   const out = stdout + stderr;
   const lines = out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
   const messages = lines.map((l) => l.msg);
-  assert.ok(messages.includes('webhook rejected: wrong or missing secret'));
-  assert.ok(messages.includes('webhook event taken in'));
-  assert.ok(messages.includes('webhook event could not be stored'));
-  assert.ok(messages.includes('webhook event ignored'));
+  for (const msg of ['webhook rejected: wrong or missing secret', 'webhook event taken in', 'webhook event could not be stored', 'webhook event ignored']) {
+    assert.ok(messages.includes(msg), msg);
+  }
   assert.ok(lines.some((l) => l.msg === 'webhook event ignored' && l.eventType === 'email_opened'));
   assert.ok(!out.includes('@example.com'), 'no email address');
   assert.ok(!out.includes(SECRET), 'no secret');
@@ -951,23 +897,26 @@ test('logs name what happened and never carry an email address or the secret', a
 // ---------- small parts ----------
 
 test('addresses and hostnames are put in one canonical form', () => {
-  assert.equal(addressKey('203.0.113.9'), '203.0.113.9');
-  assert.equal(addressKey(' ::ffff:203.0.113.9 '), '203.0.113.9');
-  assert.equal(addressKey('203.0.113.9:51234'), '203.0.113.9');
-  assert.equal(addressKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
-  assert.equal(addressKey('2001:0db8:0001:0002::1'), '2001:db8:1:2::/64', 'every address in a /64 is one client');
-  assert.equal(addressKey('[2001:db8::1]:443'), '2001:db8:0:0::/64');
-  assert.equal(addressKey('::1'), '0:0:0:0::/64');
-  assert.equal(addressKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  const addresses: [string, string, string?][] = [
+    ['203.0.113.9', '203.0.113.9'],
+    [' ::ffff:203.0.113.9 ', '203.0.113.9'],
+    ['203.0.113.9:51234', '203.0.113.9'],
+    ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:db8:1:2::/64'],
+    ['2001:0db8:0001:0002::1', '2001:db8:1:2::/64', 'every address in a /64 is one client'],
+    ['[2001:db8::1]:443', '2001:db8:0:0::/64'],
+    ['::1', '0:0:0:0::/64'],
+    ['fe80::1%eth0', 'fe80:0:0:0::/64'],
+  ];
+  for (const [raw, key, why] of addresses) assert.equal(addressKey(raw), key, why ?? raw);
   for (const bad of ['', 'unknown', 'example.com', '1.2.3', '999.1.1.1', "1.2.3.4' OR 1=1", 'x'.repeat(100), null, undefined, {}]) assert.equal(addressKey(bad), null);
 
-  assert.equal(cleanHost('Example.COM:8080'), 'example.com');
-  assert.equal(cleanHost('example.com.'), 'example.com');
-  assert.equal(cleanHost(' shop.example.co.uk '), 'shop.example.co.uk');
-  for (const bad of ['', '[::1]:80', 'a b.com', 'exa_mple.com', '-a.com', 'a..b', 'a.com/path', 'a.com@evil.com', 'a.com:port', `${'a'.repeat(260)}.com`, undefined]) assert.equal(cleanHost(bad), null, String(bad));
+  for (const [raw, host] of [['Example.COM:8080', 'example.com'], ['example.com.', 'example.com'], [' shop.example.co.uk ', 'shop.example.co.uk']]) assert.equal(cleanHost(raw), host);
+  for (const bad of ['', '[::1]:80', 'a b.com', 'exa_mple.com', '-a.com', 'a..b', 'a.com/path', 'a.com@evil.com', 'a.com:port', `${'a'.repeat(260)}.com`, undefined]) {
+    assert.equal(cleanHost(bad), null, String(bad));
+  }
 });
 
-test('the sweep deletes yesterday\'s count-once keys and old salts, and keeps sign-up keys', async () => {
+test("the sweep deletes yesterday's count-once keys and old salts, and keeps sign-up keys", async () => {
   const w = await world();
   let t = Date.parse('2026-04-10T10:00:00Z');
   const { app: a } = harness({ now: () => t });
@@ -975,22 +924,24 @@ test('the sweep deletes yesterday\'s count-once keys and old salts, and keeps si
   await view(w, `/r/${w.message.id}`, BROWSER, w.address, a);
   await signup(w, { email: 'keep@example.com' }, FORM, w.address, a);
   const daily = () => count("SELECT COUNT(*)::int AS n FROM event_once WHERE expires_at LIKE '2026-04-11%'");
-  const kept = await count('SELECT COUNT(*)::int AS n FROM event_once WHERE expires_at IS NULL');
+  const signupKeys = () => count('SELECT COUNT(*)::int AS n FROM event_once WHERE expires_at IS NULL');
+  const salts = () => count("SELECT COUNT(*)::int AS n FROM edge_salts WHERE day = '2026-04-10'");
+  const kept = await signupKeys();
   assert.equal(await daily(), 2);
-  assert.equal(await count("SELECT COUNT(*)::int AS n FROM edge_salts WHERE day = '2026-04-10'"), 1);
+  assert.equal(await salts(), 1);
 
   await sweepPublicState(t + 3_600_000);
   assert.equal(await daily(), 2, 'still needed today');
-  await sweepPublicState(t + 2 * 86_400_000);
+  await sweepPublicState(t + 2 * DAY);
   assert.equal(await daily(), 0);
-  assert.equal(await count("SELECT COUNT(*)::int AS n FROM edge_salts WHERE day = '2026-04-10'"), 0);
-  assert.equal(await count('SELECT COUNT(*)::int AS n FROM event_once WHERE expires_at IS NULL'), kept);
+  assert.equal(await salts(), 0);
+  assert.equal(await signupKeys(), kept);
   // The events themselves are evidence and are never swept.
-  assert.equal((await events(w.test.id)).length, 3);
+  assert.equal(await counted(w.test.id), 3);
   // A repeat sign-up long after is still recognised.
-  t += 30 * 86_400_000;
+  t += 30 * DAY;
   resetPublicMemory();
   await signup(w, { email: 'keep@example.com' }, FORM, freshAddress(), a);
-  assert.equal((await events(w.test.id, 'signup')).length, 1);
+  assert.equal(await counted(w.test.id, 'signup'), 1);
   await run('DELETE FROM event_once WHERE expires_at IS NOT NULL');
 });
