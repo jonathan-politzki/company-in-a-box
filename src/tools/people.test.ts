@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb as closeDbAfterTests } from '../db';
+import { all, closeDb } from '../db';
 import { UncertainEffectError, type EffectRow } from '../effects';
 import { apolloPerson, ctxFor, fakeApollo, httpLike, ICP, seedProspects, seedTest } from '../stages/outbound-testkit';
 import { ApifyAuthError, ApifySpendCapError, type ApifyClient, type ApifyPerson, type ApifySearchResult } from './apify';
@@ -8,26 +8,13 @@ import { ApolloAuthError } from './apollo';
 import { CrustdataAuthError, type CrustdataClient, type CrustdataEmailResult, type CrustdataPerson } from './crustdata';
 import { isPeopleAuthError, makePeople, PeopleAuthError } from './people';
 
-// Close the database when the file is done, so the process exits at once.
-after(() => closeDbAfterTests());
+after(() => closeDb());
 
-const crustPerson = (id: string, over: Partial<CrustdataPerson> = {}): CrustdataPerson => ({
-  id,
-  name: 'Pat Lee',
-  firstName: 'Pat',
-  title: 'Head of Support',
-  company: `Co ${id}`,
-  domain: `${id}.test`,
-  linkedinUrl: `https://www.linkedin.com/in/pat-${id}`,
-  country: 'United States',
-  raw: { crustdata_person_id: Number(id) },
-  ...over,
-});
+const person = (id: string) => ({ name: 'Pat Lee', firstName: 'Pat', title: 'Head of Support', company: `Co ${id}`, domain: `${id}.test`, linkedinUrl: `https://www.linkedin.com/in/pat-${id}`, country: 'United States' });
+const crustPerson = (id: string): CrustdataPerson => ({ id, ...person(id), raw: { crustdata_person_id: Number(id) } });
+const apifyPerson = (id: string): ApifyPerson => ({ id: `li:pat-${id}`, ...person(id), email: `pat@${id}.test`, emailStatus: 'deliverable' });
 
-interface FakeCrustdata extends CrustdataClient {
-  searches: { page?: number; perPage?: number; relax?: number; exclude?: string[] }[];
-  reveals: { id: string | null; linkedinUrl?: string | null; domain?: string | null }[];
-}
+type FakeCrustdata = CrustdataClient & { searches: object[]; reveals: { id: string | null; linkedinUrl?: string | null; domain?: string | null }[] };
 function fakeCrustdata(opts: { configured?: boolean; found?: CrustdataPerson[]; email?: (id: string | null) => CrustdataEmailResult; fail?: () => Error | null } = {}): FakeCrustdata {
   const fake: FakeCrustdata = {
     configured: opts.configured ?? true,
@@ -47,22 +34,7 @@ function fakeCrustdata(opts: { configured?: boolean; found?: CrustdataPerson[]; 
   };
   return fake;
 }
-const apifyPerson = (id: string, over: Partial<ApifyPerson> = {}): ApifyPerson => ({
-  id: `li:pat-${id}`,
-  name: 'Pat Lee',
-  firstName: 'Pat',
-  title: 'Head of Support',
-  company: `Co ${id}`,
-  domain: `${id}.test`,
-  linkedinUrl: `https://www.linkedin.com/in/pat-${id}`,
-  country: 'United States',
-  email: `pat@${id}.test`,
-  emailStatus: 'deliverable',
-  ...over,
-});
-interface FakeApify extends ApifyClient {
-  searches: { page?: number; relax?: number; exclude?: string[] }[];
-}
+type FakeApify = ApifyClient & { searches: object[] };
 function fakeApify(opts: { configured?: boolean; result?: Partial<ApifySearchResult>; fail?: () => Error | null } = {}): FakeApify {
   const fake: FakeApify = {
     configured: opts.configured ?? true,
@@ -76,55 +48,57 @@ function fakeApify(opts: { configured?: boolean; result?: Partial<ApifySearchRes
   };
   return fake;
 }
-// Apify is always handed in: the default client reads APIFY_TOKEN, and a test must not depend on the shell it runs in.
+// Every client is handed in: the defaults read keys from the environment, and a test must not depend on the shell it runs in.
 const none = { apollo: fakeApollo({ configured: false }), apify: fakeApify({ configured: false }), crustdata: fakeCrustdata({ configured: false }) };
 const effects = (testId: string) => all<EffectRow>('SELECT * FROM effects WHERE test_id = ? ORDER BY created_at', testId);
+const near = (a: number | undefined, b: number) => Math.abs((a ?? 0) - b) < 1e-9;
 
 test('the provider is Apollo when it has a key, else Apify, else Crustdata, else none, and the setting overrides', () => {
-  const both = { apollo: fakeApollo(), apify: none.apify, crustdata: fakeCrustdata() };
-  assert.equal(makePeople({ ...both, prefer: '' }).provider, 'apollo');
-  assert.equal(makePeople({ ...both, prefer: '' }).notReady(), null);
-  assert.equal(makePeople({ ...none, crustdata: both.crustdata, prefer: '' }).provider, 'crustdata');
-  assert.equal(makePeople({ ...both, prefer: ' Crustdata ' }).provider, 'crustdata');
-  assert.equal(makePeople({ ...both, prefer: 'apollo' }).provider, 'apollo');
-
-  // With all three: Apollo. Without Apollo's key: Apify, ahead of Crustdata. Apify alone is enough.
   const all3 = { apollo: fakeApollo(), apify: fakeApify(), crustdata: fakeCrustdata() };
-  assert.equal(makePeople({ ...all3, prefer: '' }).provider, 'apollo');
-  assert.equal(makePeople({ ...all3, apollo: none.apollo, prefer: '' }).provider, 'apify');
-  assert.equal(makePeople({ ...none, apify: all3.apify, prefer: '' }).provider, 'apify');
+  const provider = (deps: object, prefer = '') => makePeople({ ...deps, prefer }).provider;
+  assert.equal(provider(all3), 'apollo');
+  assert.equal(makePeople({ ...all3, prefer: '' }).notReady(), null);
+  assert.equal(provider({ ...all3, apollo: none.apollo }), 'apify', 'without Apollo: Apify, ahead of Crustdata');
+  assert.equal(provider({ ...none, apify: all3.apify }), 'apify');
   assert.equal(makePeople({ ...none, apify: all3.apify, prefer: '' }).notReady(), null);
-  assert.equal(makePeople({ ...all3, prefer: 'APIFY' }).provider, 'apify');
-  assert.equal(makePeople({ ...all3, apollo: none.apollo, prefer: 'crustdata' }).provider, 'crustdata');
-  const noToken = makePeople({ ...both, prefer: 'apify' });
+  assert.equal(provider({ ...none, crustdata: all3.crustdata }), 'crustdata');
+  assert.equal(provider({ ...all3, apify: none.apify }, ' Crustdata '), 'crustdata');
+  assert.equal(provider(all3, 'APIFY'), 'apify');
+  assert.equal(provider({ ...all3, apollo: none.apollo }, 'crustdata'), 'crustdata');
+  const noToken = makePeople({ ...all3, apify: none.apify, prefer: 'apify' });
   assert.equal(noToken.provider, 'apify');
   assert.match(noToken.notReady() ?? '', /set to "apify".*APIFY_TOKEN is not set/);
 
   const nothing = makePeople({ ...none, prefer: '' });
   assert.equal(nothing.provider, null);
-  assert.match(nothing.notReady() ?? '', /No people provider is configured/);
-  assert.match(nothing.notReady() ?? '', /APIFY_TOKEN.*CRUSTDATA_API_KEY.*APOLLO_API_KEY.*resume/);
+  assert.match(nothing.notReady() ?? '', /No people provider is configured.*APIFY_TOKEN.*CRUSTDATA_API_KEY.*APOLLO_API_KEY.*resume/);
 
   // A chosen provider without its key is not quietly swapped for the other one.
-  const wanted = makePeople({ ...none, crustdata: both.crustdata, prefer: 'apollo' });
+  const wanted = makePeople({ ...none, crustdata: all3.crustdata, prefer: 'apollo' });
   assert.equal(wanted.provider, 'apollo');
   assert.match(wanted.notReady() ?? '', /set to "apollo".*APOLLO_API_KEY is not set/);
-  const typo = makePeople({ ...both, prefer: 'apolo' });
+  const typo = makePeople({ ...all3, prefer: 'apolo' });
   assert.equal(typo.provider, null);
   assert.match(typo.notReady() ?? '', /"apolo", which is not a people provider/);
 });
 
-test('without a provider a search refuses with what to set, and calls nothing', async () => {
-  const src = makePeople({ ...none, prefer: '' });
-  await assert.rejects(src.search(ICP, { page: 1, perPage: 10, relax: 0 }), (e: unknown) => e instanceof PeopleAuthError && isPeopleAuthError(e) && e.name === 'PeopleAuthError' && /No people provider is configured/.test(e.message));
+test('without a provider a search refuses with what to set and calls nothing; every provider refusal pauses the test', async () => {
+  await assert.rejects(makePeople({ ...none, prefer: '' }).search(ICP, { page: 1, perPage: 10, relax: 0 }), (e: unknown) => e instanceof PeopleAuthError && isPeopleAuthError(e) && e.name === 'PeopleAuthError' && /No people provider is configured/.test(e.message));
   assert.equal(none.apollo.searches.length + none.apify.searches.length + none.crustdata.searches.length, 0);
-  assert.ok(isPeopleAuthError(new ApolloAuthError(401, 'x')) && isPeopleAuthError(new CrustdataAuthError(402, 'x')) && !isPeopleAuthError(new Error('x')));
-  assert.ok(isPeopleAuthError(new ApifyAuthError(401, 'x')) && isPeopleAuthError(new ApifySpendCapError('x')), 'a refused token and the day ceiling both pause the test');
+  for (const e of [new ApolloAuthError(401, 'x'), new CrustdataAuthError(402, 'x'), new ApifyAuthError(401, 'x'), new ApifySpendCapError('x')]) assert.ok(isPeopleAuthError(e));
+  assert.ok(!isPeopleAuthError(new Error('x')));
+
+  // An Apify refusal or the day ceiling reaches the stage as such an error.
+  let error: Error = new ApifySpendCapError("Apify's spend ceiling for today is reached");
+  const src = makePeople({ ...none, apify: fakeApify({ fail: () => error }), prefer: '' });
+  await assert.rejects(src.search(ICP, { page: 1, perPage: 25, relax: 0 }), (e: unknown) => isPeopleAuthError(e) && e.status === 0 && /spend ceiling/.test(e.message));
+  error = new ApifyAuthError(402, 'Apify cannot charge this run');
+  await assert.rejects(src.search(ICP, { page: 1, perPage: 25, relax: 0 }), (e: unknown) => isPeopleAuthError(e) && e.status === 402);
 });
 
 test('an Apollo search is free, drops people Apollo holds no email for, and says how many', async () => {
   const apollo = fakeApollo({ found: () => [apolloPerson('a1'), apolloPerson('a2', { hasEmail: false }), apolloPerson('a3', { hasEmail: null })] });
-  const src = makePeople({ apollo, apify: none.apify, crustdata: fakeCrustdata({ configured: false }), prefer: '' });
+  const src = makePeople({ ...none, apollo, prefer: '' });
   const res = await src.search(ICP, { page: 2, perPage: 3, relax: 1, exclude: ['a0'] });
   assert.deepEqual(apollo.searches, [{ page: 2, relax: 1 }]);
   assert.deepEqual(res.people.map((p) => [p.source, p.sourceId]), [['apollo', 'a1'], ['apollo', 'a3']]);
@@ -141,12 +115,33 @@ test('a Crustdata search passes on the known ids, reports its credits, and asks 
   const res = await src.search(ICP, { page: 1, perPage: 7, relax: 2, exclude: ['5', '6'] });
   assert.deepEqual(crustdata.searches, [{ page: 1, perPage: 7, relax: 2, exclude: ['5', '6'] }]);
   assert.deepEqual(res.people.map((p) => [p.source, p.sourceId, p.domain]), [['crustdata', '11', '11.test'], ['crustdata', '12', '12.test']]);
-  assert.equal(res.total, 342);
-  assert.equal(res.creditsUsed, 0.46);
-  assert.ok(Math.abs((res.costUsd ?? 0) - 0.046) < 1e-9);
+  assert.deepEqual([res.total, res.creditsUsed], [342, 0.46]);
+  assert.ok(near(res.costUsd, 0.046));
   assert.deepEqual([src.pageSize?.(1), src.pageSize?.(18), src.pageSize?.(400)], [5, 18, 50]);
   assert.match(src.describe?.(ICP, 0) ?? '', /has_business_email/);
   assert.notEqual(src.describe?.(ICP, 0), src.describe?.(ICP, 1));
+});
+
+test('an Apify search costs money for each person, holds the email aside, and reports dollars, not a credit price', async () => {
+  const apify = fakeApify({ result: { people: [apifyPerson('1'), apifyPerson('2')], total: 60, more: true, skipped: 1, leadsCharged: 3, costUsd: 0.00302, page: 4 } });
+  // A credit price is never asked for Apify: it is charged in dollars.
+  const src = makePeople({ ...none, apify, prefer: '', creditUsd: () => 99 });
+  const res = await src.search(ICP, { page: 2, perPage: 7, relax: 1, exclude: ['li:pat-0'] });
+  assert.deepEqual(apify.searches, [{ page: 2, relax: 1, exclude: ['li:pat-0'] }]);
+  assert.deepEqual(res.people.map((p) => [p.source, p.sourceId, p.domain, p.linkedinUrl]), [
+    ['apify', 'li:pat-1', '1.test', 'https://www.linkedin.com/in/pat-1'],
+    ['apify', 'li:pat-2', '2.test', 'https://www.linkedin.com/in/pat-2'],
+  ]);
+  // What is stored with the prospect: the address and the provider's word for it, nothing else.
+  assert.deepEqual(res.people[0].raw, { email: 'pat@1.test', emailStatus: 'deliverable' });
+  assert.deepEqual([res.total, res.more, res.skipped, res.creditsUsed, res.costUsd], [60, true, 1, 3, 0.00302]);
+  assert.deepEqual([src.pageSize?.(3), src.pageSize?.(400)], [25, 25], 'pages are one fixed size, so a page is one entry in the ledger');
+  assert.match(src.describe?.(ICP, 0) ?? '', /"emailStatusIncludes":\["verified"\]/);
+  assert.notEqual(src.describe?.(ICP, 0), src.describe?.(ICP, 1));
+
+  // A page read from the ledger is free.
+  const again = await makePeople({ ...none, apify: fakeApify({ result: { people: [apifyPerson('1')] } }), prefer: 'apify' }).search(ICP, { page: 1, perPage: 25, relax: 0 });
+  assert.deepEqual([again.creditsUsed, again.costUsd], [0, 0]);
 });
 
 test('a reveal goes through the ledger once, by the provider that found the person, and records its cost', async () => {
@@ -162,16 +157,13 @@ test('a reveal goes through the ledger once, by the provider that found the pers
   assert.deepEqual(crustdata.reveals, [{ id: '4242', linkedinUrl: 'https://www.linkedin.com/in/pat', domain: 'acme.test' }]);
   assert.equal(apollo.reveals.length, 0);
   assert.equal(ctx.costs.length, 1);
-  assert.ok(Math.abs(ctx.costs[0] - 0.3) < 1e-9, '1.5 credits at the price the owner set');
+  assert.ok(near(ctx.costs[0], 0.3), '1.5 credits at the price the owner set');
   assert.ok(!ctx.logs.join('\n').includes('acme.test'), 'the run log does not hold the address');
 
   const rows = await effects(t.id);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].idempotency_key, 'crustdata.reveal:4242');
-  assert.equal(rows[0].kind, 'crustdata.reveal');
-  assert.equal(rows[0].provider, 'crustdata');
-  assert.equal(rows[0].status, 'done');
-  assert.ok(Math.abs(rows[0].cost_usd - 0.3) < 1e-9);
+  assert.deepEqual([rows[0].idempotency_key, rows[0].kind, rows[0].provider, rows[0].status], ['crustdata.reveal:4242', 'crustdata.reveal', 'crustdata', 'done']);
+  assert.ok(near(rows[0].cost_usd, 0.3));
   assert.deepEqual(JSON.parse(rows[0].request_json ?? 'null'), { personId: '4242' });
 
   // Asked again (a retried stage, another run): the stored answer, no second call, no second cost.
@@ -189,9 +181,7 @@ test('an Apollo prospect is revealed on Apollo under the key the ledger already 
   const crustdata = fakeCrustdata();
   const src = makePeople({ apollo, apify: none.apify, crustdata, prefer: 'crustdata', creditUsd: () => 0 });
   const ctx = await ctxFor(t);
-  const r = await src.revealEmail(ctx, p);
-  assert.equal(r.email, `${p.source_id}@${p.domain}`.toLowerCase());
-  assert.equal(r.country, 'Canada');
+  assert.deepEqual(await src.revealEmail(ctx, p), { email: `${p.source_id}@${p.domain}`.toLowerCase(), country: 'Canada' });
   // An address the provider did not verify is no address.
   assert.deepEqual(await src.revealEmail(ctx, q), { email: null, country: 'United States' });
   assert.equal(crustdata.reveals.length, 0);
@@ -200,35 +190,27 @@ test('an Apollo prospect is revealed on Apollo under the key the ledger already 
   assert.match(ctx.logs.join('\n'), /Apollo email lookup: a verified work email, 1 credit\n.*Apollo email lookup: none \(unverified\), 0 credits/);
 });
 
-test('no verified address means null: nothing is guessed from the name and domain', async () => {
+test('no verified address means null, and a prospect whose provider is not configured says which key is missing', async () => {
   const { test: t, hypothesis } = await seedTest();
   const [p] = await seedProspects(t, hypothesis, 1, { source: 'crustdata', source_id: '900', first_name: 'Pat', name: 'Pat Lee', domain: 'acme.test' });
-  const crustdata = fakeCrustdata({ email: () => ({ email: null, status: 'not verified (catch_all)', creditsUsed: 1.5 }) });
+  const unverified = fakeCrustdata({ email: () => ({ email: null, status: 'not verified (catch_all)', creditsUsed: 1.5 }) });
   const ctx = await ctxFor(t);
-  const r = await makePeople({ ...none, crustdata, prefer: '' }).revealEmail(ctx, p);
-  assert.equal(r.email, null);
+  assert.equal((await makePeople({ ...none, crustdata: unverified, prefer: '' }).revealEmail(ctx, p)).email, null, 'nothing is guessed from the name and domain');
   assert.match(ctx.logs.join('\n'), /Crustdata email lookup: none \(not verified \(catch_all\)\), 1\.5 credits/);
-});
 
-test('a prospect whose provider is not configured says which key is missing, and spends nothing', async () => {
-  const { test: t, hypothesis } = await seedTest();
-  const [fromApollo] = await seedProspects(t, hypothesis, 1);
-  const [unknown] = await seedProspects(t, hypothesis, 1, { source: 'import' });
-  const [noId] = await seedProspects(t, hypothesis, 1, { source: 'crustdata', source_id: null });
+  const { test: t2, hypothesis: h2 } = await seedTest();
+  const [fromApollo] = await seedProspects(t2, h2, 1);
+  const [unknown] = await seedProspects(t2, h2, 1, { source: 'import' });
+  const [noId] = await seedProspects(t2, h2, 1, { source: 'crustdata', source_id: null });
   const crustdata = fakeCrustdata();
   const src = makePeople({ ...none, crustdata, prefer: '' });
-  const ctx = await ctxFor(t);
-  await assert.rejects(src.revealEmail(ctx, fromApollo), (e: unknown) => {
-    assert.ok(e instanceof PeopleAuthError);
-    assert.match(e.message, /found on Apollo, so its work email has to come from Apollo, which is not configured/);
-    assert.match(e.message, /APOLLO_API_KEY is not set/);
-    return true;
-  });
-  await assert.rejects(src.revealEmail(ctx, unknown), /came from "import", which is not a provider/);
-  assert.deepEqual(await src.revealEmail(ctx, noId), { email: null, country: 'United States' });
+  const ctx2 = await ctxFor(t2);
+  await assert.rejects(src.revealEmail(ctx2, fromApollo), (e: unknown) => e instanceof PeopleAuthError && /found on Apollo, so its work email has to come from Apollo, which is not configured.*APOLLO_API_KEY is not set/.test(e.message));
+  await assert.rejects(src.revealEmail(ctx2, unknown), /came from "import", which is not a provider/);
+  assert.deepEqual(await src.revealEmail(ctx2, noId), { email: null, country: 'United States' });
   assert.equal(crustdata.reveals.length, 0);
-  assert.equal((await effects(t.id)).length, 0);
-  assert.deepEqual(ctx.costs, []);
+  assert.equal((await effects(t2.id)).length, 0);
+  assert.deepEqual(ctx2.costs, []);
 });
 
 test('a refused lookup can be tried again; a lost one stops for a person and is never paid for twice', async () => {
@@ -251,39 +233,18 @@ test('a refused lookup can be tried again; a lost one stops for a person and is 
   assert.equal(crustdata.reveals.length, 3, 'the lookup with the unknown outcome is not sent again');
 });
 
-test('an Apify search costs money for each person, holds the email aside, and reports dollars, not a credit price', async () => {
-  const apify = fakeApify({ result: { people: [apifyPerson('1'), apifyPerson('2')], total: 60, more: true, skipped: 1, leadsCharged: 3, costUsd: 0.00302, page: 4 } });
-  // A credit price is never asked for Apify: it is charged in dollars.
-  const src = makePeople({ ...none, apify, prefer: '', creditUsd: () => 99 });
-  const res = await src.search(ICP, { page: 2, perPage: 7, relax: 1, exclude: ['li:pat-0'] });
-  assert.deepEqual(apify.searches, [{ page: 2, relax: 1, exclude: ['li:pat-0'] }]);
-  assert.deepEqual(res.people.map((p) => [p.source, p.sourceId, p.domain, p.linkedinUrl]), [
-    ['apify', 'li:pat-1', '1.test', 'https://www.linkedin.com/in/pat-1'],
-    ['apify', 'li:pat-2', '2.test', 'https://www.linkedin.com/in/pat-2'],
-  ]);
-  // What is stored with the prospect: the address and the provider's word for it, nothing else.
-  assert.deepEqual(res.people[0].raw, { email: 'pat@1.test', emailStatus: 'deliverable' });
-  assert.deepEqual([res.total, res.more, res.skipped, res.creditsUsed, res.costUsd], [60, true, 1, 3, 0.00302]);
-  assert.equal(src.pageSize?.(3), 25, 'pages are one fixed size, so a page is one entry in the ledger');
-  assert.equal(src.pageSize?.(400), 25);
-  assert.match(src.describe?.(ICP, 0) ?? '', /"emailStatusIncludes":\["verified"\]/);
-  assert.notEqual(src.describe?.(ICP, 0), src.describe?.(ICP, 1));
-
-  // A page read from the ledger is free.
-  const cached = makePeople({ ...none, apify: fakeApify({ result: { people: [apifyPerson('1')] } }), prefer: 'apify' });
-  const again = await cached.search(ICP, { page: 1, perPage: 25, relax: 0 });
-  assert.deepEqual([again.creditsUsed, again.costUsd], [0, 0]);
-});
-
 test('an Apify prospect is handed the verified email its search returned: no call, no charge, no ledger entry', async () => {
   const { test: t, hypothesis } = await seedTest();
   const held = (person: unknown) => JSON.stringify({ person, country_from: 'apify', search: 'the full ICP' });
-  const [good] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-1', domain: 'acme.test', raw_json: held({ email: ' Pat@Acme.test ', emailStatus: 'deliverable' }) });
-  const [catchAll] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-2', first_name: 'Pat', domain: 'acme.test', raw_json: held({ email: 'pat@acme.test', emailStatus: 'catch_all' }) });
-  const [noStatus] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-3', raw_json: held({ email: 'pat@acme.test' }) });
-  const [nothing] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-4', first_name: 'Pat', name: 'Pat Lee', domain: 'acme.test', raw_json: held({ email: null, emailStatus: 'no email returned' }) });
-  const [broken] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-5', raw_json: 'not json' });
-  const [bare] = await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: 'li:pat-6', country: null, raw_json: null });
+  const seed = async (id: string, over: object) => (await seedProspects(t, hypothesis, 1, { source: 'apify', source_id: `li:pat-${id}`, domain: 'acme.test', ...over }))[0];
+  const good = await seed('1', { raw_json: held({ email: ' Pat@Acme.test ', emailStatus: 'deliverable' }) });
+  const others = [
+    await seed('2', { first_name: 'Pat', raw_json: held({ email: 'pat@acme.test', emailStatus: 'catch_all' }) }),
+    await seed('3', { raw_json: held({ email: 'pat@acme.test' }) }),
+    await seed('4', { first_name: 'Pat', name: 'Pat Lee', raw_json: held({ email: null, emailStatus: 'no email returned' }) }),
+    await seed('5', { raw_json: 'not json' }),
+  ];
+  const bare = await seed('6', { country: null, raw_json: null });
 
   const apify = fakeApify();
   // Crustdata is the provider in use, and Apify has no token: the email is still the one Apify gave, and nothing is called.
@@ -291,10 +252,7 @@ test('an Apify prospect is handed the verified email its search returned: no cal
   const ctx = await ctxFor(t);
   assert.deepEqual(await src.revealEmail(ctx, good), { email: 'pat@acme.test', country: 'United States' });
   // Only an address the provider marked verified. Never one put together from the name and the domain.
-  assert.deepEqual(await src.revealEmail(ctx, catchAll), { email: null, country: 'United States' });
-  assert.deepEqual(await src.revealEmail(ctx, noStatus), { email: null, country: 'United States' });
-  assert.deepEqual(await src.revealEmail(ctx, nothing), { email: null, country: 'United States' });
-  assert.deepEqual(await src.revealEmail(ctx, broken), { email: null, country: 'United States' });
+  for (const p of others) assert.deepEqual(await src.revealEmail(ctx, p), { email: null, country: 'United States' });
   assert.deepEqual(await src.revealEmail(ctx, bare), { email: null, country: null });
 
   assert.equal(apify.searches.length, 0);
@@ -305,12 +263,4 @@ test('an Apify prospect is handed the verified email its search returned: no cal
   assert.match(logged, /Apify email lookup: the verified work email that came with the search, no further charge/);
   assert.match(logged, /Apify email lookup: none \(not verified \(catch_all\)\), no further charge/);
   assert.match(logged, /Apify email lookup: none \(no email came with the search\), no further charge/);
-});
-
-test('an Apify refusal or the day ceiling reaches the stage as an error that pauses the test', async () => {
-  let error: Error | null = new ApifySpendCapError("Apify's spend ceiling for today is reached");
-  const src = makePeople({ ...none, apify: fakeApify({ fail: () => error }), prefer: '' });
-  await assert.rejects(src.search(ICP, { page: 1, perPage: 25, relax: 0 }), (e: unknown) => isPeopleAuthError(e) && e.status === 0 && /spend ceiling/.test(e.message));
-  error = new ApifyAuthError(402, 'Apify cannot charge this run');
-  await assert.rejects(src.search(ICP, { page: 1, perPage: 25, relax: 0 }), (e: unknown) => isPeopleAuthError(e) && e.status === 402);
 });

@@ -1,29 +1,12 @@
 import assert from 'node:assert/strict';
-import { after, beforeEach, test } from 'node:test';
-import { closeDb } from '../db';
-import { deps as http, resetBreaker } from '../http';
+import { test } from 'node:test';
+import { resetBreaker } from '../http';
 import { JEAN_PROVIDER, JeanCreditError, apiBase, jeanConfigProblem, makeJean, resultsSource, type JeanDesign } from './jean';
+import { fakeFetch, useProviders } from './testkit';
 
-after(closeDb);
-beforeEach(async () => {
-  http.sleep = async () => {};
-  await resetBreaker(JEAN_PROVIDER);
-});
-
-function fakeFetch(answers: ({ status?: number; body: unknown } | Error)[]) {
-  const calls: { url: string; init: any }[] = [];
-  http.fetch = async (url: string, init: any) => {
-    calls.push({ url, init });
-    const a = answers.shift();
-    if (!a) throw new Error('the script ran out of answers');
-    if (a instanceof Error) throw a;
-    return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'content-type': 'application/json' } });
-  };
-  return { calls };
-}
+useProviders(JEAN_PROVIDER);
 
 const client = () => makeJean({ apiKey: 'jean_sk_test', baseUrl: 'https://jean.example/' });
-
 const design: JeanDesign = {
   title: 'Do groomers lose money to no-shows?',
   hypothesis: 'h',
@@ -42,19 +25,18 @@ test('the base address gains /api/v1 once; a missing setting is named, never its
 });
 
 test('create from a design posts the design with the bearer key and an idempotency key, and shapes the study', async () => {
-  const { calls } = fakeFetch([{ status: 201, body: { studyId: 's_1', title: 'T', status: 'draft', study: { id: 's_1', title: 'T', status: 'draft', interviewLink: null, url: 'https://jean.example/s/1' } } }]);
+  const study = { id: 's_1', title: 'T', status: 'draft', interviewLink: null, url: 'https://jean.example/s/1' };
+  const { seen } = fakeFetch([{ status: 201, body: { studyId: 's_1', title: 'T', status: 'draft', study } }]);
   const s = await client().createFromDesign(design, 'jean.study.create:st_1');
-  assert.equal(calls[0].url, 'https://jean.example/api/v1/studies/from-design');
-  assert.equal(calls[0].init.method, 'POST');
-  assert.equal(calls[0].init.headers.authorization, 'Bearer jean_sk_test');
-  assert.equal(calls[0].init.headers['idempotency-key'], 'jean.study.create:st_1');
-  assert.deepEqual(JSON.parse(calls[0].init.body).design, design);
-  assert.deepEqual(s, { id: 's_1', title: 'T', status: 'draft', interviewLink: null, url: 'https://jean.example/s/1' });
+  const { url, init, headers, body } = seen[0];
+  assert.deepEqual([url.href, init.method, headers.authorization, headers['idempotency-key']], ['https://jean.example/api/v1/studies/from-design', 'POST', 'Bearer jean_sk_test', 'jean.study.create:st_1']);
+  assert.deepEqual(body.design, design);
+  assert.deepEqual(s, study);
 });
 
 test('a 409 for credit is a JeanCreditError; another refusal names the problem and never the key', async () => {
   fakeFetch([{ status: 409, body: { title: 'Not enough credit', status: 409, code: 'insufficient_credit', priceMinor: 9000, availableMinor: 100 } }]);
-  await assert.rejects(client().quoteRecruiting('s_1', { places: 10 }), (e: unknown) => e instanceof JeanCreditError && e.priceMinor === 9000 && (e as JeanCreditError).definite);
+  await assert.rejects(client().quoteRecruiting('s_1', { places: 10 }), (e: unknown) => e instanceof JeanCreditError && e.priceMinor === 9000 && e.definite);
   fakeFetch([{ status: 400, body: { title: 'Bad design', status: 400, errors: [{ path: 'screener.0', message: 'needs two options' }] } }]);
   await assert.rejects(client().createFromDesign(design, 'k'), (e: Error) => /400/.test(e.message) && /screener\.0: needs two options/.test(e.message) && !e.message.includes('jean_sk_test'));
 });
@@ -62,23 +44,26 @@ test('a 409 for credit is a JeanCreditError; another refusal names the problem a
 test('a write is not repeated after a 5xx; a read is', async () => {
   const w = fakeFetch([{ status: 503, body: {} }]);
   await assert.rejects(client().launch('s_1', 'k'));
-  assert.equal(w.calls.length, 1);
+  assert.equal(w.seen.length, 1);
   await resetBreaker(JEAN_PROVIDER);
-  const r = fakeFetch([{ status: 503, body: {} }, { body: { billingOn: true, availableMinor: 45400, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null } }]);
-  const c = await client().credit();
-  assert.equal(r.calls.length, 2);
-  assert.deepEqual(c, { billingOn: true, availableMinor: 45400, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null });
+  const credit = { billingOn: true, availableMinor: 45400, heldMinor: 0, spentThisMonthMinor: 0, spendLimitMinor: null };
+  const r = fakeFetch([{ status: 503, body: {} }, { body: credit }]);
+  assert.deepEqual(await client().credit(), credit);
+  assert.equal(r.seen.length, 2);
 });
 
-test('check, estimate and the recruitment quote read Jean\'s shapes', async () => {
+test("check, estimate and the recruitment quote read Jean's shapes", async () => {
+  const options = [
+    { label: 'if you send the link yourself', places: 12, totalMinor: 0, fromCreditMinor: 0, notPriced: [] },
+    { label: 'if Jean recruits', places: 12, rewardMinor: 200, totalMinor: 3500, fromCreditMinor: 3500, notPriced: [] },
+  ];
   fakeFetch([
     { body: { problems: [{ code: 'x', severity: 'should-fix', place: 'Question 2', problem: 'Leading', todo: 'Reword it' }], counts: { 'stops-launch': 0, 'should-fix': 1, 'to-know': 0 }, length: { minutes: 9 } } },
-    { body: { estimate: { places: 12 }, options: [{ label: 'if you send the link yourself', places: 12, totalMinor: 0, fromCreditMinor: 0, notPriced: [] }, { label: 'if Jean recruits', places: 12, rewardMinor: 200, totalMinor: 3500, fromCreditMinor: 3500, notPriced: [] }] } },
+    { body: { estimate: { places: 12 }, options } },
     { body: { outcome: 'quoted', confirmationCode: 'ABC123', totalMinor: 3500, fromCreditMinor: 3500, credit: { availableMinor: 45400, coversThis: true } } },
   ]);
   const j = client();
-  const check = await j.check('s_1');
-  assert.deepEqual(check, { problems: [{ severity: 'should-fix', text: 'Question 2: Leading: Reword it' }], stopsLaunch: 0, shouldFix: 1, minutes: 9 });
+  assert.deepEqual(await j.check('s_1'), { problems: [{ severity: 'should-fix', text: 'Question 2: Leading: Reword it' }], stopsLaunch: 0, shouldFix: 1, minutes: 9 });
   const est = await j.estimate('s_1', 12);
   assert.equal(est.priceMinor, 3500);
   assert.match(est.basis, /12 people at \$2\.00/);
@@ -88,7 +73,7 @@ test('check, estimate and the recruitment quote read Jean\'s shapes', async () =
 
 test('answers page through every row of the kind asked for, and stop when Jean falls back to another kind', async () => {
   const row = (i: string, q: string) => ({ interviewId: i, participant: 'P-1', kind: 'people', passed: true, segments: {}, questionId: q, question: 'Q', questionKind: 'open', answer: 'A' });
-  const { calls } = fakeFetch([
+  const { seen } = fakeFetch([
     { body: { dataKind: 'people', rows: [row('i1', 'q1'), row('i1', 'q2')], nextOffset: 2 } },
     { body: { dataKind: 'people', rows: [row('i2', 'q1')], nextOffset: null } },
     { body: { dataKind: 'people', rows: [row('i3', 'q1')], nextOffset: null } },
@@ -97,20 +82,19 @@ test('answers page through every row of the kind asked for, and stop when Jean f
   const rows = await j.answers('s_1', 'people');
   assert.equal(rows.length, 3);
   assert.ok(!('participant' in rows[0]), 'the participant label is not kept');
-  assert.match(calls[1].url, /offset=2/);
-  assert.match(calls[0].url, /view=data/);
+  assert.equal(seen[0].url.searchParams.get('view'), 'data');
+  assert.equal(seen[1].url.searchParams.get('offset'), '2');
   assert.deepEqual(await j.answers('s_1', 'synthetic'), [], 'rows of people are never taken as synthetic');
 });
 
 test('results say whose interviews the themes came from; test scripts are neither real nor synthetic', async () => {
-  assert.equal(resultsSource('people'), 'people');
-  assert.equal(resultsSource('synthetic respondents'), 'synthetic');
-  assert.equal(resultsSource('test-script interviews'), null);
+  assert.deepEqual(['people', 'synthetic respondents', 'test-script interviews'].map(resultsSource), ['people', 'synthetic', null]);
+  const themes = [{ title: 'No-shows hurt', description: 'd', count: 4, of: 5, quotes: [{ label: 'P1', text: 'I lost two jobs last week', interviewId: 'i1' }] }];
   fakeFetch([
     {
       body: {
         status: 'running',
-        results: { n: 5, themes: [{ title: 'No-shows hurt', description: 'd', count: 4, of: 5, quotes: [{ label: 'P1', text: 'I lost two jobs last week', interviewId: 'i1' }] }], builtAt: '2026-11-29T00:00:00Z' },
+        results: { n: 5, themes, builtAt: '2026-11-29T00:00:00Z' },
         resultsFrom: { kind: 'people', syntheticRespondents: 0, testScripts: 0 },
         counts: { finished: 5, passed: 5, synthetic: 0 },
       },
