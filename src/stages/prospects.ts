@@ -1,18 +1,12 @@
-// Find people who match the active hypothesis's ICP. Search only: no emails
-// are revealed here (that happens in outreach, for exactly the people a batch
-// needs). If nobody is found, say so and pause; never invent a person.
+// Find people who match the active hypothesis's ICP. Search only: no emails are revealed here (outreach does that,
+// for exactly the people a batch needs). If nobody is found, say so and pause; never invent a person.
 //
-// People come from whichever provider is configured (src/tools/people.ts), and
-// each prospect is stored with the provider that found it as its source.
-//
-// The search is a read, so it needs no entry in the effects ledger. A person
-// is stored once however often the stage runs: the database allows one row per
-// test, provider and provider id, and the insert leaves an existing row alone.
-// On a provider that charges per person returned (Crustdata), the stage asks
-// only for as many as it still needs, leaves out the people it already has,
-// and records what the search cost.
-// A missing or refused key is a setting for a person to fix: the test pauses
-// with the reason instead of failing three times.
+// People come from whichever provider is configured (src/tools/people.ts); each prospect is stored with the
+// provider that found it as its source. The search is a read, so it needs no ledger entry. A person is stored once
+// however often the stage runs: one row per test, provider and provider id, and the insert leaves an existing row
+// alone. On a provider that charges per person returned (Crustdata), the stage asks only for as many as it still
+// needs, leaves out the people it already has, and records what the search cost. A missing or refused key is a
+// setting for a person to fix: the test pauses with the reason instead of failing three times.
 
 import { all, count, insertIfAbsent, isSuppressed, newId, now } from '../db';
 import type { ApolloClient } from '../tools/apollo';
@@ -48,6 +42,12 @@ const LABEL: Record<string, string> = { apollo: 'Apollo', crustdata: 'Crustdata'
 /** A profile address without its scheme, "www." and last slash, so the same person reads the same from any provider. */
 const profileKey = (url: string) => url.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 
+/** Search does not return emails; if a record ever carries one, it is checked against the suppression list. */
+function emailOf(p: FoundPerson): string | null {
+  const e = (p.raw as { email?: unknown } | null)?.email;
+  return typeof e === 'string' && e.includes('@') && !e.includes('email_not_unlocked') ? e.toLowerCase() : null;
+}
+
 export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
   const deps = { ...defaults, ...over };
   if (!over.people && over.apollo) deps.people = makePeople({ apollo: over.apollo, crustdata: makeCrustdata({ apiKey: '' }), prefer: 'apollo' });
@@ -68,19 +68,12 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
       };
     }
     const label = LABEL[provider] ?? provider;
-
     const usOnly = hypothesis.icp.locations.length > 0 && hypothesis.icp.locations.every((l) => /^(united states|usa|us)$/i.test(l.trim()));
 
-    // The target is how many people should be waiting, not how many to add: a run that
-    // follows one that died part way only tops the list up.
+    // The target is how many should be waiting, not how many to add: a run after one that died part way only tops up.
     const need = Math.max(0, deps.target - (await waiting()));
-    let stored = 0;
-    let seen = 0;
-    let skippedKnown = 0;
-    let skippedNoEmail = 0;
-    let skippedSuppressed = 0;
+    let [stored, seen, skippedKnown, skippedNoEmail, skippedSuppressed, credits] = [0, 0, 0, 0, 0, 0];
     let usedLevel: RelaxLevel = 0;
-    let credits = 0;
     const tried: string[] = [];
 
     /** Has this person, by profile address, already been stored for this test from another provider? */
@@ -111,46 +104,41 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
         for (let page = 1; page <= deps.maxPages && stored < need; page++) {
           const perPage = deps.people.pageSize?.(need - stored) ?? 100;
           const res = await deps.people.search(hypothesis.icp, { page, perPage, relax: level, exclude });
+          const skipped = res.skipped ?? 0;
           if (page === 1) ctx.log(`${label} says ${res.total} people fit`);
           if (res.creditsUsed) {
             credits += res.creditsUsed;
             ctx.log(`${label} search, page ${page}: ${res.people.length} people returned, ${res.creditsUsed} credits`);
           }
           if (res.costUsd && res.costUsd > 0) await ctx.addCost(res.costUsd, `${label} people search, ${res.creditsUsed ?? 0} credits`);
-          seen += res.people.length + (res.skipped ?? 0);
-          skippedNoEmail += res.skipped ?? 0;
-          if (!res.people.length && !res.skipped) break;
+          seen += res.people.length + skipped;
+          skippedNoEmail += skipped;
+          if (!res.people.length && !skipped) break;
           for (const p of res.people) {
             if (stored >= need) break;
             if (!p.sourceId) continue;
             const email = emailOf(p);
-            if (email && (await isSuppressed(email, test.workspace_id))) { skippedSuppressed++; continue; }
-            if (await knownElsewhere(p)) { skippedKnown++; continue; }
+            if (email && (await isSuppressed(email, test.workspace_id))) {
+              skippedSuppressed++;
+              continue;
+            }
+            if (await knownElsewhere(p)) {
+              skippedKnown++;
+              continue;
+            }
             // A person the search returned for a United States only filter is in the United States; say where that came from.
-            const country = p.country ?? (usOnly ? 'United States' : null);
+            const countryFrom = p.country ? p.source : usOnly ? 'search filter (United States only)' : null;
             const row: Prospect = {
-              id: newId('p'),
-              test_id: test.id,
-              hypothesis_id: hypothesis.id,
-              name: p.name,
-              first_name: p.firstName,
-              title: p.title,
-              company: p.company,
-              domain: p.domain,
-              email: null,
-              linkedin_url: p.linkedinUrl,
-              country,
-              source: p.source,
-              source_id: p.sourceId,
-              status: 'found',
-              raw_json: JSON.stringify({ person: p.raw, country_from: p.country ? p.source : usOnly ? 'search filter (United States only)' : null, search: RELAX_NOTE[level] }),
-              created_at: now(),
+              id: newId('p'), test_id: test.id, hypothesis_id: hypothesis.id, name: p.name, first_name: p.firstName, title: p.title, company: p.company,
+              domain: p.domain, email: null, linkedin_url: p.linkedinUrl, country: p.country ?? (usOnly ? 'United States' : null), source: p.source,
+              source_id: p.sourceId, status: 'found', created_at: now(),
+              raw_json: JSON.stringify({ person: p.raw, country_from: countryFrom, search: RELAX_NOTE[level] }),
             };
             // One row per person per test (unique on test, source, source id): a second run changes nothing.
             if (await insertIfAbsent('prospects', row)) stored++;
             else skippedKnown++;
           }
-          if (!(res.more ?? res.people.length + (res.skipped ?? 0) >= perPage)) break;
+          if (!(res.more ?? res.people.length + skipped >= perPage)) break;
         }
       }
     } catch (err) {
@@ -160,7 +148,8 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
     }
 
     ctx.log(
-      `${seen} people read, ${stored} stored, ${skippedKnown} already known, ${skippedNoEmail} with no email on file, ${skippedSuppressed} suppressed${credits ? `, about ${Math.round(credits * 100) / 100} ${label} credits spent on the search` : ''}`,
+      `${seen} people read, ${stored} stored, ${skippedKnown} already known, ${skippedNoEmail} with no email on file, ${skippedSuppressed} suppressed` +
+        (credits ? `, about ${Math.round(credits * 100) / 100} ${label} credits spent on the search` : ''),
     );
 
     const ready = await waiting();
@@ -175,17 +164,8 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
     }
 
     const how = usedLevel === 0 ? '' : ` The full ICP found too few, so the search was widened to ${RELAX_NOTE[usedLevel]}.`;
-    return {
-      next: 'outreach',
-      summary: `Found ${stored} new prospects for "${hypothesis.icp.summary}" on ${label}; ${ready} are waiting for outreach. No emails revealed yet.${how}`,
-    };
+    return { next: 'outreach', summary: `Found ${stored} new prospects for "${hypothesis.icp.summary}" on ${label}; ${ready} are waiting for outreach. No emails revealed yet.${how}` };
   };
-}
-
-/** Search does not return emails; if a record ever carries one, it is checked against the suppression list. */
-function emailOf(p: FoundPerson): string | null {
-  const e = (p.raw as { email?: unknown } | null)?.email;
-  return typeof e === 'string' && e.includes('@') && !e.includes('email_not_unlocked') ? e.toLowerCase() : null;
 }
 
 export const prospects = makeProspects();

@@ -1,10 +1,7 @@
-// Pause every Instantly campaign Pivot switched on. Called by `pivot stop`
-// right after the stop switch is set: the switch keeps Pivot from starting
-// anything new, and this stops what Instantly is already sending.
-//
-// The campaigns are read from the effects ledger (every activation Pivot ever
-// made is a row there). Each pause goes through request() (in the Instantly
-// client) and effect(). Pausing is safe to repeat.
+// Pause every Instantly campaign Pivot switched on. Called by `pivot stop` right after the stop switch is set:
+// the switch keeps Pivot from starting anything new, and this stops what Instantly is already sending. The
+// campaigns come from the effects ledger (every activation is a row there); each pause goes through request()
+// (in the Instantly client) and effect(). Pausing is safe to repeat.
 
 import { all } from './db';
 import { effect } from './effects';
@@ -45,13 +42,10 @@ export async function activatedCampaigns(): Promise<Activated[]> {
 }
 
 /**
- * Pause, at Instantly, every campaign Pivot created and activated.
- *
- * The ledger key is the campaign, the day, and how many times Pivot has
- * switched that campaign on: calling this again the same day does not call
- * Instantly again for a campaign already paused, but a campaign switched on
- * again since (sending was allowed, a batch went, and now it is stopped once
- * more) has a new key and is paused again. A failed pause is always retried.
+ * Pause, at Instantly, every campaign Pivot created and activated. The ledger key is the campaign, the day, and
+ * how many times Pivot has switched it on: a second call the same day does not call Instantly again for a
+ * campaign already paused, but one switched on again since has a new key and is paused again. A failed pause is
+ * always retried.
  */
 export async function pauseActiveCampaigns(deps: { instantly?: InstantlyClient; now?: () => Date } = {}): Promise<PauseResult> {
   const client = deps.instantly ?? defaultInstantly;
@@ -69,8 +63,7 @@ export async function pauseActiveCampaigns(deps: { instantly?: InstantlyClient; 
           provider: 'instantly',
           testId: c.test_id,
           request: { campaignId: c.campaign, why: 'stop switch' },
-          // Pausing a paused campaign changes nothing, so an unanswered call is simply made again.
-          repeatable: true,
+          repeatable: true, // pausing a paused campaign changes nothing, so an unanswered call is simply made again
         },
         async () => (await client.pauseCampaign(c.campaign), { paused: true }),
       );
