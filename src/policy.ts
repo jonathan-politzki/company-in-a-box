@@ -1,30 +1,20 @@
-// Earned automatic approval. At thousands of tests a person cannot approve
-// every batch, so a class of batch can earn the right to go without one.
-// Ported from the owner's engine: the autonomy bar and the control arm
-// (platform/core/engine/control.mjs), the rule that an automatic send needs
-// standing (sending.mjs), and the send breaker that only a person's later
-// approvals can close again (breakers.mjs).
+// Earned automatic approval. At thousands of tests a person cannot approve every batch, so a class of batch
+// can earn the right to go without one. Ported from the owner's engine: the autonomy bar and control arm
+// (platform/core/engine/control.mjs), the rule that an automatic send needs standing (sending.mjs), and the
+// send breaker that only a person's later approvals can close again (breakers.mjs).
 //
 // The rules:
-//   - OFF unless PIVOT_AUTO_APPROVE=earned. Off, nothing here decides anything:
-//     every batch is held for a person.
-//   - A class is the version of the outreach playbook that drafted the batch
-//     (the hash of the outreach playbook in force). A changed playbook starts from nothing.
-//   - A class has earned it when at least N batches of the class were approved
-//     by a person, sent, had their signal window close, and came back clean:
-//     no governor trip, and bounce and opt-out rates under the governor's limits.
-//   - A fixed share of batches is still held for a person as a control, chosen
-//     by a hash of the approval, never by chance, so the same batch always
-//     lands on the same side. The batches a person approves there keep the
-//     evidence fresh.
-//   - Any rejection of a batch of the class, and any governor trip in a test
-//     that sent one, revokes it: only batches a person approves after that
-//     moment count, so the class has to earn it again from zero.
+//   - OFF unless PIVOT_AUTO_APPROVE=earned. Off, nothing here decides anything: every batch waits for a person.
+//   - A class is the hash of the outreach playbook in force that drafted the batch. A changed playbook starts from nothing.
+//   - A class has earned it when at least N batches of it were approved by a person, sent, had their signal
+//     window close, and came back clean: no governor trip, bounce and opt-out rates under the governor's limits.
+//   - A fixed share of batches is still held for a person as a control, chosen by a hash of the approval (never
+//     by chance), so the same batch always lands on the same side. Those a person approves keep the evidence fresh.
+//   - Any rejection of a batch of the class, and any governor trip in a test that sent one, revokes it: only
+//     batches a person approves after that moment count.
 //
-// Standing is computed from the approvals and messages tables every time; no
-// state is kept that could drift from what actually happened. An automatic
-// decision is recorded through decide() in gate.ts with this policy's id, so
-// the audit trail shows who decided.
+// Standing is computed from the approvals and messages tables every time; no state is kept that could drift.
+// An automatic decision goes through decide() in gate.ts with this policy's id, so the audit trail shows who decided.
 
 import { createHash } from 'node:crypto';
 import { config } from './config';
@@ -72,19 +62,14 @@ export function policySettings(over: Partial<PolicySettings> = {}): PolicySettin
   };
 }
 
-/**
- * The class of the batches the outreach stage files now: the outreach playbook
- * in force today (the newest approved version, or the shipped file). An
- * approved change to the playbook is a new class, which starts from nothing.
- */
+/** The class of the batches outreach files now: the playbook in force today. An approved change is a new class. */
 export async function batchClass(playbook = 'outreach'): Promise<string> {
   return `${playbook}:${createHash('sha256').update(await currentPlaybook(playbook)).digest('hex').slice(0, 16)}`;
 }
 
 /** Whether a batch is held as a control: the first four bytes of a hash, against the share. Repeatable. */
 export function inControl(approvalId: string, cls: string, share: number): boolean {
-  if (!(share > 0)) return false;
-  return createHash('sha256').update(`control|${cls}|${approvalId}`).digest().readUInt32BE(0) / 2 ** 32 < share;
+  return share > 0 && createHash('sha256').update(`control|${cls}|${approvalId}`).digest().readUInt32BE(0) / 2 ** 32 < share;
 }
 
 export interface Standing {
@@ -104,23 +89,21 @@ export interface Standing {
   line: string;
 }
 
-interface BatchRow {
+interface Counts {
+  sent: number;
+  bounces: number;
+  stops: number;
+}
+interface BatchRow extends Counts {
   id: string;
   test_id: string | null;
   status: 'pending' | 'approved' | 'rejected';
   decided_by: string | null;
   decided_at: string | null;
-  sent: number;
   last_sent: string | null;
-  bounces: number;
-  stops: number;
 }
-
-interface TestRow {
+interface TestRow extends Counts {
   test_id: string;
-  sent: number;
-  bounces: number;
-  stops: number;
   last_safety: string | null;
 }
 
@@ -128,6 +111,7 @@ interface TestRow {
 const LOOKBACK = 500;
 
 const pct = (n: number, of: number) => (of ? `${((100 * n) / of).toFixed(1)}%` : 'none');
+const sum = (rows: Counts[], k: keyof Counts) => rows.reduce((n, r) => n + Number(r[k]), 0);
 
 /** Where a class stands against the bar, counted from what was approved, sent and came back. */
 export async function classStanding(cls: string, workspaceId = 'ws_default', opts: { now?: Date; settings?: Partial<PolicySettings> } = {}): Promise<Standing> {
@@ -136,15 +120,14 @@ export async function classStanding(cls: string, workspaceId = 'ws_default', opt
 
   // The emails of a batch that were really sent, and how many of the people they went to bounced or opted out.
   const SENT = "m.test_id = a.test_id AND m.direction = 'out' AND m.status = 'sent' AND m.id IN (SELECT jsonb_array_elements_text(a.payload_json::jsonb -> 'messageIds'))";
-  const back = (cls2: string) =>
-    `(SELECT COUNT(DISTINCT r.prospect_id)::int FROM messages r WHERE r.test_id = a.test_id AND r.direction = 'in' AND r.classification = '${cls2}'
+  const back = (c: string) =>
+    `(SELECT COUNT(DISTINCT r.prospect_id)::int FROM messages r WHERE r.test_id = a.test_id AND r.direction = 'in' AND r.classification = '${c}'
         AND r.prospect_id IN (SELECT m.prospect_id FROM messages m WHERE ${SENT}))`;
   const batches = await all<BatchRow>(
     `SELECT a.id, a.test_id, a.status, a.decided_by, a.decided_at,
             (SELECT COUNT(*)::int FROM messages m WHERE ${SENT}) AS sent,
             (SELECT MAX(m.sent_at) FROM messages m WHERE ${SENT}) AS last_sent,
-            ${back('bounce')} AS bounces,
-            ${back('unsubscribe')} AS stops
+            ${back('bounce')} AS bounces, ${back('unsubscribe')} AS stops
      FROM approvals a
      WHERE a.workspace_id = ? AND a.kind = 'send_batch' AND a.payload_json::jsonb ->> 'policyClass' = ?
      ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
@@ -155,54 +138,40 @@ export async function classStanding(cls: string, workspaceId = 'ws_default', opt
 
   // The governor works per test. A test it would stop, having sent a batch of this class, counts against the class.
   const testIds = [...new Set(batches.filter((b) => b.test_id && b.sent > 0).map((b) => b.test_id!))];
+  const people = (c: string) => `(COUNT(DISTINCT COALESCE(m.prospect_id, m.id)) FILTER (WHERE m.direction = 'in' AND m.classification = '${c}'))::int`;
   const tests = testIds.length
     ? await all<TestRow>(
-        `SELECT m.test_id,
-                (COUNT(*) FILTER (WHERE m.direction = 'out' AND m.status = 'sent'))::int AS sent,
-                (COUNT(DISTINCT COALESCE(m.prospect_id, m.id)) FILTER (WHERE m.direction = 'in' AND m.classification = 'bounce'))::int AS bounces,
-                (COUNT(DISTINCT COALESCE(m.prospect_id, m.id)) FILTER (WHERE m.direction = 'in' AND m.classification = 'unsubscribe'))::int AS stops,
+        `SELECT m.test_id, (COUNT(*) FILTER (WHERE m.direction = 'out' AND m.status = 'sent'))::int AS sent,
+                ${people('bounce')} AS bounces, ${people('unsubscribe')} AS stops,
                 MAX(m.created_at) FILTER (WHERE m.direction = 'in' AND m.classification IN ('bounce', 'unsubscribe')) AS last_safety
          FROM messages m WHERE m.test_id IN (${testIds.map(() => '?').join(', ')}) GROUP BY m.test_id`,
         ...testIds,
       )
     : [];
 
-  const rev: { at: string | null; why: string | null } = { at: null, why: null };
+  let revokedAt: string | null = null;
+  let revokedWhy: string | null = null;
   const revoke = (at: string | null, why: string) => {
     const t = at ?? now.toISOString();
-    if (!rev.at || t > rev.at) {
-      rev.at = t;
-      rev.why = why;
-    }
+    if (!revokedAt || t > revokedAt) [revokedAt, revokedWhy] = [t, why];
   };
   const tripped = new Set<string>();
   for (const t of tests) {
     const trips = governorTrips({ sent: Number(t.sent), bounces: Number(t.bounces), stops: Number(t.stops) });
-    if (trips.length) {
-      tripped.add(t.test_id);
-      revoke(t.last_safety, `the governor's limits were passed in test ${t.test_id}: ${trips.join('; ')}`);
-    }
+    if (!trips.length) continue;
+    tripped.add(t.test_id);
+    revoke(t.last_safety, `the governor's limits were passed in test ${t.test_id}: ${trips.join('; ')}`);
   }
   for (const b of batches) if (b.status === 'rejected') revoke(b.decided_at, `a person rejected batch ${b.id}`);
 
   const cutoff = new Date(now.getTime() - s.maturityHours * 3_600_000).toISOString();
-  const revokedAt = rev.at;
-  const revokedWhy = rev.why;
   const since = revokedAt ?? '';
   const counted = batches.filter(
     (b) =>
-      b.status === 'approved' &&
-      b.decided_by === 'person' &&
-      (b.decided_at ?? '') > since &&
-      b.sent > 0 &&
-      !!b.last_sent &&
-      b.last_sent <= cutoff &&
-      b.stops < STOP_LIMIT &&
-      !(b.test_id && tripped.has(b.test_id)),
+      b.status === 'approved' && b.decided_by === 'person' && (b.decided_at ?? '') > since && b.sent > 0 &&
+      !!b.last_sent && b.last_sent <= cutoff && b.stops < STOP_LIMIT && !(b.test_id && tripped.has(b.test_id)),
   );
-  const sent = counted.reduce((n, b) => n + Number(b.sent), 0);
-  const bounces = counted.reduce((n, b) => n + Number(b.bounces), 0);
-  const stops = counted.reduce((n, b) => n + Number(b.stops), 0);
+  const [sent, bounces, stops] = [sum(counted, 'sent'), sum(counted, 'bounces'), sum(counted, 'stops')];
 
   const short: string[] = [];
   if (counted.length < s.minBatches) {
@@ -213,16 +182,7 @@ export async function classStanding(cls: string, workspaceId = 'ws_default', opt
 
   const earned = !short.length;
   return {
-    class: cls,
-    earned,
-    cleanBatches: counted.length,
-    needed: s.minBatches,
-    sent,
-    bounces,
-    stops,
-    revokedAt,
-    revokedWhy,
-    short,
+    class: cls, earned, cleanBatches: counted.length, needed: s.minBatches, sent, bounces, stops, revokedAt, revokedWhy, short,
     line:
       `${cls}: ${counted.length} of ${s.minBatches} clean batches approved by a person (${sent} emails, ${bounces} bounced, ${stops} opted out); ` +
       `${earned ? 'earned' : `not earned (${short.join('; ')})`}${revokedAt ? `; last revoked ${revokedAt}: ${revokedWhy}` : ''}`,
@@ -239,21 +199,26 @@ export interface PolicyDecision {
   standing?: Standing;
 }
 
+const held = (reason: string, standing?: Standing): PolicyDecision => ({ approved: false, by: null, reason, standing });
+const alreadyDecided = (a: { status: string; decided_by: string | null }, standing?: Standing): PolicyDecision => ({
+  approved: a.status === 'approved',
+  by: a.decided_by,
+  reason: `already ${a.status} by ${a.decided_by ?? 'someone'}`,
+  standing,
+});
+
 /**
- * The one function the outreach stage calls after it files a send_batch
- * approval. It either approves the batch through decide(), as this policy, or
- * leaves it exactly as it is for a person. Safe to call again for the same
+ * The one function outreach calls after it files a send_batch approval. It either approves the batch through
+ * decide(), as this policy, or leaves it exactly as it is for a person. Safe to call again for the same
  * approval: the choice is the same every time, and only one decision wins.
  */
 export async function considerAutoApproval(approvalId: string, opts: { now?: Date; settings?: Partial<PolicySettings> } = {}): Promise<PolicyDecision> {
   const s = policySettings(opts.settings);
-  if (s.mode !== 'earned') return { approved: false, by: null, reason: 'automatic approval is off (PIVOT_AUTO_APPROVE is not "earned"); held for a person' };
+  if (s.mode !== 'earned') return held('automatic approval is off (PIVOT_AUTO_APPROVE is not "earned"); held for a person');
 
   const approval = await getApproval(approvalId);
-  if (!approval || approval.kind !== 'send_batch') return { approved: false, by: null, reason: 'not a send batch' };
-  if (approval.status !== 'pending') {
-    return { approved: approval.status === 'approved', by: approval.decided_by, reason: `already ${approval.status} by ${approval.decided_by ?? 'someone'}` };
-  }
+  if (!approval || approval.kind !== 'send_batch') return held('not a send batch');
+  if (approval.status !== 'pending') return alreadyDecided(approval);
 
   let cls: string | undefined;
   try {
@@ -261,12 +226,12 @@ export async function considerAutoApproval(approvalId: string, opts: { now?: Dat
   } catch {
     cls = undefined;
   }
-  if (!cls) return { approved: false, by: null, reason: 'the batch names no class, so nothing vouches for it; held for a person' };
+  if (!cls) return held('the batch names no class, so nothing vouches for it; held for a person');
 
   const standing = await classStanding(cls, approval.workspace_id, opts);
-  if (!standing.earned) return { approved: false, by: null, reason: `held for a person: ${standing.line}`, standing };
+  if (!standing.earned) return held(`held for a person: ${standing.line}`, standing);
   if (inControl(approval.id, cls, s.controlShare)) {
-    return { approved: false, by: null, reason: `held for a person as a control (${Math.round(s.controlShare * 100)}% of batches of an earned class are)`, standing };
+    return held(`held for a person as a control (${Math.round(s.controlShare * 100)}% of batches of an earned class are)`, standing);
   }
 
   const note = `Approved by ${POLICY_ID}: ${standing.cleanBatches} clean batches of ${cls} were approved by a person (${standing.sent} emails, ${standing.bounces} bounced, ${standing.stops} opted out).`;
@@ -275,9 +240,7 @@ export async function considerAutoApproval(approvalId: string, opts: { now?: Dat
   } catch (err) {
     // A person decided in the same moment. Theirs stands.
     const after = await getApproval(approval.id);
-    if (after && after.status !== 'pending') {
-      return { approved: after.status === 'approved', by: after.decided_by, reason: `already ${after.status} by ${after.decided_by ?? 'someone'}`, standing };
-    }
+    if (after && after.status !== 'pending') return alreadyDecided(after, standing);
     throw err;
   }
   log.info('batch approved by policy', { approval: approval.id, test: approval.test_id, policy: POLICY_ID, class: cls, cleanBatches: standing.cleanBatches });

@@ -1,13 +1,9 @@
-// Collect what came back: replies, bounces and unsubscribes from this test's
-// Instantly campaigns. Everything read here goes in through ingestInbound()
-// in src/replies.ts, the same door a webhook uses, so an event is stored once
-// however often it is read or delivered. A safety governor pauses the test
-// when the bounces or opt-outs say the outreach is doing harm, and pauses the
-// test's own mailbox with it: each test sends from its own domain, so the
-// damage stays on the one domain that earned it.
-//
-// Safe to run again at any point: reading changes nothing outside, storing is
-// idempotent, and pausing a campaign goes through the effects ledger.
+// Collect what came back: replies, bounces and unsubscribes from this test's Instantly campaigns. Everything read
+// here goes in through ingestInbound() in src/replies.ts, the same door a webhook uses, so an event is stored once
+// however often it is read or delivered. A safety governor pauses the test when bounces or opt-outs say the
+// outreach is doing harm, and pauses the test's own mailbox with it, so the damage stays on the one domain that
+// earned it. Safe to run again at any point: reading changes nothing outside, storing is idempotent, and pausing
+// a campaign goes through the effects ledger.
 
 import { count, one } from '../db';
 import { effect } from '../effects';
@@ -18,9 +14,6 @@ import { pauseIdentityOfTest } from '../senders';
 import { InstantlyAuthError, instantly as defaultInstantly, type InstantlyClient } from '../tools/instantly';
 import type { ReplyClass, StageFn } from '../types';
 import { campaignIdsOf } from './send';
-
-export { REPLY_CLOSE, REPLY_OPEN, asksToStop, delimitReply, ownWords } from '../replies';
-export { BOUNCE_LIMIT, BOUNCE_MIN_SENT, GOVERNOR_SUMMARY, STOP_LIMIT, governorTrips } from '../guards';
 
 export interface SignalDeps {
   instantly: InstantlyClient;
@@ -44,33 +37,27 @@ export function makeSignal(over: Partial<SignalDeps> = {}): StageFn {
     const { test } = ctx;
     const s = outboundSettings(deps.settings);
     const nowMs = deps.now().getTime();
+    const opts = { ctx, generateJson: deps.generateJson };
 
     const sentCount = () => count("SELECT COUNT(*)::int AS n FROM messages WHERE test_id = ? AND direction = 'out' AND status = 'sent'", test.id);
-    if (!(await sentCount())) {
-      return { next: 'learn', summary: 'Nothing was sent in this test, so there are no replies to wait for.' };
-    }
+    if (!(await sentCount())) return { next: 'learn', summary: 'Nothing was sent in this test, so there are no replies to wait for.' };
 
-    const reading = s.sendMode === 'instantly' && deps.instantly.configured;
-    if (s.sendMode === 'instantly' && !deps.instantly.configured) ctx.log('INSTANTLY_API_KEY is not set, so replies could not be read.');
-    const campaigns = reading ? await campaignIdsOf(test.id) : [];
+    const live = s.sendMode === 'instantly';
+    if (live && !deps.instantly.configured) ctx.log('INSTANTLY_API_KEY is not set, so replies could not be read.');
+    const campaigns = live && deps.instantly.configured ? await campaignIdsOf(test.id) : [];
 
     let newReplies = 0;
     try {
       for (const campaignId of campaigns) {
-        for (const reply of await deps.instantly.listReplies(campaignId)) {
-          const r = await ingestInbound(
-            { provider: 'instantly', externalId: reply.id, kind: 'reply', fromEmail: reply.lead, campaignId, subject: reply.subject, body: reply.text, receivedAt: reply.at ?? undefined, isAutoReply: reply.isAutoReply },
-            { ctx, generateJson: deps.generateJson },
-          );
-          if (r.stored) newReplies++;
+        for (const r of await deps.instantly.listReplies(campaignId)) {
+          const input = { provider: 'instantly', externalId: r.id, kind: 'reply', fromEmail: r.lead, campaignId, subject: r.subject, body: r.text, receivedAt: r.at ?? undefined, isAutoReply: r.isAutoReply } as const;
+          if ((await ingestInbound(input, opts)).stored) newReplies++;
         }
         // Bounces and unsubscribes Instantly knows about, whether or not an email came back.
         for (const lead of await deps.instantly.listLeadStatuses(campaignId)) {
           if (lead.state !== 'bounced' && lead.state !== 'unsubscribed') continue;
-          await ingestInbound(
-            { provider: 'instantly', externalId: `instantly-${lead.state}:${campaignId}:${lead.email}`, kind: lead.state === 'bounced' ? 'bounce' : 'unsubscribe', fromEmail: lead.email, campaignId },
-            { ctx, generateJson: deps.generateJson },
-          );
+          const kind = lead.state === 'bounced' ? 'bounce' : 'unsubscribe';
+          await ingestInbound({ provider: 'instantly', externalId: `instantly-${lead.state}:${campaignId}:${lead.email}`, kind, fromEmail: lead.email, campaignId }, opts);
         }
       }
     } catch (err) {
@@ -87,8 +74,7 @@ export function makeSignal(over: Partial<SignalDeps> = {}): StageFn {
     const trips = governorTrips({ sent, bounces, stops });
     if (trips.length) {
       // Only something new trips it, so a person who has looked and resumed is not paused again by the same events.
-      // "New" is anything stored since the run in which the governor last stopped this test was committed,
-      // whether polled here or delivered by webhook.
+      // "New" is anything stored (polled or by webhook) since the run in which the governor last stopped this test was committed.
       const lastTrip = (
         await one<{ t: string | null }>("SELECT MAX(ended_at) AS t FROM runs WHERE test_id = ? AND stage = 'signal' AND status = 'ok' AND summary LIKE ?", test.id, `${GOVERNOR_SUMMARY}%`)
       )?.t;
@@ -135,12 +121,8 @@ export function makeSignal(over: Partial<SignalDeps> = {}): StageFn {
     );
     const tally = `${newReplies} new repl${newReplies === 1 ? 'y' : 'ies'}; ${sent} sent, ${bounces} bounced, ${stops} opted out`;
 
-    if (hours >= s.signalWindowHours) {
-      return { next: 'learn', summary: `The ${s.signalWindowHours} hour window has closed (${tally}).` };
-    }
-    if (waitingOn === 0) {
-      return { next: 'learn', summary: `Everyone written to has answered, bounced or opted out (${tally}).` };
-    }
+    if (hours >= s.signalWindowHours) return { next: 'learn', summary: `The ${s.signalWindowHours} hour window has closed (${tally}).` };
+    if (waitingOn === 0) return { next: 'learn', summary: `Everyone written to has answered, bounced or opted out (${tally}).` };
     return {
       next: 'signal',
       summary: `Still listening: ${tally}; ${waitingOn} people have not answered, ${Math.max(0, Math.round(s.signalWindowHours - hours))} hours left.`,

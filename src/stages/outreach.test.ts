@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, count, one, run, suppress } from '../db';
+import { all, closeDb, count, one, run, suppress } from '../db';
 import { EffectInFlightError, UncertainEffectError, resolveEffect } from '../effects';
 import { decide, pendingApprovals } from '../gate';
 import { OPT_OUT } from '../guards';
@@ -8,33 +8,42 @@ import { trackedUrl } from '../links';
 import { batchClass, type BatchPayload } from '../policy';
 import { ApolloAuthError } from '../tools/apollo';
 import type { SenderProfile } from '../sender';
-import type { Approval, Message, Variant } from '../types';
+import type { Approval, Message, Test, Variant } from '../types';
 import { makeOutreach, senderProblems } from './outreach';
-import { ADDRESS, SETTINGS, ctxFor, fakeApollo, fakeGenerate, goodDrafts, httpLike, prospectRow, seedPage, seedProspects, seedTest } from './outbound-testkit';
-import { closeDb as closeDbAfterTests } from '../db';
+import { ADDRESS, SETTINGS, ctxFor, fakeApollo, fakeGenerate, goodDrafts, httpLike, prospectRow, seedPage, seedProspects, seedTest, type FakeGenerate } from './outbound-testkit';
 
-// Close the database when the file is done, so the process exits at once.
-after(() => closeDbAfterTests());
+after(() => closeDb());
 
 const variantsOf = (testId: string) => all<Variant>('SELECT * FROM variants WHERE test_id = ? ORDER BY created_at, label', testId);
 const held = (testId: string) => all<Message>("SELECT * FROM messages WHERE test_id = ? AND direction = 'out' AND status = 'held' ORDER BY created_at, id", testId);
 const approvalsOf = (testId: string) => all<Approval>('SELECT * FROM approvals WHERE test_id = ? ORDER BY created_at, id', testId);
+const payloadOf = (a: Approval) => JSON.parse(a.payload_json) as BatchPayload;
 const drafts = () => fakeGenerate(({ input }) => goodDrafts(input.angles, input.has_page));
 const never = async () => ({ approved: false, reason: 'off' });
+type Deps = Parameters<typeof makeOutreach>[0];
+/** The stage with a fake Apollo, honest drafts and the test settings, unless told otherwise. */
+const stageWith = (over: Deps = {}) => makeOutreach({ apollo: fakeApollo(), generateJson: drafts().fn, settings: SETTINGS, ...over });
+const runOn = async (t: Test, over: Deps = {}) => stageWith(over)(await ctxFor(t));
+/** A test with its hypothesis and `n` prospects waiting. */
+const seeded = async (angles: number, n: number) => {
+  const { test: t, hypothesis } = await seedTest(angles);
+  return { t, hypothesis, people: await seedProspects(t, hypothesis, n) };
+};
+const revealsPerPerson = (apollo: ReturnType<typeof fakeApollo>) => {
+  const per = new Map<string, number>();
+  for (const r of apollo.reveals.flat()) per.set(r.id, (per.get(r.id) ?? 0) + 1);
+  return [...per.values()];
+};
 
 test('drafts one variant per angle and holds a fully rendered email per prospect for approval', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
+  const { t, hypothesis, people } = await seeded(2, 6);
   const page = await seedPage(t, hypothesis);
-  const people = await seedProspects(t, hypothesis, 6);
   const apollo = fakeApollo();
   const gen = drafts();
-  const res = await makeOutreach({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 4 } })(await ctxFor(t));
+  const res = await runOn(t, { apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 4 } });
 
   assert.equal(res.next, 'awaiting_approval');
-  assert.equal(gen.calls.length, 1);
-  assert.equal(gen.calls[0].playbook, 'outreach');
-  assert.equal(gen.calls[0].input.has_page, true);
-
+  assert.deepEqual(gen.calls.map((c) => [c.playbook, c.input.has_page]), [['outreach', true]]);
   const vs = await variantsOf(t.id);
   assert.deepEqual(vs.map((v) => [v.label, v.angle, v.status]), [['A', 'time', 'draft'], ['B', 'quality', 'draft']]);
 
@@ -53,35 +62,29 @@ test('drafts one variant per angle and holds a fully rendered email per prospect
     assert.equal(p.status, 'queued');
     assert.ok(p.email);
     assert.ok(m.body.startsWith(`Hi ${p.first_name},`));
-    assert.ok(m.body.includes(p.company!));
+    assert.ok(m.body.includes(p.company!) && m.body.includes('Sam Founder') && m.body.includes(OPT_OUT));
     assert.ok(m.body.includes(trackedUrl(m.id, SETTINGS.publicBaseUrl)), 'its own tracked link');
-    assert.ok(m.body.includes('Sam Founder'));
-    assert.ok(m.body.includes(OPT_OUT));
     assert.ok(m.body.trimEnd().endsWith(ADDRESS));
     assert.doesNotMatch(m.body, /\{\{/);
   }
-  let stillFound = 0;
-  for (const p of people) if ((await prospectRow(p.id)).status === 'found') stillFound++;
-  assert.equal(stillFound, 2);
+  const statuses = await Promise.all(people.map(async (p) => (await prospectRow(p.id)).status));
+  assert.equal(statuses.filter((s) => s === 'found').length, 2);
 
   const [approval] = await pendingApprovals(t.id);
   assert.equal(approval.kind, 'send_batch');
   assert.equal(approval.workspace_id, t.workspace_id);
-  const payload = JSON.parse(approval.payload_json) as BatchPayload;
+  const payload = payloadOf(approval);
   assert.deepEqual([...payload.messageIds].sort(), msgs.map((m) => m.id).sort());
   assert.deepEqual(payload.variantIds, vs.map((v) => v.id));
   assert.equal(payload.pageId, page.id);
   assert.equal(payload.policyClass, await batchClass('outreach'), 'the batch names its class, for the approval policy');
-  assert.match(approval.summary, /4 emails to Heads of support/);
-  assert.match(approval.summary, /A ".*" \(time, 2\)/);
-  assert.match(approval.summary, /dry run/);
+  for (const re of [/4 emails to Heads of support/, /A ".*" \(time, 2\)/, /dry run/]) assert.match(approval.summary, re);
 });
 
 test('without a page the emails carry no link, and the batch never exceeds the daily cap', async () => {
-  const { test: t, hypothesis } = await seedTest(3);
-  await seedProspects(t, hypothesis, 8);
+  const { t } = await seeded(3, 8);
   const gen = drafts();
-  await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 10, dailySendCap: 3 } })(await ctxFor(t));
+  await runOn(t, { generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 10, dailySendCap: 3 } });
   assert.equal(gen.calls[0].input.has_page, false);
   const msgs = await held(t.id);
   assert.equal(msgs.length, 3);
@@ -90,8 +93,8 @@ test('without a page the emails carry no link, and the batch never exceeds the d
 });
 
 test('people the guards refuse are dropped, people who opted out are suppressed, and the batch is filled from the rest', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  const [free, gone, noEmail, abroad, unknown] = await seedProspects(t, hypothesis, 5);
+  const { t, hypothesis, people } = await seeded(2, 5);
+  const [free, gone, noEmail, abroad, unknown] = people;
   const ok = await seedProspects(t, hypothesis, 3);
   await suppress(`${gone.source_id}@${gone.domain}`, 'unsubscribe', t.workspace_id);
   await run("UPDATE prospects SET country = 'Germany' WHERE id = ?", abroad.id);
@@ -99,8 +102,7 @@ test('people the guards refuse are dropped, people who opted out are suppressed,
   const apollo = fakeApollo({
     emailFor: (r) => (r.id === free.source_id ? { email: 'someone@gmail.com' } : r.id === noEmail.source_id ? { email: null, emailStatus: 'unavailable' } : {}),
   });
-  const res = await makeOutreach({ apollo, generateJson: drafts().fn, settings: { ...SETTINGS, batchSize: 5 } })(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
+  assert.equal((await runOn(t, { apollo, settings: { ...SETTINGS, batchSize: 5 } })).next, 'awaiting_approval');
   assert.deepEqual((await held(t.id)).map((m) => m.prospect_id).sort(), ok.map((p) => p.id).sort());
   for (const p of [free, noEmail, abroad, unknown]) assert.equal((await prospectRow(p.id)).status, 'dropped');
   assert.equal((await prospectRow(gone.id)).status, 'suppressed', 'asked not to be contacted: a different thing from a guard refusal');
@@ -111,24 +113,19 @@ test('people the guards refuse are dropped, people who opted out are suppressed,
 });
 
 test('when no prospect survives it pauses with the reason and asks for nothing', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 3);
-  const apollo = fakeApollo({ emailFor: () => ({ email: 'x@yahoo.com' }) });
-  const res = await makeOutreach({ apollo, generateJson: drafts().fn, settings: SETTINGS })(await ctxFor(t));
+  const { t } = await seeded(2, 3);
+  const res = await runOn(t, { apollo: fakeApollo({ emailFor: () => ({ email: 'x@yahoo.com' }) }) });
   assert.equal(res.next, 'prospects');
-  assert.match(res.pause ?? '', /nobody to write to/);
-  assert.match(res.pause ?? '', /free or personal mailbox/);
-  assert.equal((await pendingApprovals(t.id)).length, 0);
-  assert.equal((await held(t.id)).length, 0);
+  assert.match(res.pause ?? '', /nobody to write to.*free or personal mailbox/);
+  assert.equal((await pendingApprovals(t.id)).length + (await held(t.id)).length, 0);
 });
 
 test('a rejected batch is redrafted using the note, and the old drafts are retired', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
+  const { t, hypothesis } = await seeded(2, 4);
   await seedPage(t, hypothesis);
-  await seedProspects(t, hypothesis, 4);
   const apollo = fakeApollo();
   const gen = fakeGenerate(({ input }, nth) => goodDrafts(input.angles, input.has_page, nth === 1 ? '' : ' in plainer words'));
-  const stage = makeOutreach({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 4 } });
+  const stage = stageWith({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 4 } });
 
   await stage(await ctxFor(t));
   const first = await variantsOf(t.id);
@@ -141,9 +138,7 @@ test('a rejected batch is redrafted using the note, and the old drafts are retir
   assert.equal((await pendingApprovals(t.id)).length, 1);
 
   await decide(approval.id, 'rejected', 'Too salesy. Lead with the question.');
-  const res = await stage(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
-
+  assert.equal((await stage(await ctxFor(t))).next, 'awaiting_approval');
   assert.equal(gen.calls.length, 2);
   const input = gen.calls[1].input;
   assert.equal(input.rejected.owner_note, 'Too salesy. Lead with the question.');
@@ -155,41 +150,34 @@ test('a rejected batch is redrafted using the note, and the old drafts are retir
 
   const again = await held(t.id);
   assert.equal(again.length, 4);
-  assert.ok(again.every((m) => m.variant_id === vs[2].id || m.variant_id === vs[3].id));
-  assert.ok(again.every((m) => m.body.includes('in plainer words')));
+  assert.ok(again.every((m) => (m.variant_id === vs[2].id || m.variant_id === vs[3].id) && m.body.includes('in plainer words')));
   assert.deepEqual(again.map((m) => m.prospect_id).sort(), firstMsgs.map((m) => m.prospect_id).sort(), 'the same people, written to anew');
   assert.equal(apollo.reveals.flat().length, 4, 'emails already revealed are not paid for twice');
 
   const [next] = await pendingApprovals(t.id);
   assert.match(next.summary, /Redrafted after your rejection \("Too salesy/);
-  assert.deepEqual((JSON.parse(next.payload_json) as BatchPayload).variantIds, [vs[2].id, vs[3].id]);
+  assert.deepEqual(payloadOf(next).variantIds, [vs[2].id, vs[3].id]);
 });
 
 test('a draft that breaks the rules is sent back once with the problems, then refused', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 2);
   const bad = (angles: { name: string }[]) => ({
     variants: angles.map((a) => ({ angle: a.name, subject: 'hello', body: 'Hi {{first_name}}, see https://our-product.example.com and <b>buy</b> now?' })),
   });
+  const { t } = await seeded(2, 2);
   const gen = fakeGenerate(({ input }, nth) => (nth === 1 ? bad(input.angles) : goodDrafts(input.angles, false)));
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: SETTINGS })(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
+  assert.equal((await runOn(t, { generateJson: gen.fn })).next, 'awaiting_approval');
   assert.equal(gen.calls.length, 2);
   const problems: string[] = gen.calls[1].input.problems_with_your_last_attempt;
   assert.ok(problems.some((p) => /not a Pivot link/.test(p)));
   assert.ok(problems.some((p) => /HTML/.test(p)));
 
-  const { test: t2, hypothesis: h2 } = await seedTest(2);
-  await seedProspects(t2, h2, 2);
-  const always = fakeGenerate(({ input }) => bad(input.angles));
-  await assert.rejects(makeOutreach({ apollo: fakeApollo(), generateJson: always.fn, settings: SETTINGS })(await ctxFor(t2)), /did not pass the checks/);
-  assert.equal((await variantsOf(t2.id)).length, 0);
-  assert.equal((await pendingApprovals(t2.id)).length, 0);
+  const { t: t2 } = await seeded(2, 2);
+  await assert.rejects(runOn(t2, { generateJson: fakeGenerate(({ input }) => bad(input.angles)).fn }), /did not pass the checks/);
+  assert.equal((await variantsOf(t2.id)).length + (await pendingApprovals(t2.id)).length, 0);
 });
 
 test('with nothing configured (the default dry run) it still drafts, and the approval says nothing will be sent', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 2);
+  const { t } = await seeded(2, 2);
   // No settings: straight from config, which in test mode has no address, no sender and dry_run.
   const res = await makeOutreach({ apollo: fakeApollo(), generateJson: drafts().fn })(await ctxFor(t));
   assert.equal(res.next, 'awaiting_approval', 'and with the policy at its default, every batch waits for a person');
@@ -204,40 +192,33 @@ test('with nothing configured (the default dry run) it still drafts, and the app
 
 /** What must hold however often the stage ran: one set of variants, one held email per person, one approval for them. */
 async function assertOneBatch(testId: string, angles: number, size: number) {
-  const vs = (await variantsOf(testId)).filter((v) => v.status !== 'retired');
-  assert.equal(vs.length, angles, 'one set of variants');
+  assert.equal((await variantsOf(testId)).filter((v) => v.status !== 'retired').length, angles, 'one set of variants');
   const msgs = await held(testId);
   assert.equal(msgs.length, size);
   assert.equal(new Set(msgs.map((m) => m.prospect_id)).size, size, 'one held email per prospect');
   const approvals = await approvalsOf(testId);
   assert.equal(approvals.length, 1, 'one approval');
-  assert.deepEqual([...(JSON.parse(approvals[0].payload_json) as BatchPayload).messageIds].sort(), msgs.map((m) => m.id).sort(), 'for exactly the held emails');
+  assert.deepEqual([...payloadOf(approvals[0]).messageIds].sort(), msgs.map((m) => m.id).sort(), 'for exactly the held emails');
 }
 
 test('a failure at any reveal: the next run finishes the batch, and nobody is revealed or paid for twice', async () => {
   const size = 5;
   for (let dieAt = 1; dieAt <= size; dieAt++) {
-    const { test: t, hypothesis } = await seedTest(2);
-    await seedProspects(t, hypothesis, size);
+    const { t } = await seeded(2, size);
     let armed = true;
     // Apollo refuses the nth reveal outright (a definite failure: nothing was spent).
     const apollo = fakeApollo({ fail: (m, nth) => (armed && m === 'reveal' && nth === dieAt ? httpLike('apollo POST /people/bulk_match: 422 refused', true) : null) });
     const gen = drafts();
-    const stage = makeOutreach({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: size }, autoApprove: never });
+    const stage = stageWith({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: size }, autoApprove: never });
 
     await assert.rejects(stage(await ctxFor(t)), /422 refused/);
-    assert.equal((await approvalsOf(t.id)).length, 0, 'nothing is filed by a run that did not finish');
-    assert.equal((await held(t.id)).length, 0);
+    assert.equal((await approvalsOf(t.id)).length + (await held(t.id)).length, 0, 'nothing is filed by a run that did not finish');
     armed = false;
-    const res = await stage(await ctxFor(t));
-    assert.equal(res.next, 'awaiting_approval');
-
+    assert.equal((await stage(await ctxFor(t))).next, 'awaiting_approval');
     await assertOneBatch(t.id, 2, size);
     assert.equal(gen.calls.length, 1, 'the variants written by the first run are used, not drafted again');
-    const perPerson = new Map<string, number>();
-    for (const r of apollo.reveals.flat()) perPerson.set(r.id, (perPerson.get(r.id) ?? 0) + 1);
     // Only the one refused call was made twice; every reveal that answered was made once.
-    assert.equal([...perPerson.values()].filter((n) => n > 1).length, 1);
+    assert.equal(revealsPerPerson(apollo).filter((n) => n > 1).length, 1);
     assert.equal(apollo.reveals.length, size + 1);
     // A third run, with everything in place, changes nothing.
     assert.equal((await stage(await ctxFor(t))).next, 'awaiting_approval');
@@ -247,11 +228,10 @@ test('a failure at any reveal: the next run finishes the batch, and nobody is re
 });
 
 test('a reveal whose outcome is unknown stops the stage untouched: it may have spent a credit, so it is never repeated blindly', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  const people = await seedProspects(t, hypothesis, 3);
+  const { t, people } = await seeded(2, 3);
   let armed = true;
   const apollo = fakeApollo({ fail: (m, nth) => (armed && m === 'reveal' && nth === 2 ? httpLike('apollo POST /people/bulk_match: timed out', false) : null) });
-  const stage = makeOutreach({ apollo, generateJson: drafts().fn, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
+  const stage = stageWith({ apollo, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
 
   await assert.rejects(stage(await ctxFor(t)), UncertainEffectError);
   armed = false;
@@ -266,25 +246,19 @@ test('a reveal whose outcome is unknown stops the stage untouched: it may have s
 });
 
 test('a worker that died during a reveal leaves it uncertain; one that died between steps is simply continued', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  const people = await seedProspects(t, hypothesis, 3);
+  const { t, people } = await seeded(2, 3);
   const apollo = fakeApollo();
-  const stage = makeOutreach({ apollo, generateJson: drafts().fn, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
+  const stage = stageWith({ apollo, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
   // As a crash mid-call leaves it: the ledger row written, no result, the worker long gone.
-  const long = new Date(Date.now() - 3_600_000).toISOString();
-  const ctx = await ctxFor(t);
+  const key = `apollo.reveal:${people[0].source_id}`;
   await run(
     "INSERT INTO effects (id, idempotency_key, kind, provider, test_id, run_id, status, cost_usd, created_at) VALUES (?, ?, 'apollo.reveal', 'apollo', ?, ?, 'pending', 0, ?)",
-    'e_crashed',
-    `apollo.reveal:${people[0].source_id}`,
-    t.id,
-    ctx.runId,
-    long,
+    'e_crashed', key, t.id, (await ctxFor(t)).runId, new Date(Date.now() - 3_600_000).toISOString(),
   );
   await assert.rejects(stage(await ctxFor(t)), UncertainEffectError);
   assert.equal(apollo.reveals.length, 0);
   // The person found the email was revealed; they record the result and the stage uses it without paying again.
-  await resolveEffect(`apollo.reveal:${people[0].source_id}`, 'done', {
+  await resolveEffect(key, 'done', {
     person: { id: people[0].source_id, firstName: 'Dana', lastName: 'Lee', name: 'Dana Lee', title: null, company: null, domain: null, linkedinUrl: null, country: 'United States', raw: null, email: 'dana@resolved-co.test', emailStatus: 'verified' },
     creditsUsed: 1,
   });
@@ -295,29 +269,24 @@ test('a worker that died during a reveal leaves it uncertain; one that died betw
 });
 
 test('the same person found by two tests is revealed, and paid for, once', async () => {
-  const a = await seedTest(1);
-  const b = await seedTest(1);
-  const [pa] = await seedProspects(a.test, a.hypothesis, 1, { source_id: 'ap_shared_person', domain: 'shared-co.test' });
-  await seedProspects(b.test, b.hypothesis, 1, { source_id: 'ap_shared_person', domain: 'shared-co.test' });
+  const [a, b] = [await seedTest(1), await seedTest(1)];
+  const same = { source_id: 'ap_shared_person', domain: 'shared-co.test' };
+  const [pa] = await seedProspects(a.test, a.hypothesis, 1, same);
+  await seedProspects(b.test, b.hypothesis, 1, same);
   const apollo = fakeApollo();
-  const ctxA = await ctxFor(a.test);
-  await makeOutreach({ apollo, generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(ctxA);
-  const ctxB = await ctxFor(b.test);
-  await makeOutreach({ apollo, generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(ctxB);
+  for (const x of [a, b]) await runOn(x.test, { apollo, autoApprove: never });
   assert.equal(apollo.reveals.length, 1);
   assert.equal((await prospectRow(pa.id)).email, 'ap_shared_person@shared-co.test');
   assert.equal((await held(b.test.id)).length, 1, 'the second test still got the address, from the ledger');
 });
 
 test('credits are logged, and charged to the test when the owner has priced a credit', async () => {
-  const { test: t, hypothesis } = await seedTest(1);
-  await seedProspects(t, hypothesis, 3);
+  const { t } = await seeded(1, 3);
   process.env.PIVOT_APOLLO_CREDIT_USD = '0.05';
   try {
     const ctx = await ctxFor(t);
-    const stage = makeOutreach({ apollo: fakeApollo(), generateJson: drafts().fn, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
-    const res = await stage(ctx);
-    assert.match(res.summary, /3 work emails revealed/);
+    const stage = stageWith({ settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
+    assert.match((await stage(ctx)).summary, /3 work emails revealed/);
     assert.ok(ctx.logs.some((l) => /Work emails revealed for this batch: 3/.test(l)));
     assert.deepEqual(ctx.costs, [0.05, 0.05, 0.05]);
     assert.equal(await count("SELECT (SUM(cost_usd) * 100)::int AS n FROM effects WHERE test_id = ? AND kind = 'apollo.reveal'", t.id), 15);
@@ -331,41 +300,33 @@ test('credits are logged, and charged to the test when the owner has priced a cr
 });
 
 test('a key Apollo refuses pauses with what to fix; nothing is drafted for approval', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 2);
+  const { t } = await seeded(2, 2);
   const apollo = fakeApollo({ fail: (m) => (m === 'reveal' ? new ApolloAuthError(401, 'Apollo refused the API key (401). APOLLO_API_KEY in .env is wrong, expired or a placeholder.') : null) });
-  const res = await makeOutreach({ apollo, generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(await ctxFor(t));
+  const res = await runOn(t, { apollo, autoApprove: never });
   assert.equal(res.next, 'outreach');
   assert.match(res.pause ?? '', /APOLLO_API_KEY in \.env is wrong/);
   assert.equal(apollo.reveals.length, 1, 'one call, not one per person and not three tries');
   assert.equal((await approvalsOf(t.id)).length, 0);
 
-  const none = await seedTest(2);
-  await seedProspects(none.test, none.hypothesis, 2);
-  const res2 = await makeOutreach({ apollo: fakeApollo({ configured: false }), generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(await ctxFor(none.test));
-  assert.match(res2.pause ?? '', /APOLLO_API_KEY is not set/);
+  const none = await seeded(2, 2);
+  assert.match((await runOn(none.t, { apollo: fakeApollo({ configured: false }), autoApprove: never })).pause ?? '', /APOLLO_API_KEY is not set/);
 });
 
 test('two attempts at the same step at once leave one set of variants, one held email per person and one approval', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 4);
+  const { t } = await seeded(2, 4);
   const apollo = fakeApollo();
-  const gen = drafts();
-  const stage = makeOutreach({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 4 }, autoApprove: never });
+  const stage = stageWith({ apollo, settings: { ...SETTINGS, batchSize: 4 }, autoApprove: never });
   const results = await Promise.allSettled([stage(await ctxFor(t)), stage(await ctxFor(t))]);
   // The loser either finds the winner's batch or backs off because a reveal is in flight; it never writes a second batch.
   for (const r of results) if (r.status === 'rejected') assert.ok(r.reason instanceof EffectInFlightError, String(r.reason));
   if (!(await approvalsOf(t.id)).length) await stage(await ctxFor(t));
   await assertOneBatch(t.id, 2, 4);
-  const perPerson = new Map<string, number>();
-  for (const r of apollo.reveals.flat()) perPerson.set(r.id, (perPerson.get(r.id) ?? 0) + 1);
-  assert.ok([...perPerson.values()].every((n) => n === 1), 'nobody was revealed twice');
+  assert.ok(revealsPerPerson(apollo).every((n) => n === 1), 'nobody was revealed twice');
 });
 
 test('the database itself refuses a second waiting email to the same person', async () => {
-  const { test: t, hypothesis } = await seedTest(1);
-  await seedProspects(t, hypothesis, 1);
-  await makeOutreach({ apollo: fakeApollo(), generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(await ctxFor(t));
+  const { t } = await seeded(1, 1);
+  await runOn(t, { autoApprove: never });
   const [m] = await held(t.id);
   await assert.rejects(
     run("INSERT INTO messages (id, test_id, prospect_id, direction, body, status, created_at) VALUES ('m_second', ?, ?, 'out', 'again', 'held', ?)", t.id, m.prospect_id, new Date().toISOString()),
@@ -374,29 +335,21 @@ test('the database itself refuses a second waiting email to the same person', as
 });
 
 test('a batch approved before the stage handed over goes to sending, not to a second draft', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 6);
-  const gen = drafts();
-  const stage = makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
+  const { t } = await seeded(2, 6);
+  const stage = stageWith({ settings: { ...SETTINGS, batchSize: 3 }, autoApprove: never });
   await stage(await ctxFor(t));
   // The process died after filing; a person approved while the test still stood at "outreach".
-  const [approval] = await pendingApprovals(t.id);
-  await decide(approval.id, 'approved');
-  const res = await stage(await ctxFor(t));
-  assert.equal(res.next, 'send');
+  await decide((await pendingApprovals(t.id))[0].id, 'approved');
+  assert.equal((await stage(await ctxFor(t))).next, 'send');
   assert.equal((await approvalsOf(t.id)).length, 1);
   assert.equal((await held(t.id)).length, 3, 'no second batch was drafted for the three people still free');
 });
 
 test('the policy is asked once a batch is filed, and again on a rerun; its yes sends the test on, its failure holds', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 2);
+  const { t } = await seeded(2, 2);
   const asked: string[] = [];
   let answer: 'no' | 'yes' | 'throw' = 'throw';
-  const stage = makeOutreach({
-    apollo: fakeApollo(),
-    generateJson: drafts().fn,
-    settings: SETTINGS,
+  const stage = stageWith({
     autoApprove: async (id) => {
       asked.push(id);
       if (answer === 'throw') throw new Error('policy is broken');
@@ -405,8 +358,7 @@ test('the policy is asked once a batch is filed, and again on a rerun; its yes s
     },
   });
   const ctx = await ctxFor(t);
-  const first = await stage(ctx);
-  assert.equal(first.next, 'awaiting_approval', 'a policy that cannot decide never lets a batch through');
+  assert.equal((await stage(ctx)).next, 'awaiting_approval', 'a policy that cannot decide never lets a batch through');
   assert.ok(ctx.logs.some((l) => /policy is broken/.test(l)));
 
   answer = 'no';
@@ -441,16 +393,20 @@ const discoveryDrafts = (questions: { name: string; question: string }[], about?
   variants: questions.map((q) => ({ angle: q.name, subject: `a question about ${q.name}`, body: discoveryBody(q.question, about) })),
 });
 const cleanCheck = (emails: { variant: number }[]) => ({ results: emails.map((e) => ({ variant: e.variant, unsupported_claims: [] as string[] })) });
+/** Drafts from `write`, and a second reader that finds nothing wrong. */
+const checked = (write: (input: any) => unknown): FakeGenerate => fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? cleanCheck(input.emails) : write(input)));
+const playbooks = (gen: FakeGenerate) => gen.calls.map((c) => c.playbook);
+const retryProblems = (gen: FakeGenerate, nth: number): string[] => gen.calls[nth].input.problems_with_your_last_attempt;
 
 /** A discovery test whose hypothesis asks questions, as the segment stage leaves it. */
 async function seedDiscovery(prospects: number) {
   const { test: t, hypothesis } = await seedTest(2, { kind: 'discovery', idea: 'heads of operations at US freight brokers' });
-  await run('UPDATE hypotheses SET angles_json = ?, offer = ? WHERE id = ?', JSON.stringify([
+  const questions = [
     { name: 'time sink', pitch: 'Which recurring task eats the most of your week?' },
     { name: 'gave up on', pitch: 'What have you tried to fix in your operation and given up on?' },
-  ]), 'Nothing to sell yet.', hypothesis.id);
-  const people = await seedProspects(t, hypothesis, prospects);
-  return { t, hypothesis, people };
+  ];
+  await run('UPDATE hypotheses SET angles_json = ?, offer = ? WHERE id = ?', JSON.stringify(questions), 'Nothing to sell yet.', hypothesis.id);
+  return { t, hypothesis, people: await seedProspects(t, hypothesis, prospects) };
 }
 
 test('a discovery test with no sender profile is paused with how to set one; nothing is drafted and no credit is spent', async () => {
@@ -458,21 +414,19 @@ test('a discovery test with no sender profile is paused with how to set one; not
     const { t } = await seedDiscovery(2);
     const apollo = fakeApollo();
     const gen = drafts();
-    const res = await makeOutreach({ apollo, generateJson: gen.fn, settings: SETTINGS, senderProfile: async () => profile })(await ctxFor(t));
+    const res = await runOn(t, { apollo, generateJson: gen.fn, senderProfile: async () => profile });
     assert.equal(res.next, 'outreach');
     assert.match(res.pause ?? '', /pivot sender set/);
-    assert.equal(gen.calls.length, 0);
-    assert.equal(apollo.reveals.length, 0);
-    assert.equal((await variantsOf(t.id)).length, 0);
-    assert.equal((await approvalsOf(t.id)).length, 0);
+    assert.equal(gen.calls.length + apollo.reveals.length, 0);
+    assert.equal((await variantsOf(t.id)).length + (await approvalsOf(t.id)).length, 0);
   }
 });
 
-test('a discovery batch asks a question from the profile\'s facts only: no link, no page, a fact word for word, held for a person', async () => {
+test("a discovery batch asks a question from the profile's facts only: no link, no page, a fact word for word, held for a person", async () => {
   const { t, hypothesis } = await seedDiscovery(3);
   await seedPage(t, hypothesis); // even if a page somehow exists, a discovery email never links to it
-  const gen = fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? cleanCheck(input.emails) : discoveryDrafts(input.questions)));
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 3 }, senderProfile: withProfile })(await ctxFor(t));
+  const gen = checked((input) => discoveryDrafts(input.questions));
+  const res = await runOn(t, { generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 3 }, senderProfile: withProfile });
   assert.equal(res.next, 'awaiting_approval', 'a discovery batch waits for a person like any other');
 
   assert.deepEqual(gen.calls.map((c) => [c.playbook, c.model]), [['discovery-outreach', undefined], ['sender-check', 'fast']]);
@@ -494,7 +448,7 @@ test('a discovery batch asks a question from the profile\'s facts only: no link,
     assert.ok(m.body.includes(OPT_OUT) && m.body.trimEnd().endsWith(ADDRESS));
   }
   const [approval] = await pendingApprovals(t.id);
-  const payload = JSON.parse(approval.payload_json) as BatchPayload;
+  const payload = payloadOf(approval);
   assert.equal(payload.pageId, null);
   assert.equal(payload.policyClass, await batchClass('discovery-outreach'), 'its own class: approval earned by idea tests does not carry over');
   assert.notEqual(payload.policyClass, await batchClass('outreach'));
@@ -507,32 +461,24 @@ test('discovery keeps every limit: the daily cap, work addresses, the United Sta
   await suppress(`${gone.source_id}@${gone.domain}`, 'unsubscribe', t.workspace_id);
   await run("UPDATE prospects SET country = 'Canada' WHERE id = ?", abroad.id);
   const apollo = fakeApollo({ emailFor: (r) => (r.id === free.source_id ? { email: 'someone@gmail.com' } : {}) });
-  const gen = fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? cleanCheck(input.emails) : discoveryDrafts(input.questions)));
-  const res = await makeOutreach({ apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 50, dailySendCap: 3 }, senderProfile: withProfile })(await ctxFor(t));
+  const gen = checked((input) => discoveryDrafts(input.questions));
+  const res = await runOn(t, { apollo, generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 50, dailySendCap: 3 }, senderProfile: withProfile });
   assert.equal(res.next, 'awaiting_approval');
   const msgs = await held(t.id);
   assert.equal(msgs.length, 3, 'never more than the daily cap, whatever batch size is asked for');
   assert.ok(msgs.every((m) => ok.some((p) => p.id === m.prospect_id)));
-  assert.equal((await prospectRow(free.id)).status, 'dropped');
-  assert.equal((await prospectRow(abroad.id)).status, 'dropped');
-  assert.equal((await prospectRow(gone.id)).status, 'suppressed');
+  assert.deepEqual(await Promise.all([free, abroad, gone].map(async (p) => (await prospectRow(p.id)).status)), ['dropped', 'dropped', 'suppressed']);
   assert.equal((await pendingApprovals(t.id)).length, 1);
 });
 
 test('a credential that is not in the profile is caught in code, the draft is sent back once, and the honest redraft is held', async () => {
   const { t } = await seedDiscovery(2);
   const invented = 'I spent ten years at Google building logistics software.';
-  let drafts = 0;
-  const gen = fakeGenerate(({ playbook, input }) => {
-    if (playbook === 'sender-check') return cleanCheck(input.emails);
-    return ++drafts === 1 ? discoveryDrafts(input.questions, `${PROFILE.facts[0]} ${invented}`) : discoveryDrafts(input.questions);
-  });
-  const ctx = await ctxFor(t);
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: SETTINGS, senderProfile: withProfile })(ctx);
-  assert.equal(res.next, 'awaiting_approval');
-  assert.deepEqual(gen.calls.map((c) => c.playbook), ['discovery-outreach', 'discovery-outreach', 'sender-check'], 'the cheap check refused the first draft before the second reader was paid');
-  const problems: string[] = gen.calls[1].input.problems_with_your_last_attempt;
-  assert.ok(problems.some((p) => /not one of the sender's facts as written/.test(p) && /ten years at google/i.test(p)));
+  let n = 0;
+  const gen = checked((input) => (++n === 1 ? discoveryDrafts(input.questions, `${PROFILE.facts[0]} ${invented}`) : discoveryDrafts(input.questions)));
+  assert.equal((await runOn(t, { generateJson: gen.fn, senderProfile: withProfile })).next, 'awaiting_approval');
+  assert.deepEqual(playbooks(gen), ['discovery-outreach', 'discovery-outreach', 'sender-check'], 'the cheap check refused the first draft before the second reader was paid');
+  assert.ok(retryProblems(gen, 1).some((p) => /not one of the sender's facts as written/.test(p) && /ten years at google/i.test(p)));
   for (const m of await held(t.id)) assert.doesNotMatch(m.body, /Google/);
 });
 
@@ -545,25 +491,20 @@ test('a claim only a reader would catch: the second model reading refuses it, an
       : discoveryDrafts(input.questions, `${PROFILE.facts[0]} ${subtle}`),
   );
   const apollo = fakeApollo();
-  const ctx = await ctxFor(t);
-  const stage = makeOutreach({ apollo, generateJson: gen.fn, settings: SETTINGS, senderProfile: withProfile });
-  const res = await stage(ctx);
+  const res = await runOn(t, { apollo, generateJson: gen.fn, senderProfile: withProfile });
   assert.equal(res.next, 'outreach');
-  assert.match(res.pause ?? '', /not one of the facts in the sender profile/);
-  assert.match(res.pause ?? '', /know inside out/);
-  assert.match(res.pause ?? '', /Nothing was written to anyone/);
-  assert.deepEqual(gen.calls.map((c) => c.playbook), ['discovery-outreach', 'sender-check', 'discovery-outreach', 'sender-check'], 'redrafted once, checked again, then stopped');
-  assert.ok(gen.calls[2].input.problems_with_your_last_attempt.some((p: string) => /variant 2/.test(p) && /know inside out/.test(p)));
+  for (const re of [/not one of the facts in the sender profile/, /know inside out/, /Nothing was written to anyone/]) assert.match(res.pause ?? '', re);
+  assert.deepEqual(playbooks(gen), ['discovery-outreach', 'sender-check', 'discovery-outreach', 'sender-check'], 'redrafted once, checked again, then stopped');
+  assert.ok(retryProblems(gen, 2).some((p) => /variant 2/.test(p) && /know inside out/.test(p)));
   assert.equal((await variantsOf(t.id)).length, 0, 'no variant was stored');
-  assert.equal((await held(t.id)).length, 0);
-  assert.equal((await approvalsOf(t.id)).length, 0);
+  assert.equal((await held(t.id)).length + (await approvalsOf(t.id)).length, 0);
   assert.equal(apollo.reveals.length, 0, 'and no credit was spent on people who would not be written to');
 });
 
 test('an email the second reader gave no answer for is not sent: silence is not a pass', async () => {
   const { t } = await seedDiscovery(2);
   const gen = fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? { results: [{ variant: 1, unsupported_claims: [] }] } : discoveryDrafts(input.questions)));
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: SETTINGS, senderProfile: withProfile })(await ctxFor(t));
+  const res = await runOn(t, { generateJson: gen.fn, senderProfile: withProfile });
   assert.equal(res.next, 'outreach');
   assert.match(res.pause ?? '', /variant 2.*returned nothing/);
   assert.equal((await held(t.id)).length, 0);
@@ -572,95 +513,83 @@ test('an email the second reader gave no answer for is not sent: silence is not 
 test('a discovery email must use a fact as written, and one question: a reworded fact or a second question is sent back', async () => {
   const { t } = await seedDiscovery(2);
   let n = 0;
-  const gen = fakeGenerate(({ playbook, input }) => {
-    if (playbook === 'sender-check') return cleanCheck(input.emails);
-    if (++n === 1) {
-      return { variants: input.questions.map((q: { name: string; question: string }) => ({ angle: q.name, subject: 'a question', body: `Hi {{first_name}},\n\nI'm Sam, a founder with a background in freight dispatch, starting a company for people in your role. Nothing is built yet.\n\n${q.question} And what would you pay to fix it?` })) };
-    }
-    return discoveryDrafts(input.questions);
+  const reworded = (q: { name: string; question: string }) => ({
+    angle: q.name,
+    subject: 'a question',
+    body: `Hi {{first_name}},\n\nI'm Sam, a founder with a background in freight dispatch, starting a company for people in your role. Nothing is built yet.\n\n${q.question} And what would you pay to fix it?`,
   });
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: SETTINGS, senderProfile: withProfile })(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
-  const problems: string[] = gen.calls[1].input.problems_with_your_last_attempt;
-  assert.ok(problems.some((p) => /exactly as written, word for word/.test(p)));
-  assert.ok(problems.some((p) => /exactly one question/.test(p)));
+  const gen = checked((input) => (++n === 1 ? { variants: input.questions.map(reworded) } : discoveryDrafts(input.questions)));
+  assert.equal((await runOn(t, { generateJson: gen.fn, senderProfile: withProfile })).next, 'awaiting_approval');
+  assert.ok(retryProblems(gen, 1).some((p) => /exactly as written, word for word/.test(p)));
+  assert.ok(retryProblems(gen, 1).some((p) => /exactly one question/.test(p)));
 });
 
 test('senderProblems: what the code check passes and refuses', () => {
   const ok = { subject: 'a question about your week', body: discoveryBody('Which recurring task eats the most of your week?') };
   assert.deepEqual(senderProblems(ok, PROFILE, 'discovery'), []);
-  // The same email with the fact stretched.
-  const stretched = { ...ok, body: ok.body.replace('for six years', 'for nearly a decade') };
-  assert.ok(senderProblems(stretched, PROFILE, 'discovery').some((p) => /word for word/.test(p)));
-  assert.ok(senderProblems(stretched, PROFILE, 'discovery').some((p) => /i ran dispatch/.test(p)), 'and the reworded sentence is itself an unsupported claim');
+  // The same email with the fact stretched: not word for word, and the reworded sentence is itself an unsupported claim.
+  const stretched = senderProblems({ ...ok, body: ok.body.replace('for six years', 'for nearly a decade') }, PROFILE, 'discovery');
+  assert.ok(stretched.some((p) => /word for word/.test(p)));
+  assert.ok(stretched.some((p) => /i ran dispatch/.test(p)));
   // Three facts is a biography.
   const three = { ...PROFILE, facts: [...PROFILE.facts, 'I hold a commercial driving licence.'] };
-  const all3 = { ...ok, body: discoveryBody('Which task eats your week?', three.facts.join(' ')) };
-  assert.ok(senderProblems(all3, three, 'discovery').some((p) => /uses 3 of the sender's facts/.test(p)));
+  assert.ok(senderProblems({ ...ok, body: discoveryBody('Which task eats your week?', three.facts.join(' ')) }, three, 'discovery').some((p) => /uses 3 of the sender's facts/.test(p)));
   // An ordinary idea email need not use a fact, but may not invent one, with or without a profile.
   const idea = goodDrafts([{ name: 'time' }], false).variants[0];
-  assert.deepEqual(senderProblems(idea, null, 'idea'), []);
-  assert.deepEqual(senderProblems(idea, PROFILE, 'idea'), []);
-  for (const lie of ['As a former VP at Stripe, I have seen this.', 'Our customers save ten hours a week.', "We're backed by Y Combinator.", 'I have 15 years of experience in support.']) {
-    assert.equal(senderProblems({ ...idea, body: `${idea.body}\n\n${lie}` }, null, 'idea').length, 1, lie);
-    assert.equal(senderProblems({ ...idea, body: `${idea.body}\n\n${lie}` }, PROFILE, 'idea').length, 1, lie);
+  for (const profile of [null, PROFILE]) {
+    assert.deepEqual(senderProblems(idea, profile, 'idea'), []);
+    for (const lie of ['As a former VP at Stripe, I have seen this.', 'Our customers save ten hours a week.', "We're backed by Y Combinator.", 'I have 15 years of experience in support.']) {
+      assert.equal(senderProblems({ ...idea, body: `${idea.body}\n\n${lie}` }, profile, 'idea').length, 1, lie);
+    }
   }
 });
 
 test('an ordinary idea test is given the profile when there is one and held to the same rule; without one nothing changes', async () => {
-  const { test: t, hypothesis } = await seedTest(2);
-  await seedProspects(t, hypothesis, 2);
-  const gen = fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? cleanCheck(input.emails) : goodDrafts(input.angles, input.has_page)));
-  const res = await makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: SETTINGS, senderProfile: withProfile })(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
-  assert.deepEqual(gen.calls.map((c) => c.playbook), ['outreach', 'sender-check']);
+  const { t } = await seeded(2, 2);
+  const gen = checked((input) => goodDrafts(input.angles, input.has_page));
+  assert.equal((await runOn(t, { generateJson: gen.fn, senderProfile: withProfile })).next, 'awaiting_approval');
+  assert.deepEqual(playbooks(gen), ['outreach', 'sender-check']);
   assert.deepEqual(gen.calls[0].input.sender.facts, PROFILE.facts);
-  assert.equal((await pendingApprovals(t.id)).length, 1);
-  assert.equal(JSON.parse((await pendingApprovals(t.id))[0].payload_json).policyClass, await batchClass('outreach'));
+  const pending = await pendingApprovals(t.id);
+  assert.equal(pending.length, 1);
+  assert.equal(payloadOf(pending[0]).policyClass, await batchClass('outreach'));
 
   // An invented credential in an idea email: sent back, then the test is paused.
-  const b = await seedTest(2);
-  await seedProspects(b.test, b.hypothesis, 2);
-  const lying = fakeGenerate(({ playbook, input }) => {
-    if (playbook === 'sender-check') return cleanCheck(input.emails);
+  const b = await seeded(2, 2);
+  const lying = checked((input) => {
     const d = goodDrafts(input.angles, false);
     d.variants[0].body += '\n\nI previously led support at Zendesk.';
     return d;
   });
-  const res2 = await makeOutreach({ apollo: fakeApollo(), generateJson: lying.fn, settings: SETTINGS, senderProfile: withProfile })(await ctxFor(b.test));
+  const res2 = await runOn(b.t, { generateJson: lying.fn, senderProfile: withProfile });
   assert.equal(res2.next, 'outreach');
   assert.match(res2.pause ?? '', /led support at zendesk/i);
-  assert.equal((await held(b.test.id)).length, 0);
+  assert.equal((await held(b.t.id)).length, 0);
 
   // No profile: one call, as before, and no `sender` in the input.
-  const c = await seedTest(2);
-  await seedProspects(c.test, c.hypothesis, 2);
+  const c = await seeded(2, 2);
   const plain = drafts();
-  await makeOutreach({ apollo: fakeApollo(), generateJson: plain.fn, settings: SETTINGS })(await ctxFor(c.test));
+  await runOn(c.t, { generateJson: plain.fn });
   assert.equal(plain.calls.length, 1);
   assert.ok(!('sender' in plain.calls[0].input));
 });
 
 test('variants written under a fact the owner has since withdrawn are retired and written again', async () => {
-  const { t, people } = await seedDiscovery(4);
+  const { t } = await seedDiscovery(4);
   let profile: SenderProfile = PROFILE;
-  const gen = fakeGenerate(({ playbook, input }) => (playbook === 'sender-check' ? cleanCheck(input.emails) : discoveryDrafts(input.questions, input.sender.facts[0])));
-  const stage = makeOutreach({ apollo: fakeApollo(), generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 2 }, senderProfile: async () => profile });
+  const gen = checked((input) => discoveryDrafts(input.questions, input.sender.facts[0]));
+  const stage = stageWith({ generateJson: gen.fn, settings: { ...SETTINGS, batchSize: 2 }, senderProfile: async () => profile });
   await stage(await ctxFor(t));
-  const [approval] = await pendingApprovals(t.id);
-  await decide(approval.id, 'approved');
+  await decide((await pendingApprovals(t.id))[0].id, 'approved');
   // The batch went (as a dry run would leave it); the next batch is drafted after the owner changed the profile.
   await run("UPDATE messages SET status = 'dry_run' WHERE test_id = ? AND status = 'held'", t.id);
   profile = { ...PROFILE, facts: ['I have personally booked more than 4,000 loads.'] };
-  const res = await stage(await ctxFor(t));
-  assert.equal(res.next, 'awaiting_approval');
-  const vs = await variantsOf(t.id);
-  assert.deepEqual(vs.map((v) => v.status), ['retired', 'retired', 'draft', 'draft']);
+  assert.equal((await stage(await ctxFor(t))).next, 'awaiting_approval');
+  assert.deepEqual((await variantsOf(t.id)).map((v) => v.status), ['retired', 'retired', 'draft', 'draft']);
   for (const m of await held(t.id)) {
     assert.ok(m.body.includes('booked more than 4,000 loads'));
     assert.doesNotMatch(m.body, /ran dispatch/);
   }
-  assert.equal(people.length, 4);
 });
 
 test('work emails come from the people source: one reveal per person, no address means dropped, not ready means paused', async () => {
@@ -674,8 +603,7 @@ test('work emails come from the people source: one reveal per person, no address
       return p.id === b.id ? { email: null, country: null } : { email: `${p.source_id}@${p.domain}`, country: 'United States' };
     },
   };
-  const ctx = await ctxFor(t);
-  const res = await makeOutreach({ people, generateJson: drafts().fn, settings: SETTINGS, autoApprove: never })(ctx);
+  const res = await runOn(t, { people, autoApprove: never });
   assert.equal(res.next, 'awaiting_approval');
   assert.deepEqual(asked, [a.id, b.id, c.id]);
   assert.deepEqual((await held(t.id)).map((m) => m.prospect_id).sort(), [a.id, c.id].sort());
@@ -683,10 +611,10 @@ test('work emails come from the people source: one reveal per person, no address
   assert.equal((await prospectRow(a.id)).email, `${a.source_id}@${a.domain}`);
   assert.match(res.summary, /2 work emails revealed/);
 
-  const down = await seedTest(1);
-  await seedProspects(down.test, down.hypothesis, 2);
-  const res2 = await makeOutreach({ people: { notReady: () => 'No people source is configured: set APOLLO_API_KEY.', revealEmail: async () => assert.fail('must not be asked') }, generateJson: drafts().fn, settings: SETTINGS })(await ctxFor(down.test));
+  const down = await seeded(1, 2);
+  const notReady = { notReady: () => 'No people source is configured: set APOLLO_API_KEY.', revealEmail: async () => assert.fail('must not be asked') };
+  const res2 = await runOn(down.t, { people: notReady });
   assert.equal(res2.next, 'outreach');
   assert.match(res2.pause ?? '', /No people source is configured/);
-  assert.equal((await approvalsOf(down.test.id)).length, 0);
+  assert.equal((await approvalsOf(down.t.id)).length, 0);
 });
