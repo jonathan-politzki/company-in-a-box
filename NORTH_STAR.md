@@ -41,6 +41,18 @@ The larger form of the third: a searchable index of the world's useful
 software, described by what each thing can do, that an agent with a goal can
 draw on, to sell, to build with, or both.
 
+## The sharpest form of the bet (owner, 2026-11-29)
+
+Being great at product and great at go-to-market rarely happen in the same
+team. Many excellent open-source projects (yc-software/qm, which inspired
+Pivot, is the model case: a strong product, real adoption, no sales motion)
+have the first and not the second. Pivot's edge is the second. So the most
+promising use of everything above is to find the world's best under-sold
+software and sell it: as an independent provider where the licence allows,
+or as the maintainers' go-to-market partner, then put weight behind whichever
+sells. Finding those projects well (proven, growing, permissively licensed,
+nobody selling them properly) matters more than finding many.
+
 ## What a person should experience
 
 - Drop something in and walk away. It runs without being managed.
