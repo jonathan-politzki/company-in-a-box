@@ -1,29 +1,16 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { closeDb, getActiveHypothesis, getTest, insert, newId, now, run } from '../db';
-import type { NoteKind, StageContext, Test } from '../types';
-import { insertHypothesis, type HypothesisDraft } from './hypothesize';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { after, test } from 'node:test';
 import { ROOT } from '../config';
+import { closeDb, getTest, insert, newId, now, run } from '../db';
 import { readPanel } from '../panel';
+import type { NoteKind, StageContext } from '../types';
+import { barrier, draft, newTest, scripted, stageCtx, type TestCtx } from './desk-testkit';
+import { insertHypothesis, type HypothesisDraft } from './hypothesize';
 import { PAIN_CAP_UNSOURCED, TESTABLE_CAP_ABROAD, deskScore, makeScreen, panelForScreen, reasonPrefix, screenInput, screenSchema, type ScreenOutput } from './screen';
 
 after(closeDb);
-
-const draft = (over: Partial<HypothesisDraft> = {}): HypothesisDraft => ({
-  icp: { summary: 'Owners of mobile grooming vans', titles: ['Owner'], seniorities: ['owner'], industries: ['Pet services'], companySizes: ['1,10'], locations: ['United States'], keywords: [] },
-  pain: 'Double bookings and no-shows.',
-  offer: 'A booking page that fills the route.',
-  angles: [
-    { name: 'No-shows', pitch: 'Cut no-shows with deposits.' },
-    { name: 'Route', pitch: 'Fill gaps in the route.' },
-  ],
-  success_criteria: 'At least 3 positive replies from 40 sent.',
-  kill_criteria: '0 positive replies after 40 sent.',
-  rationale: 'Rests on n1.',
-  ...over,
-});
 
 type NoteSeed = [kind: NoteKind, claim: string, url: string | null];
 const NOTES: NoteSeed[] = [
@@ -33,15 +20,12 @@ const NOTES: NoteSeed[] = [
   ['pain', 'Guess: routing between stops wastes fuel.', null],
 ];
 
-async function seed(opts: { notes?: NoteSeed[]; hypothesis?: HypothesisDraft | null } = {}): Promise<StageContext & { lines: string[] }> {
+async function seed(opts: { hypothesis?: HypothesisDraft | false } = {}): Promise<TestCtx> {
   const t = Date.now();
-  const id = newId('t');
-  await insert('tests', { id, slug: newId('s'), idea: 'Scheduling software for mobile dog groomers', status: 'active', stage: 'screen', budget_usd: 5, spent_usd: 0, cycle: 0, created_at: now(), updated_at: now() });
-  if (opts.hypothesis !== null) await insertHypothesis({ testId: id, parentId: null, draft: opts.hypothesis ?? draft() });
-  for (const [i, [kind, claim, url]] of (opts.notes ?? NOTES).entries())
+  const id = await newTest('screen', opts);
+  for (const [i, [kind, claim, url]] of NOTES.entries())
     await insert('research_notes', { id: newId('n'), test_id: id, kind, claim, source_url: url, confidence: url ? 'sourced' : 'guess', created_at: new Date(t + i).toISOString() });
-  const lines: string[] = [];
-  return { test: (await getTest(id)) as Test, hypothesis: await getActiveHypothesis(id), runId: 'r_1', lines, log: (l) => void lines.push(l), addCost: async () => {}, remainingBudgetUsd: async () => 5 };
+  return stageCtx(id);
 }
 
 const output = (over: Partial<ScreenOutput> = {}): ScreenOutput => ({
@@ -54,17 +38,7 @@ const output = (over: Partial<ScreenOutput> = {}): ScreenOutput => ({
   ...over,
 });
 
-const model = (answers: unknown[]) => {
-  const asked: any[] = [];
-  return {
-    asked,
-    generateJson: (async (opts: any) => {
-      asked.push(opts);
-      if (!answers.length) assert.fail('the model was called more often than expected');
-      return answers.shift();
-    }) as any,
-  };
-};
+const model = scripted;
 
 test('scores the idea, stores the score and its reasons on the test, and waits for capacity', async () => {
   const ctx = await seed();
@@ -89,6 +63,7 @@ test('scores the idea, stores the score and its reasons on the test, and waits f
   assert.equal(input.hypothesis.pain, 'Double bookings and no-shows.');
   assert.deepEqual(input.research_notes.map((n: any) => [n.id, n.confidence]), [['n1', 'sourced'], ['n2', 'sourced'], ['n3', 'guess'], ['n4', 'guess']]);
   assert.deepEqual(input.note_counts, { total: 4, sourced: 2, guesses: 2, sourced_pain: 1, sourced_buyer: 0, competitors: 1 });
+  assert.equal(input.synthetic_panel, null, 'without a panel there is none');
 });
 
 test('the score is the sum of the ratings, whatever total the model states', async () => {
@@ -152,29 +127,24 @@ test('a repeated run asks nothing and keeps the score already written for this h
   assert.equal(again.next, 'awaiting_capacity');
   assert.match(again.summary, /59 of 100 was already recorded for hypothesis v1/);
   const after = (await getTest(ctx.test.id))!;
-  assert.equal(after.desk_score, before.desk_score);
-  assert.equal(after.desk_score_reason, before.desk_score_reason);
+  assert.deepEqual([after.desk_score, after.desk_score_reason], [before.desk_score, before.desk_score_reason]);
 });
 
 test('two attempts at once write one score', async () => {
   const ctx = await seed();
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
   const answers = [output(), output({ buyer: { rating: 2, reason: 'Different.', notes: [] } })];
-  let waiting = 0;
+  const wait = barrier(2);
   const stage = makeScreen({
     generateJson: (async () => {
-      const mine = answers[waiting];
-      if (++waiting === 2) release();
-      await gate;
+      const mine = answers.shift();
+      await wait();
       return mine;
     }) as any,
   });
-  const [a, b] = await Promise.all([stage(ctx), stage(ctx)]);
-  assert.equal(a.next, 'awaiting_capacity');
-  assert.equal(b.next, 'awaiting_capacity');
+  const results = await Promise.all([stage(ctx), stage(ctx)]);
+  assert.deepEqual(results.map((r) => r.next), ['awaiting_capacity', 'awaiting_capacity']);
   const t = (await getTest(ctx.test.id))!;
-  const stated = [a, b].map((r) => Number(/Desk score (\d+)/.exec(r.summary)![1]));
+  const stated = results.map((r) => Number(/Desk score (\d+)/.exec(r.summary)![1]));
   assert.deepEqual(stated, [t.desk_score, t.desk_score], 'both attempts report the score that was stored');
 });
 
@@ -192,22 +162,23 @@ test('a new hypothesis version is scored again', async () => {
 });
 
 test('with no hypothesis there is nothing to score', async () => {
-  const ctx = await seed({ hypothesis: null });
+  const ctx = await seed({ hypothesis: false });
   const result = await makeScreen({ generateJson: model([]).generateJson })(ctx);
   assert.equal(result.next, 'hypothesize');
   assert.equal((await getTest(ctx.test.id))!.desk_score, null);
 });
 
-test('screenInput tells the model the rules Pivot will apply', () => {
+test('screenInput tells the model the rules Pivot will apply, and without a panel has none', () => {
   const input = screenInput({ idea: 'x', hypothesis: { ...draft(), version: 1 }, notes: [] });
   assert.deepEqual(input.rules, { factor_max: 25, pain_cap_without_a_sourced_note: PAIN_CAP_UNSOURCED, testable_cap_outside_the_united_states: TESTABLE_CAP_ABROAD });
   assert.equal(input.note_counts.total, 0);
+  assert.equal(input.synthetic_panel, null);
+  assert.equal(panelForScreen(null), null);
   assert.equal(screenSchema.safeParse(output()).success, true);
   assert.equal(screenSchema.safeParse({ ...output(), pain: { rating: 10, reason: '', notes: [] } }).success, false);
 });
 
-// ---------------------------------------------------------------------------
-// The synthetic panel as an input
+// --- The synthetic panel as an input
 
 async function seatPanel(ctx: StageContext, answers: [has_pain: string, would_reply: string, objection: string | null][]): Promise<void> {
   for (const [seat, [has_pain, would_reply, objection]] of answers.entries())
@@ -241,15 +212,6 @@ test('the panel is passed to the screen as one input, labelled synthetic, with i
   // The notes are still there, apart from the panel: it is not one of them.
   assert.equal(m.asked[0].input.research_notes.length, 4);
   assert.ok(!JSON.stringify(m.asked[0].input.research_notes).includes('Synthetic'));
-});
-
-test('without a panel the screen is asked exactly as before', async () => {
-  const ctx = await seed();
-  const m = model([output()]);
-  await makeScreen({ generateJson: m.generateJson })(ctx);
-  assert.equal(m.asked[0].input.synthetic_panel, null);
-  assert.equal(panelForScreen(null), null);
-  assert.equal(screenInput({ idea: 'x', hypothesis: { ...draft(), version: 1 }, notes: [] }).synthetic_panel, null);
 });
 
 test('a glowing panel cannot lift guessed pain past the cap, and cannot be cited as a note', async () => {

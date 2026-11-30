@@ -1,26 +1,16 @@
-// Learn: read the evidence of one cycle and decide what happens to the
-// hypothesis: keep, sharpen, pivot or conclude.
+// Learn: read the evidence of one cycle and decide what happens to the hypothesis: keep,
+// sharpen, pivot or conclude. The model proposes; enforced in code:
+//   - with no email actually sent there is no market signal: no model call, no verdict, a pause;
+//   - a verdict always carries the counted numbers it rests on;
+//   - "pull" needs a positive reply or sign-up, "no_pull" a readable sample, else it is a keep;
+//   - a global learning needs evidence with a number in it, else it stays with this test;
+//   - playbooks are never edited here; at most one change is filed for approval;
+//   - two keeps in a row with no new email sent between them pause the test for a person.
 //
-// The model proposes; the rules below are enforced in code:
-//   - With no email actually sent there is no market signal. The stage does not
-//     ask the model anything, does not conclude, and pauses the test.
-//   - A verdict always carries the counted numbers it rests on.
-//   - "pull" needs at least one positive reply or sign-up; "no_pull" needs a
-//     readable sample. Otherwise the decision is downgraded to keep.
-//   - A global learning needs evidence with a number in it; otherwise it is
-//     stored for this test only.
-//   - Playbooks are never edited here. At most one change is filed for approval.
-//   - Circling is stopped: when two cycles in a row keep the hypothesis and no
-//     new email was sent between them, the test is paused for a person.
-//
-// Safe to repeat: everything a cycle decides (the learnings, the verdict, the
-// retired and the new hypothesis, a playbook proposal) is written in one
-// transaction after the model work, together with a marker learning whose id
-// names the test and the cycle. A later attempt at the same cycle finds the
-// marker and returns what was decided, without asking the model or writing a
-// second hypothesis version or verdict.
+// Safe to repeat: everything a cycle decides is written in one transaction after the model
+// work, with a marker learning whose id names the test and the cycle. A later attempt at the
+// same cycle finds the marker and returns what was decided, writing nothing twice.
 
-import { readdirSync } from 'node:fs';
 import { z } from 'zod';
 import { config } from '../config';
 import { all, count, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../db';
@@ -30,8 +20,8 @@ import { insightsForTest } from '../research/insights';
 import { currentPlaybook, listPlaybooks } from '../playbooks';
 import { addLearning, getLearning } from '../memory';
 import { testMetrics, type TestMetrics } from '../metrics';
-import type { EventRow, Hypothesis, HypothesisRow, Icp, Learning, Message, PlaybookChangePayload, ReplyClass, Stage, StageFn, StageResult } from '../types';
-import { hypothesisDraftSchema, insertHypothesis, type HypothesisDraft } from './hypothesize';
+import type { EventRow, HypothesisRow, Icp, Learning, Message, PlaybookChangePayload, ReplyClass, Stage, StageContext, StageFn, StageResult } from '../types';
+import { hypothesisDraftSchema, hypothesisForModel, insertHypothesis, triedForModel, type HypothesisDraft } from './hypothesize';
 
 const MAX_REPLIES = 40;
 const MAX_REPLY_CHARS = 1500;
@@ -71,9 +61,8 @@ export interface LearnDeps {
   insightsForTest: typeof insightsForTest;
   testMetrics: typeof testMetrics;
   requestApproval: typeof requestApproval;
-  /** The current text of a playbook file. */
   readPlaybook(name: string): string | Promise<string>;
-  /** Names of the playbooks that exist (without .md). */
+  /** Names of the playbooks that exist, without .md. */
   listPlaybooks(): string[];
   /** Fewest emails sent before a test may be concluded as no_pull. */
   minSentToKill: number;
@@ -81,16 +70,7 @@ export interface LearnDeps {
   minSentForPlaybookChange: number;
 }
 
-const defaults: LearnDeps = {
-  generateJson,
-  insightsForTest,
-  testMetrics,
-  requestApproval,
-  readPlaybook: currentPlaybook,
-  listPlaybooks,
-  minSentToKill: 20,
-  minSentForPlaybookChange: 20,
-};
+const defaults: LearnDeps = { generateJson, insightsForTest, testMetrics, requestApproval, readPlaybook: currentPlaybook, listPlaybooks, minSentToKill: 20, minSentForPlaybookChange: 20 };
 
 /** The counted numbers of a test, as one line. Every verdict and every stored evidence string ends with it. */
 export function numbersLine(m: TestMetrics): string {
@@ -107,11 +87,9 @@ const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0,
 
 /** Sign-up data without the address: the model reads what people said, not who they are. */
 function signupData(json: string | null): unknown {
-  if (!json) return null;
   try {
-    const data = JSON.parse(json);
-    if (!data || typeof data !== 'object') return null;
-    const kept = Object.entries(data as Record<string, unknown>).filter(([k]) => !/mail|phone|name|ip/i.test(k));
+    const data = JSON.parse(json ?? 'null');
+    const kept = data && typeof data === 'object' ? Object.entries(data as Record<string, unknown>).filter(([k]) => !/mail|phone|name|ip/i.test(k)) : [];
     return kept.length ? untrusted('signup_answer', clip(JSON.stringify(Object.fromEntries(kept)), 600)) : null;
   } catch {
     return null;
@@ -122,18 +100,13 @@ type Action = 'keep' | 'sharpen' | 'pivot' | 'conclude';
 
 /** Apply the rules a decision must pass. Returns the action to take and why it was changed, if it was. */
 export function enforce(d: Decision, m: TestMetrics, minSentToKill: number): { action: Action; override: string | null } {
+  const keep = (why: string) => ({ action: 'keep' as const, override: `${why}; continuing instead.` });
   if (d.decision === 'conclude') {
-    if (!d.verdict) return { action: 'keep', override: 'The model concluded without a verdict; continuing instead.' };
-    if (d.verdict === 'pull' && m.positive === 0 && m.signups === 0) {
-      return { action: 'keep', override: 'A "pull" verdict needs at least one positive reply or sign-up, and there are none; continuing instead.' };
-    }
-    if (d.verdict === 'no_pull' && m.sent < minSentToKill) {
-      return { action: 'keep', override: `A "no pull" verdict needs at least ${minSentToKill} emails sent, and only ${m.sent} were; continuing instead.` };
-    }
-    return { action: 'conclude', override: null };
-  }
-  if ((d.decision === 'sharpen' || d.decision === 'pivot') && !d.new_hypothesis) {
-    return { action: 'keep', override: `The model chose to ${d.decision} without writing a new hypothesis; continuing instead.` };
+    if (!d.verdict) return keep('The model concluded without a verdict');
+    if (d.verdict === 'pull' && m.positive === 0 && m.signups === 0) return keep('A "pull" verdict needs at least one positive reply or sign-up, and there are none');
+    if (d.verdict === 'no_pull' && m.sent < minSentToKill) return keep(`A "no pull" verdict needs at least ${minSentToKill} emails sent, and only ${m.sent} were`);
+  } else if ((d.decision === 'sharpen' || d.decision === 'pivot') && !d.new_hypothesis) {
+    return keep(`The model chose to ${d.decision} without writing a new hypothesis`);
   }
   return { action: d.decision, override: null };
 }
@@ -154,55 +127,75 @@ const sentOfMarker = (marker: Pick<Learning, 'evidence'>): number | null => {
   return n === undefined ? null : Number(n);
 };
 
-export interface ReplyForModel {
-  classification: ReplyClass | string | null;
-  variant: string | null;
-  body: string;
-}
-export interface SignupForModel {
-  at: string;
-  variant: string | null;
-  data_json: string | null;
-}
-
 /** What the learn playbook is given for a decision. Also used by the evals, so they judge what production sends. */
 export function learnInput(opts: {
   idea: string;
   cycle: number;
   maxCycles: number;
-  hypothesis: Pick<Hypothesis, 'version' | 'icp' | 'pain' | 'offer' | 'angles' | 'success_criteria' | 'kill_criteria' | 'rationale'>;
-  earlier: Pick<HypothesisRow, 'version' | 'status' | 'icp_json' | 'pain' | 'offer'>[];
+  hypothesis: Parameters<typeof hypothesisForModel>[0];
+  earlier: Parameters<typeof triedForModel>[0];
   metrics: TestMetrics;
-  replies: ReplyForModel[];
-  signups: SignupForModel[];
+  replies: { classification: ReplyClass | string | null; variant: string | null; body: string }[];
+  signups: { at: string; variant: string | null; data_json: string | null }[];
   playbooks: string[];
   minSentToKill: number;
   minSentForPlaybookChange: number;
 }) {
-  const h = opts.hypothesis;
   return {
     task: 'decide',
     idea: opts.idea,
     cycle: opts.cycle,
     max_cycles: opts.maxCycles,
-    hypothesis: { version: h.version, icp: h.icp, pain: h.pain, offer: h.offer, angles: h.angles, success_criteria: h.success_criteria, kill_criteria: h.kill_criteria, rationale: h.rationale },
-    earlier_hypotheses: opts.earlier.map((e) => ({ version: e.version, status: e.status, icp: (JSON.parse(e.icp_json) as Icp).summary, pain: e.pain, offer: e.offer })),
+    hypothesis: hypothesisForModel(opts.hypothesis),
+    earlier_hypotheses: triedForModel(opts.earlier),
     metrics: opts.metrics,
     numbers: numbersLine(opts.metrics),
-    replies: opts.replies.slice(0, MAX_REPLIES).map((r) => ({
-      classification: r.classification,
-      variant: r.variant,
-      text: untrusted('prospect_reply', clip(r.body, MAX_REPLY_CHARS)),
-    })),
+    replies: opts.replies.slice(0, MAX_REPLIES).map((r) => ({ classification: r.classification, variant: r.variant, text: untrusted('prospect_reply', clip(r.body, MAX_REPLY_CHARS)) })),
     replies_not_shown: Math.max(0, opts.replies.length - MAX_REPLIES),
     signups: opts.signups.slice(0, MAX_SIGNUPS).map((s) => ({ at: s.at, variant: s.variant, answers: signupData(s.data_json) })),
-    rules: {
-      min_sent_for_no_pull: opts.minSentToKill,
-      min_sent_for_playbook_proposal: opts.minSentForPlaybookChange,
-      pull_needs: 'at least one positive reply or sign-up',
-    },
+    rules: { min_sent_for_no_pull: opts.minSentToKill, min_sent_for_playbook_proposal: opts.minSentForPlaybookChange, pull_needs: 'at least one positive reply or sign-up' },
     playbooks_that_exist: opts.playbooks,
   };
+}
+
+/** A proposed change to a playbook: checked here, written in full by a second call, decided by a person. Null when it is not filed. */
+async function playbookProposal(
+  ctx: StageContext,
+  deps: LearnDeps,
+  asked: NonNullable<Decision['playbook_proposal']>,
+  at: { m: TestMetrics; numbers: string; ws: string; playbooks: string[] },
+): Promise<{ payload: PlaybookChangePayload; summary: string } | null> {
+  const name = asked.playbook.trim().replace(/\.md$/, '');
+  const pending = async () => (await count("SELECT COUNT(*)::int AS n FROM approvals WHERE workspace_id = ? AND kind = 'playbook_change' AND status = 'pending'", at.ws)) > 0;
+  const refuse =
+    !at.playbooks.includes(name) || !/^[a-z0-9-]+$/.test(name)
+      ? `there is no playbook "${name}"`
+      : at.m.sent < deps.minSentForPlaybookChange
+        ? `only ${at.m.sent} emails were sent (${deps.minSentForPlaybookChange} needed)`
+        : !/\d/.test(asked.reason)
+          ? 'its reason quotes no numbers'
+          : (await pending())
+            ? 'a playbook change is already waiting for a decision'
+            : null;
+  const notFiled = (why: string) => (ctx.log(`playbook proposal not filed: ${why}`), null);
+  if (refuse) return notFiled(refuse);
+  try {
+    const current = await deps.readPlaybook(name);
+    const rewrite = await deps.generateJson({
+      ctx,
+      playbook: 'learn',
+      input: { task: 'rewrite_playbook', playbook: name, reason: asked.reason, numbers: at.numbers, current_content: untrusted('playbook', current) },
+      schema: rewriteSchema,
+    });
+    const next = rewrite.new_content.trim();
+    if (next === current.trim()) return notFiled('the new text is the same as the current text');
+    if (next.length > current.length * 3 + 2000) return notFiled('the new text is far longer than the playbook it replaces');
+    const reason = `${asked.reason.trim()} [Test ${ctx.test.slug}: ${at.numbers}]`;
+    return { payload: { playbook: name, reason, newContent: `${next}\n` }, summary: `Change the ${name} playbook: ${rewrite.change_summary.trim()} Why: ${reason}` };
+  } catch (err) {
+    // The decision stands without the proposal.
+    return notFiled(err instanceof Error ? err.message : String(err));
+  }
 }
 
 export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
@@ -232,9 +225,7 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
     if (committed) return repeatOf(committed);
 
     const hypothesis = await getActiveHypothesis(test.id);
-    if (!hypothesis) {
-      return { next: 'hypothesize', summary: 'There is no active hypothesis to judge; writing one first.' };
-    }
+    if (!hypothesis) return { next: 'hypothesize', summary: 'There is no active hypothesis to judge; writing one first.' };
 
     const m = await deps.testMetrics(test.id);
     const numbers = numbersLine(m);
@@ -270,18 +261,18 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
       playbook: 'learn',
       input: {
         ...learnInput({
-        idea: test.idea,
-        cycle,
-        maxCycles: config.maxCycles,
-        hypothesis,
-        earlier,
-        metrics: m,
-        replies: replies.map((r) => ({ classification: r.classification, variant: r.variant_label, body: r.body })),
-        signups: signups.map((s) => ({ at: s.created_at, variant: s.variant_label, data_json: s.data_json })),
-        playbooks,
-        minSentToKill: deps.minSentToKill,
-        minSentForPlaybookChange: deps.minSentForPlaybookChange,
-      }),
+          idea: test.idea,
+          cycle,
+          maxCycles: config.maxCycles,
+          hypothesis,
+          earlier,
+          metrics: m,
+          replies: replies.map((r) => ({ classification: r.classification, variant: r.variant_label, body: r.body })),
+          signups: signups.map((s) => ({ at: s.created_at, variant: s.variant_label, data_json: s.data_json })),
+          playbooks,
+          minSentToKill: deps.minSentToKill,
+          minSentForPlaybookChange: deps.minSentForPlaybookChange,
+        }),
         // What other tests found, each labelled with its basis (real, desk, synthetic) and its source test.
         portfolio_insights: await deps.insightsForTest(test).catch(() => []),
       },
@@ -297,63 +288,13 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
     const previous = cycle > 1 ? await getLearning(cycleMarkerId(test.id, cycle - 1)) : undefined;
     const stalled = action === 'keep' && !!previous && actionOfMarker(previous) === 'keep' && sentOfMarker(previous) === m.sent;
 
-    // A proposed change to a playbook: checked here, written in full by a second call, decided by a person.
-    let proposal: { payload: PlaybookChangePayload; summary: string } | null = null;
-    const asked = decision.playbook_proposal;
-    if (asked) {
-      const name = asked.playbook.trim().replace(/\.md$/, '');
-      const refuse =
-        !playbooks.includes(name) || !/^[a-z0-9-]+$/.test(name)
-          ? `there is no playbook "${name}"`
-          : m.sent < deps.minSentForPlaybookChange
-            ? `only ${m.sent} emails were sent (${deps.minSentForPlaybookChange} needed)`
-            : !/\d/.test(asked.reason)
-              ? 'its reason quotes no numbers'
-              : (await count("SELECT COUNT(*)::int AS n FROM approvals WHERE workspace_id = ? AND kind = 'playbook_change' AND status = 'pending'", ws)) > 0
-                ? 'a playbook change is already waiting for a decision'
-                : null;
-      if (refuse) {
-        ctx.log(`playbook proposal not filed: ${refuse}`);
-      } else {
-        try {
-          const current = await deps.readPlaybook(name);
-          const rewrite = await deps.generateJson({
-            ctx,
-            playbook: 'learn',
-            input: { task: 'rewrite_playbook', playbook: name, reason: asked.reason, numbers, current_content: untrusted('playbook', current) },
-            schema: rewriteSchema,
-          });
-          const next = rewrite.new_content.trim();
-          if (next === current.trim()) ctx.log('playbook proposal not filed: the new text is the same as the current text');
-          else if (next.length > current.length * 3 + 2000) ctx.log('playbook proposal not filed: the new text is far longer than the playbook it replaces');
-          else {
-            const reason = `${asked.reason.trim()} [Test ${test.slug}: ${numbers}]`;
-            proposal = {
-              payload: { playbook: name, reason, newContent: `${next}\n` },
-              summary: `Change the ${name} playbook: ${rewrite.change_summary.trim()} Why: ${reason}`,
-            };
-          }
-        } catch (err) {
-          // The decision stands without the proposal.
-          ctx.log(`playbook proposal not filed: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-    }
+    const proposal = decision.playbook_proposal ? await playbookProposal(ctx, deps, decision.playbook_proposal, { m, numbers, ws, playbooks }) : null;
 
     const reasoning = decision.reasoning.trim();
     // One transaction, after all model work. The marker goes in first: if it is already there, another attempt decided this cycle.
     const result = await tx(async (): Promise<StageResult | null> => {
-      const first = await insertIfAbsent('learnings', {
-        id: markerId,
-        workspace_id: ws,
-        scope: 'test',
-        test_id: test.id,
-        topic: 'process',
-        text: `Cycle ${cycle}, hypothesis v${hypothesis.version}: decided to ${action}. ${reasoning}${override ? ` (${override})` : ''}`.replace(/\s+/g, ' ').slice(0, 2000),
-        evidence: numbers,
-        created_at: now(),
-      });
-      if (!first) return null;
+      const text = `Cycle ${cycle}, hypothesis v${hypothesis.version}: decided to ${action}. ${reasoning}${override ? ` (${override})` : ''}`.replace(/\s+/g, ' ').slice(0, 2000);
+      if (!(await insertIfAbsent('learnings', { id: markerId, workspace_id: ws, scope: 'test', test_id: test.id, topic: 'process', text, evidence: numbers, created_at: now() }))) return null;
 
       let globals = 0;
       for (const l of decision.learnings.slice(0, MAX_LEARNINGS)) {
@@ -361,14 +302,8 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
         const evidence = l.evidence?.trim() || null;
         const global = l.scope === 'global' && !!evidence && /\d/.test(evidence);
         if (l.scope === 'global' && !global) ctx.log(`learning kept to this test (no numbers behind it): ${l.text.slice(0, 120)}`);
-        await addLearning({
-          workspaceId: ws,
-          scope: global ? 'global' : 'test',
-          testId: test.id,
-          topic: l.topic,
-          text: l.text,
-          evidence: global ? `${evidence} [Test ${test.slug}: ${numbers}]` : evidence,
-        });
+        const stored = global ? `${evidence} [Test ${test.slug}: ${numbers}]` : evidence;
+        await addLearning({ workspaceId: ws, scope: global ? 'global' : 'test', testId: test.id, topic: l.topic, text: l.text, evidence: stored });
         if (global) globals++;
       }
       if (proposal) await deps.requestApproval({ testId: null, workspaceId: ws, kind: 'playbook_change', summary: proposal.summary, payload: proposal.payload });
@@ -388,25 +323,18 @@ export function makeLearn(overrides: Partial<LearnDeps> = {}): StageFn {
         if (action === 'sharpen') draft.icp = hypothesis.icp;
         await update('hypotheses', hypothesis.id, { status: action === 'sharpen' ? 'kept' : 'pivoted' });
         const row = await insertHypothesis({ testId: test.id, parentId: hypothesis.id, draft });
-        const icp = (JSON.parse(row.icp_json) as Icp).summary;
-        return {
-          next: NEXT[action],
-          summary:
-            action === 'sharpen'
-              ? `Sharpened to hypothesis v${row.version} (same customer, new offer or angles). ${reasoning} [Numbers: ${numbers}]${tail}`
-              : `Pivoted to hypothesis v${row.version}: ${icp}. ${reasoning} [Numbers: ${numbers}]${tail}`,
-        };
+        const what = action === 'sharpen' ? `Sharpened to hypothesis v${row.version} (same customer, new offer or angles).` : `Pivoted to hypothesis v${row.version}: ${(JSON.parse(row.icp_json) as Icp).summary}.`;
+        return { next: NEXT[action], summary: `${what} ${reasoning} [Numbers: ${numbers}]${tail}` };
       }
 
-      const kept: StageResult = {
+      const why = `${override ?? reasoning} [Numbers: ${numbers}]${tail}`;
+      const v = hypothesis.version;
+      if (!stalled) return { next: 'prospects', summary: `Keeping hypothesis v${v} and reaching more people. ${why}` };
+      return {
         next: 'prospects',
-        summary: `Keeping hypothesis v${hypothesis.version} and reaching more people. ${override ?? reasoning} [Numbers: ${numbers}]${tail}`,
+        summary: `Kept hypothesis v${v} for the second cycle in a row with no new email sent in between. ${why}`,
+        pause: `Two cycles in a row kept hypothesis v${v} and no new email was sent between them (${m.sent} sent both times), so another cycle would only repeat the last one. Check why nothing is going out (prospects, approvals, the daily cap), then resume.`,
       };
-      if (stalled) {
-        kept.summary = `Kept hypothesis v${hypothesis.version} for the second cycle in a row with no new email sent in between. ${override ?? reasoning} [Numbers: ${numbers}]${tail}`;
-        kept.pause = `Two cycles in a row kept hypothesis v${hypothesis.version} and no new email was sent between them (${m.sent} sent both times), so another cycle would only repeat the last one. Check why nothing is going out (prospects, approvals, the daily cap), then resume.`;
-      }
-      return kept;
     });
     if (result) return result;
     return repeatOf((await getLearning(markerId))!);

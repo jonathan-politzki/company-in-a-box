@@ -1,16 +1,12 @@
-// The synthetic panel: made-up members of the ICP, each played by a model,
-// asked about the hypothesis before anything real is sent. It is a fast first
-// read for the owner. It is never market evidence.
+// The synthetic panel: made-up members of the ICP, each played by a model, asked about the
+// hypothesis before anything real is sent. A fast first read for the owner; never market evidence.
 //
-// The hard rule, kept by construction: everything the panel says lives in
-// panel_responses and in tests.panel_score / tests.panel_summary, and nowhere
-// else. Nothing here writes a message or an event, so no synthetic answer can
-// reach src/metrics.ts, the signal score, takeoff or a verdict, which are all
-// computed from messages and events alone.
+// Kept by construction: everything the panel says lives in panel_responses and in
+// tests.panel_score / panel_summary, and nowhere else. Nothing here writes a message or an
+// event, so no synthetic answer can reach src/metrics.ts, the signal score, takeoff or a verdict.
 //
-// This file holds the parts that need no stage: the schemas, the two model
-// calls, the score, the tallies and the summary. src/stages/panel.ts runs
-// them for a test; the evals and the desk report use them too.
+// The schemas, the two model calls, the score, the tallies and the summary; src/stages/panel.ts
+// runs them for a test, and the evals and the desk report use them too.
 
 import { z } from 'zod';
 import { all } from './db';
@@ -34,9 +30,6 @@ export function panelSize(raw: string | undefined = process.env.PIVOT_PANEL_SIZE
   return Math.max(PANEL_SIZE_MIN, Math.min(PANEL_SIZE_MAX, n));
 }
 
-// ---------------------------------------------------------------------------
-// Personas
-
 export const personasSchema = z.object({
   personas: z
     .array(
@@ -57,11 +50,7 @@ export type PersonasOutput = z.infer<typeof personasSchema>;
 type NoteLike = Pick<ResearchNote, 'kind' | 'claim' | 'confidence' | 'source_url'>;
 type HypothesisLike = Pick<Hypothesis, 'icp' | 'pain' | 'offer' | 'angles'>;
 
-/**
- * What the persona playbook is given. It sees the customer, the pain and the
- * research, but not the offer or the pitch: the people are drawn from the
- * market as researched, not shaped to fit what will be sold to them.
- */
+/** What the persona playbook is given: the customer, the pain and the research, but not the offer or the pitch, so the people are drawn from the market as researched, not shaped to fit what will be sold to them. */
 export function personasInput(opts: { idea: string; hypothesis: HypothesisLike; notes: NoteLike[]; count: number; existing?: PanelPersona[] }) {
   const sourced = opts.notes.filter((n) => n.confidence === 'sourced');
   return {
@@ -78,10 +67,7 @@ export function personasInput(opts: { idea: string; hypothesis: HypothesisLike; 
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
-/**
- * Tidy what the model wrote into personas: a first name only, bounded text,
- * no name used twice (also not one already on the panel), at most `count`.
- */
+/** Tidy the model's personas: a first name only, bounded text, no name used twice (or already seated), at most `count`. */
 export function cleanPersonas(out: PersonasOutput, count: number, existing: PanelPersona[] = []): PanelPersona[] {
   const taken = new Set(existing.map((p) => p.name.toLowerCase()));
   const personas: PanelPersona[] = [];
@@ -109,18 +95,9 @@ export async function askPersonas(opts: {
   existing?: PanelPersona[];
   model?: 'smart' | 'fast';
 }): Promise<PanelPersona[]> {
-  const out = await opts.generateJson({
-    ctx: opts.ctx,
-    playbook: 'panel-personas',
-    input: personasInput(opts),
-    schema: personasSchema,
-    model: opts.model,
-  });
+  const out = await opts.generateJson({ ctx: opts.ctx, playbook: 'panel-personas', input: personasInput(opts), schema: personasSchema, model: opts.model });
   return cleanPersonas(out, opts.count, opts.existing);
 }
-
-// ---------------------------------------------------------------------------
-// The interview
 
 /** The kinds of objection a seat can give, so the commonest can be counted in code. */
 export const OBJECTIONS = {
@@ -169,9 +146,8 @@ const orNull = (s: string | null, max: number): string | null => {
 };
 
 /**
- * Tidy one interview into the stored columns. The angle must be one the
- * hypothesis has (else null). The objection is stored as "<Kind>: <their
- * words>", so objectionKindOf() can count kinds later without a model.
+ * Tidy one interview into the stored columns. The angle must be one the hypothesis has (else
+ * null). The objection is stored as "<Kind>: <their words>", so kinds are counted without a model.
  */
 export function cleanAnswer(out: InterviewOutput, angles: { name: string }[]): SeatAnswer {
   const named = out.best_angle ? squash(out.best_angle).toLowerCase() : '';
@@ -191,8 +167,7 @@ export function cleanAnswer(out: InterviewOutput, angles: { name: string }[]): S
 /** The kind a stored objection was given, or null when the seat had none. */
 export function objectionKindOf(objection: string | null): ObjectionKind | null {
   if (!objection) return null;
-  const hit = OBJECTION_KINDS.find((k) => objection.startsWith(`${OBJECTIONS[k]}:`));
-  return hit ?? 'other';
+  return OBJECTION_KINDS.find((k) => objection.startsWith(`${OBJECTIONS[k]}:`)) ?? 'other';
 }
 
 /** A stored objection without its kind: the seat's own words. */
@@ -203,40 +178,17 @@ export function objectionWords(objection: string): string {
 
 /** One model call on the fast model: this persona, in character, reads the pitch and answers. */
 export async function askSeat(opts: { generateJson: Generate; ctx: CostSink; persona: PanelPersona; hypothesis: Pick<Hypothesis, 'pain' | 'offer' | 'angles'> }): Promise<SeatAnswer> {
-  const out = await opts.generateJson({
-    ctx: opts.ctx,
-    playbook: 'panel-interview',
-    input: interviewInput(opts),
-    schema: interviewSchema,
-    model: 'fast',
-    effort: 'low',
-    maxTokens: 1500,
-  });
+  const out = await opts.generateJson({ ctx: opts.ctx, playbook: 'panel-interview', input: interviewInput(opts), schema: interviewSchema, model: 'fast', effort: 'low', maxTokens: 1500 });
   return cleanAnswer(out, opts.hypothesis.angles);
 }
 
-// ---------------------------------------------------------------------------
-// The score, the tallies and the summary. All in code: no model writes a panel number.
-
 /**
- * The panel score.
- *
- *   seat value  = PAIN_SHARE * pain + REPLY_SHARE * reply
- *   pain        = 1 for "yes", PAIN_SOMEWHAT (0.5) for "somewhat", 0 for "no"
- *   reply       = 1 for "yes", REPLY_MAYBE (0.25) for "maybe", 0 for "no"
- *   panel score = 100 * the mean seat value, rounded
- *
- * Replying weighs more than having the pain (0.6 to 0.4), because a market
- * test is read from replies. "Maybe" counts a quarter of a "yes": a synthetic
- * respondent says "maybe" where a real person does not answer, so it is
- * discounted hard. A panel where everyone has the pain and everyone "might"
- * reply scores 55; one where everyone would reply scores 100.
- *
- * Read the scale for what it is: the interviews are told that most cold email
- * is ignored, so an honest panel mostly says no and scores sit low. In the
- * evals (evals/cases/panel-*.json) a deliberately strong idea scored 22-25
- * and a deliberately weak one 8-10. The thresholds in src/deskreport.ts are
- * set against that range, not against 50.
+ * The panel score, in code (no model writes a panel number): 100 * the mean over seats of
+ * PAIN_SHARE * pain + REPLY_SHARE * reply, where pain is 1 / PAIN_SOMEWHAT / 0 and reply is
+ * 1 / REPLY_MAYBE / 0. Replying weighs more because a market test is read from replies; a
+ * synthetic "maybe" is where a real person would not answer, so it counts a quarter of a yes.
+ * An honest panel mostly says no: in the evals a strong idea scored 22-25 and a weak one 8-10,
+ * and the thresholds in src/deskreport.ts are set against that range, not against 50.
  */
 export const PAIN_SHARE = 0.4;
 export const REPLY_SHARE = 0.6;

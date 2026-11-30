@@ -1,25 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { closeDb, getTest, insert, newId, now, update } from './db';
+import { closeDb, getActiveHypothesis, getTest, insert, newId, now, update } from './db';
 import { DESK_PROMISING, DESK_PROMISING_WITH_PANEL, DESK_SHOOT_DOWN, DESK_THRESHOLDS, PANEL_PROMISING, PANEL_SHOOT_DOWN, chargesIn, deskReport, deskVerdict, parseDeskReason, representativeQuotes } from './deskreport';
 import { SYNTHETIC_LABEL } from './panel';
-import { insertHypothesis, type HypothesisDraft } from './stages/hypothesize';
+import { newTest } from './stages/desk-testkit';
 import type { NoteKind, PanelResponse } from './types';
 
 after(closeDb);
-
-const draft: HypothesisDraft = {
-  icp: { summary: 'Owners of mobile grooming vans', titles: ['Owner'], seniorities: ['owner'], industries: ['Pet services'], companySizes: ['1,10'], locations: ['United States'], keywords: [] },
-  pain: 'Double bookings and no-shows.',
-  offer: 'A booking page that fills the route.',
-  angles: [
-    { name: 'No-shows', pitch: 'Cut no-shows with deposits.' },
-    { name: 'Route', pitch: 'Fill gaps in the route.' },
-  ],
-  success_criteria: 'At least 3 positive replies from 40 sent.',
-  kill_criteria: '0 positive replies after 40 sent.',
-  rationale: 'Rests on n1.',
-};
 
 const REASON =
   'Hypothesis v1. A groomer states the pain in her own words. Only one buyer was heard from. Buyer 14/25: Owners are easy to list. [n3] Pain 15/25: One groomer described no-shows. [n1] Space 12/25: One competitor at $59 a month. [n2] Testable 18/25: A two-sentence offer. Adjusted: nothing much. Notes: n1 https://forum.example.com/t/1; n3 (guess)';
@@ -27,8 +14,7 @@ const REASON =
 type Seat = [has_pain: PanelResponse['has_pain'], would_reply: PanelResponse['would_reply'], angle: string | null, objection: string | null, quote: string];
 
 async function seed(opts: { desk?: number | null; hypothesis?: boolean; seats?: Seat[]; notes?: [NoteKind, string, string | null][] } = {}): Promise<string> {
-  const id = newId('t');
-  await insert('tests', { id, slug: newId('s'), idea: 'Scheduling software for mobile dog groomers', status: 'active', stage: 'desk_done', desk_only: 1, budget_usd: 5, spent_usd: 0, cycle: 0, created_at: now(), updated_at: now() });
+  const id = await newTest('desk_done', { hypothesis: opts.hypothesis === false ? false : undefined, row: { desk_only: 1 } });
   if (opts.desk != null) await update('tests', id, { desk_score: opts.desk, desk_score_reason: REASON });
   const t = Date.now();
   const notes = opts.notes ?? [
@@ -39,10 +25,9 @@ async function seed(opts: { desk?: number | null; hypothesis?: boolean; seats?: 
   ];
   for (const [i, [kind, claim, url]] of notes.entries())
     await insert('research_notes', { id: newId('n'), test_id: id, kind, claim, source_url: url, source_title: url ? 'A page' : null, confidence: url ? 'sourced' : 'guess', created_at: new Date(t + i).toISOString() });
-  if (opts.hypothesis === false) return id;
-  const h = await insertHypothesis({ testId: id, parentId: null, draft });
+  const h = await getActiveHypothesis(id);
   for (const [seat, [has_pain, would_reply, best_angle, objection, quote]] of (opts.seats ?? []).entries())
-    await insert('panel_responses', { id: newId('pr'), test_id: id, hypothesis_id: h.id, seat, persona_json: JSON.stringify({ name: `Name${seat}`, title: 'Owner', company: 'a two-van groomer', context: 'c' }), has_pain, would_reply, best_angle, objection, quote, created_at: now() });
+    await insert('panel_responses', { id: newId('pr'), test_id: id, hypothesis_id: h!.id, seat, persona_json: JSON.stringify({ name: `Name${seat}`, title: 'Owner', company: 'a two-van groomer', context: 'c' }), has_pain, would_reply, best_angle, objection, quote, created_at: now() });
   return id;
 }
 
@@ -86,10 +71,7 @@ test('the desk report: verdict, reasons, competitors with sources, the buyer, th
   const id = await seed({ desk: 59, seats: PANEL });
   const r = await deskReport(id);
 
-  assert.equal(r.testId, id);
-  assert.equal(r.idea, 'Scheduling software for mobile dog groomers');
-  assert.equal(r.stage, 'desk_done');
-  assert.deepEqual(r.thresholds, DESK_THRESHOLDS);
+  assert.deepEqual([r.testId, r.idea, r.stage, r.thresholds], [id, 'Scheduling software for mobile dog groomers', 'desk_done', DESK_THRESHOLDS]);
 
   // Panel: 2 yes + 2 somewhat pain (120 points), 1 yes + 2 maybe reply (90 points) over 8 seats = 26.
   assert.equal(r.panel!.score, 26);
@@ -99,8 +81,7 @@ test('the desk report: verdict, reasons, competitors with sources, the buyer, th
   assert.ok(r.reasons.some((x) => /^Pain 15 of 25: One groomer described no-shows\. \[n1\]$/.test(x)));
   assert.ok(r.reasons.some((x) => /Up against 2 competitors or substitutes research found \(1 read on a page, 1 guessed\)/.test(x)));
 
-  assert.equal(r.desk.score, 59);
-  assert.equal(r.desk.forActiveHypothesis, true);
+  assert.deepEqual([r.desk.score, r.desk.forActiveHypothesis], [59, true]);
   assert.deepEqual(r.desk.factors.map((f) => [f.factor, f.rating, f.max]), [['buyer', 14, 25], ['pain', 15, 25], ['space', 12, 25], ['testable', 18, 25]]);
 
   assert.deepEqual(r.competitors, [
@@ -113,8 +94,7 @@ test('the desk report: verdict, reasons, competitors with sources, the buyer, th
   assert.deepEqual(r.buyer!.notes, [{ claim: 'A forum poll: the owner-operator picks the software.', source_url: 'https://forum.example.com/t/9', source_title: 'A page', guess: false }]);
 
   const p = r.panel!;
-  assert.equal(p.synthetic, true);
-  assert.equal(p.label, SYNTHETIC_LABEL);
+  assert.deepEqual([p.synthetic, p.label], [true, SYNTHETIC_LABEL]);
   assert.deepEqual(p.tallies, { seats: 8, hasPain: { yes: 2, somewhat: 2, no: 4 }, wouldReply: { yes: 1, maybe: 2, no: 5 }, angles: [{ angle: 'No-shows', count: 2 }, { angle: 'Route', count: 1 }] });
   assert.deepEqual(p.topObjections, [
     { label: 'Already solved', count: 3, example: 'the diary works.' },
@@ -127,9 +107,9 @@ test('the desk report: verdict, reasons, competitors with sources, the buyer, th
   assert.deepEqual(p.quotes[2], { synthetic: true, seat: 0, name: 'Name0', title: 'Owner', company: 'a two-van groomer', has_pain: 'yes', would_reply: 'yes', quote: 'Two no-shows a week is real money.' });
   assert.ok(p.quotes.every((q) => q.synthetic === true));
 
-  assert.equal(r.marketTest!.success_criteria, 'At least 3 positive replies from 40 sent.');
-  assert.equal(r.marketTest!.kill_criteria, '0 positive replies after 40 sent.');
-  assert.match(r.marketTest!.note, /real people/);
+  const { note, ...criteria } = r.marketTest!;
+  assert.deepEqual(criteria, { success_criteria: 'At least 3 positive replies from 40 sent.', kill_criteria: '0 positive replies after 40 sent.' });
+  assert.match(note, /real people/);
   assert.deepEqual(r.hypothesis, { version: 1, pain: 'Double bookings and no-shows.', offer: 'A booking page that fills the route.' });
 });
 
@@ -171,10 +151,7 @@ test('before the desk check has run, the report says so instead of guessing', as
   const bare = await deskReport(await seed({ hypothesis: false, notes: [] }));
   assert.equal(bare.verdict, 'unclear');
   assert.match(bare.reasons[0], /no desk score yet/);
-  assert.equal(bare.panel, null);
-  assert.equal(bare.buyer, null);
-  assert.equal(bare.marketTest, null);
-  assert.deepEqual(bare.competitors, []);
+  assert.deepEqual([bare.panel, bare.buyer, bare.marketTest, bare.competitors], [null, null, null, []]);
   assert.deepEqual(bare.desk, { score: null, summary: null, factors: [], forActiveHypothesis: false });
 
   const noPanel = await deskReport(await seed({ desk: 59 }));

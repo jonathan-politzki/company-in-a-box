@@ -1,24 +1,12 @@
-// The desk check: what Pivot can tell the owner about an idea before anything
-// is sent to anyone. One structured report for the dashboard and the CLI.
+// The desk check: what Pivot can tell the owner about an idea before anything is sent to
+// anyone, as one report for the dashboard and the CLI: a verdict derived in code from the desk
+// score and the synthetic panel score, the reasons, the competitors (each with the page it was
+// read on, or marked a guess), the buyer, the panel, and what a real market test must show.
 //
-//   - a verdict (promising | unclear | shoot_down), derived in code from the
-//     desk score and the synthetic panel score, with the thresholds below;
-//   - the reasons;
-//   - what it is up against: the competitors research found and what they
-//     charge, each with the page it was read on, or marked a guess;
-//   - the buyer;
-//   - the synthetic panel: tallies, top objections, a few quotes;
-//   - what a real market test would have to show (the hypothesis's success
-//     and kill criteria).
-//
-// This verdict is a desk verdict. It is not tests.verdict (pull | no_pull |
-// inconclusive), which only real replies and sign-ups can set, and it is
-// never stored. Every panel number here sits under `panel`, which carries
-// `synthetic: true` and a label saying so; every sentence in `reasons` that
-// leans on the panel says "synthetic".
-//
-// The strings in the report come from web pages and from models. They are
-// data: whoever renders them must escape them.
+// The desk verdict is not tests.verdict (only real replies and sign-ups set that) and is never
+// stored. Every panel number sits under `panel`, which carries `synthetic: true` and a label;
+// every reason that leans on the panel says "synthetic". The strings come from web pages and
+// models: whoever renders them must escape them.
 
 import { all, getActiveHypothesis, getTest } from './db';
 import { SYNTHETIC_LABEL, parsePersona, readPanel, type PanelTally } from './panel';
@@ -33,9 +21,8 @@ export const DESK_PROMISING = 60;
 export const DESK_SHOOT_DOWN = 35;
 /** In between, a desk score at or above this is promising when the synthetic panel is too (at or above PANEL_PROMISING). */
 export const DESK_PROMISING_WITH_PANEL = 50;
-// The panel thresholds are low on purpose: an honest synthetic panel mostly says no (see panelScore in
-// src/panel.ts). In the evals a deliberately strong idea scored 22-25 and a deliberately weak one 8-10.
-// They rest on those few runs and should be revisited once panels can be compared with real results.
+// The panel thresholds are low on purpose: an honest synthetic panel mostly says no (see panelScore).
+// They rest on a few eval runs and should be revisited once panels can be compared with real results.
 /** A synthetic panel score at or above this counts as a favourable panel. */
 export const PANEL_PROMISING = 20;
 /** A synthetic panel score below this counts as the panel turning the idea down. */
@@ -44,19 +31,9 @@ export const PANEL_SHOOT_DOWN = 12;
 export const DESK_THRESHOLDS = { DESK_PROMISING, DESK_SHOOT_DOWN, DESK_PROMISING_WITH_PANEL, PANEL_PROMISING, PANEL_SHOOT_DOWN } as const;
 
 /**
- * The desk verdict and the rule that gave it.
- *
- *   no desk score yet                         -> unclear
- *   desk <  DESK_SHOOT_DOWN                   -> shoot_down
- *   desk >= DESK_PROMISING                    -> promising, or unclear when the panel is below PANEL_SHOOT_DOWN
- *   in between, no panel                      -> unclear
- *   in between, panel <  PANEL_SHOOT_DOWN     -> shoot_down
- *   in between, panel >= PANEL_PROMISING and
- *               desk  >= DESK_PROMISING_WITH_PANEL -> promising
- *   otherwise                                 -> unclear
- *
- * The desk score rests on sources, so it leads. The panel is synthetic, so it
- * can only tip an idea the sources leave undecided, or cast doubt on a strong one.
+ * The desk verdict and the rule that gave it. The desk score rests on sources, so it leads; the
+ * panel is synthetic, so it can only tip an idea the sources leave undecided, or cast doubt on a
+ * strong one (making it unclear, never shot down).
  */
 export function deskVerdict(desk: number | null, panel: number | null): { verdict: DeskVerdict; rule: string } {
   if (desk == null) return { verdict: 'unclear', rule: 'The idea has no desk score yet, so there is nothing to judge it on.' };
@@ -84,11 +61,8 @@ export interface DeskFactor {
   reason: string;
 }
 
-export interface DeskCompetitor {
-  /** What research wrote about them. */
+export interface DeskSourcedClaim {
   claim: string;
-  /** The prices the claim itself states ("$59 a month", "free"), or null when it states none. Never inferred. */
-  charges: string | null;
   /** The page the claim was read on. Null when it is a guess. */
   source_url: string | null;
   source_title: string | null;
@@ -96,11 +70,9 @@ export interface DeskCompetitor {
   guess: boolean;
 }
 
-export interface DeskSourcedClaim {
-  claim: string;
-  source_url: string | null;
-  source_title: string | null;
-  guess: boolean;
+export interface DeskCompetitor extends DeskSourcedClaim {
+  /** The prices the claim itself states ("$59 a month", "free"), or null when it states none. Never inferred. */
+  charges: string | null;
 }
 
 export interface DeskPanelQuote {
@@ -208,13 +180,14 @@ export async function deskReport(testId: string): Promise<DeskReport> {
   const notes = await all<ResearchNote>("SELECT * FROM research_notes WHERE test_id = ? AND kind IN ('competitor', 'buyer') ORDER BY created_at, id", test.id);
   const read = hypothesis ? await readPanel(test.id, hypothesis.id) : null;
 
-  const panel: DeskPanel | null = read && {
+  const t = read?.tally;
+  const panel: DeskPanel | null = !read || !t ? null : {
     synthetic: true,
     label: SYNTHETIC_LABEL,
     score: read.score,
     summary: read.summary,
-    tallies: { seats: read.tally.seats, hasPain: read.tally.hasPain, wouldReply: read.tally.wouldReply, angles: read.tally.angles },
-    topObjections: read.tally.objections.slice(0, 3).map((o) => ({ label: o.label, count: o.count, example: o.example })),
+    tallies: { seats: t.seats, hasPain: t.hasPain, wouldReply: t.wouldReply, angles: t.angles },
+    topObjections: t.objections.slice(0, 3).map((o) => ({ label: o.label, count: o.count, example: o.example })),
     quotes: representativeQuotes(read.rows),
   };
 
@@ -229,9 +202,7 @@ export async function deskReport(testId: string): Promise<DeskReport> {
   // The panel summary opens with "Synthetic panel"; the score is named synthetic here too.
   if (panel) reasons.push(panel.score != null ? `${panel.summary} Synthetic panel score ${panel.score} of 100.` : `${panel.summary} Too few synthetic seats answered to score.`);
 
-  const competitors = notes
-    .filter((n) => n.kind === 'competitor')
-    .map((n): DeskCompetitor => ({ ...sourced(n), charges: chargesIn(n.claim) }));
+  const competitors = notes.filter((n) => n.kind === 'competitor').map((n): DeskCompetitor => ({ ...sourced(n), charges: chargesIn(n.claim) }));
   if (competitors.length) {
     const backed = competitors.filter((c) => !c.guess).length;
     reasons.push(`Up against ${competitors.length} competitor${competitors.length > 1 ? 's or substitutes' : ' or substitute'} research found (${backed} read on a page, ${competitors.length - backed} guessed).`);

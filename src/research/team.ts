@@ -1,36 +1,27 @@
-// The research team: several focused lines of research for one pass of a
-// test, run at the same time, then one synthesis call that writes the brief.
+// The research team: the lines of one pass (lines.ts) run at the same time, then one
+// synthesis call writes the brief (brief.ts).
 //
-//   market map       every company offering a solution: what, to whom, at what price, how they sell
-//   buyers and pain  who has the problem, in their own words, and how acute it is
-//   what changed     technology, regulation, funding and launches that make it newly possible or needed
-//   building blocks  open-source projects and tools to build on (find_capability, find_open_source)
-//   -> brief         facts, gaps, contradictions, two or three candidate customer segments
+// Money: each line gets its share of the pass's money and its own cost sink; its tools
+// refuse to spend past the share, and the agent is told to write up once it is nearly used.
+// When the budget cannot pay for a team, one general agent does the pass and the brief is
+// still written.
 //
-// Money: the pass may spend a share of the test's budget (src/research/lines.ts).
-// Each line gets its own part of that and its own cost sink; its tools refuse
-// to spend past the part, and the agent is told to write up once the part is
-// nearly used. When the budget cannot pay for a team, one general agent does
-// the pass, and the brief is still written.
-//
-// Safe to repeat. Each line writes its notes and its research_lines row in one
-// transaction, after its model work; a rerun skips every line with a row. A
-// line that fails writes nothing, the others keep what they wrote, and the
-// stage fails so the job's retry runs only the missing lines. The brief is
-// stored once per pass. Lines never see each other's read logs: a note is
-// sourced only by a page its own agent read.
+// Safe to repeat: each line writes its notes and its research_lines row in one transaction
+// after its model work, and a rerun skips every line with a row. A failed line writes
+// nothing, the others keep theirs, and the stage fails so the retry runs only the missing
+// lines. The brief is stored once per pass. Lines never see each other's read logs: a note
+// is sourced only by a page its own agent read.
 
 import { z } from 'zod';
-import { all, count, insert, insertIfAbsent, newId, now, tx } from '../db';
+import { all, count, insertIfAbsent, newId, now, tx } from '../db';
 import type { AgentTool, generateJson, runAgent } from '../llm';
-import { attachRepo, upsertRepo } from '../repos/store';
 import { classifyLicense } from '../repos/license';
 import type { ReadLog } from '../tools/exa';
 import type { FindOpenSourceTool } from '../tools/github';
 import type { Hypothesis, ResearchNote, StageContext, Test } from '../types';
-import { briefInput, briefSchema, cleanBrief, getBrief, notesForPass, passKeyOf, storeBrief, type BriefLine, type ResearchBrief } from './brief';
+import { briefInput, briefSchema, cleanBrief, getBrief, notesForPass, passKeyOf, storeBrief, type ResearchBrief } from './brief';
 import { LINE_LABEL, TEAM, GENERAL, defaultPolicy, planTeam, type BudgetPolicy, type LinePlan, type ResearchLine } from './lines';
-import { buildNoteRows, claimKey, type Foundation } from './notes';
+import { buildNoteRows, claimKey, countRows, storeNotes, type Foundation } from './notes';
 
 export const MAX_FOUNDATIONS = 3;
 const MAX_EARLIER_NOTES = 30;
@@ -68,16 +59,16 @@ export type ResearchOutput = z.infer<typeof researchSchema>;
 export interface TeamDeps {
   runAgent: typeof runAgent;
   generateJson: typeof generateJson;
-  /** The web tools for one line, writing what they read to the line's log. Empty when there is no web access. */
+  /** The web tools for one line, writing what they read to the line's log. Empty without web access. */
   webTools(ctx: StageContext, log: ReadLog): AgentTool[];
-  /** The GitHub search for one line. null: not available. */
+  /** The GitHub search for one line, or null. */
   openSource(ctx: StageContext, log: ReadLog): FindOpenSourceTool | null;
-  /** The capability index search for one line. null: not available. */
+  /** The capability index search for one line, or null. */
   capability(ctx: StageContext, log: ReadLog): Promise<AgentTool | null>;
   policy?: BudgetPolicy;
 }
 
-export interface LineRow {
+interface LineRow {
   id: string;
   test_id: string;
   pass_key: string;
@@ -93,24 +84,21 @@ export interface LineRow {
   created_at: string;
 }
 
-export const linesOfPass = (testId: string, passKey: string): Promise<LineRow[]> =>
+const linesOfPass = (testId: string, passKey: string): Promise<LineRow[]> =>
   all<LineRow>('SELECT * FROM research_lines WHERE test_id = ? AND pass_key = ? ORDER BY created_at, id', testId, passKey);
 
 /** How many notes a pass has written: those for this hypothesis, or for none on the first pass. */
 export const passNoteCount = (test: Pick<Test, 'id'>, hypothesis: Pick<Hypothesis, 'id'> | null): Promise<number> =>
-  hypothesis
-    ? count('SELECT COUNT(*)::int AS n FROM research_notes WHERE test_id = ? AND hypothesis_id = ?', test.id, hypothesis.id)
-    : count('SELECT COUNT(*)::int AS n FROM research_notes WHERE test_id = ? AND hypothesis_id IS NULL', test.id);
+  count(`SELECT COUNT(*)::int AS n FROM research_notes WHERE test_id = ? AND hypothesis_id ${hypothesis ? '= ?' : 'IS NULL'}`, test.id, ...(hypothesis ? [hypothesis.id] : []));
 
 export const earlierNotes = (testId: string): Promise<ResearchNote[]> =>
   all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at DESC, id DESC LIMIT ?', testId, MAX_EARLIER_NOTES);
 
-/** A context for one line: its own log prefix, its own spend and a remaining budget that is its share. */
-function lineContext(ctx: StageContext, plan: LinePlan, keepForLaterUsd: number) {
+/** A context for one part of a pass: its own log prefix and spend, and with `cap`, a remaining budget that is its share. */
+function scoped(ctx: StageContext, label: string, cap?: { budgetUsd: number; keepUsd: number }) {
   let spent = 0;
   const stops: string[] = [];
-  const label = LINE_LABEL[plan.spec.line];
-  const lineCtx: StageContext = {
+  const sub: StageContext = {
     ...ctx,
     log(line) {
       if (/closing tool use|tool use is closed/i.test(line)) stops.push(line.replace(/^[^:]+:\s*/, ''));
@@ -120,59 +108,43 @@ function lineContext(ctx: StageContext, plan: LinePlan, keepForLaterUsd: number)
       if (usd > 0) spent += usd;
       await ctx.addCost(usd, `${label}: ${what}`);
     },
-    async remainingBudgetUsd() {
-      return Math.max(0, Math.min(plan.budgetUsd - spent, (await ctx.remainingBudgetUsd()) - keepForLaterUsd));
-    },
   };
-  return { ctx: lineCtx, spent: () => spent, stops };
+  if (cap) sub.remainingBudgetUsd = async () => Math.max(0, Math.min(cap.budgetUsd - spent, (await ctx.remainingBudgetUsd()) - cap.keepUsd));
+  return { ctx: sub, spent: () => spent, stops };
 }
 
 /** A tool that refuses to run once the line's share is used, so no line spends past it within a turn. */
-function guarded(tool: AgentTool, remaining: () => Promise<number>): AgentTool {
-  return {
-    ...tool,
-    async run(input) {
-      if ((await remaining()) <= 0) throw new Error("This line's share of the research budget is used. Do not call more tools; write up what you have.");
-      return tool.run(input);
-    },
-  };
-}
+const guarded = (tool: AgentTool, remaining: () => Promise<number>): AgentTool => ({
+  ...tool,
+  async run(input) {
+    if ((await remaining()) <= 0) throw new Error("This line's share of the research budget is used. Do not call more tools; write up what you have.");
+    return tool.run(input);
+  },
+});
 
 interface LineOutcome {
-  line: ResearchLine;
-  written: boolean;
-  notes: number;
-  sourced: number;
   costUsd: number;
+  /** "owner/name (licence class)" of each foundation stored. */
   foundations: string[];
 }
 
-async function runLine(opts: {
-  ctx: StageContext;
-  plan: LinePlan;
-  deps: TeamDeps;
-  policy: BudgetPolicy;
-  passKey: string;
-  earlier: ResearchNote[];
-}): Promise<LineOutcome> {
-  const { plan, deps, passKey } = opts;
-  const { test, hypothesis } = opts.ctx;
-  const spec = plan.spec;
-  const margin = Math.max(0.04, plan.budgetUsd * 0.2);
+async function runLine(ctx: StageContext, plan: LinePlan, deps: TeamDeps, policy: BudgetPolicy, passKey: string, earlier: ResearchNote[]): Promise<LineOutcome> {
+  const { test, hypothesis } = ctx;
+  const { spec, budgetUsd } = plan;
+  const label = LINE_LABEL[spec.line];
+  const margin = Math.max(0.04, budgetUsd * 0.2);
+  const lineRow = (r: Omit<LineRow, 'id' | 'test_id' | 'pass_key' | 'line' | 'budget_usd' | 'created_at'>): LineRow =>
+    ({ id: newId('rl'), test_id: test.id, pass_key: passKey, line: spec.line, budget_usd: budgetUsd, created_at: now(), ...r });
 
-  if (plan.budgetUsd < margin * 1.5) {
-    // Too little money to do anything useful: record the line as skipped, so the brief knows it is missing.
-    const row: LineRow = {
-      id: newId('rl'), test_id: test.id, pass_key: passKey, line: spec.line, status: 'skipped',
-      summary: `Not run: its share of the research budget ($${plan.budgetUsd.toFixed(2)}) was too small.`,
-      notes_written: 0, sourced: 0, pages_read: 0, budget_usd: plan.budgetUsd, cost_usd: 0, stopped_reason: 'no budget', created_at: now(),
-    };
-    await insertIfAbsent('research_lines', row);
-    opts.ctx.log(`[${LINE_LABEL[spec.line]}] skipped: share $${plan.budgetUsd.toFixed(2)} is too small`);
-    return { line: spec.line, written: false, notes: 0, sourced: 0, costUsd: 0, foundations: [] };
+  if (budgetUsd < margin * 1.5) {
+    // Too little money to do anything useful: recorded as skipped, so the brief knows the line is missing.
+    const summary = `Not run: its share of the research budget ($${budgetUsd.toFixed(2)}) was too small.`;
+    await insertIfAbsent('research_lines', lineRow({ status: 'skipped', summary, notes_written: 0, sourced: 0, pages_read: 0, cost_usd: 0, stopped_reason: 'no budget' }));
+    ctx.log(`[${label}] skipped: share $${budgetUsd.toFixed(2)} is too small`);
+    return { costUsd: 0, foundations: [] };
   }
 
-  const lc = lineContext(opts.ctx, plan, opts.policy.keepForLaterUsd);
+  const lc = scoped(ctx, label, { budgetUsd, keepUsd: policy.keepForLaterUsd });
   const log: ReadLog = new Map();
   const web = deps.webTools(lc.ctx, log);
   const openSource = spec.buildingTools ? deps.openSource(lc.ctx, log) : null;
@@ -188,11 +160,11 @@ async function runLine(opts: {
       your_question: spec.question,
       // Set after a pivot: research this customer and pain, not the idea at large.
       active_hypothesis: hypothesis ? { icp: hypothesis.icp, pain: hypothesis.pain, offer: hypothesis.offer, rationale: hypothesis.rationale } : null,
-      notes_already_written: opts.earlier.map((n) => ({ kind: n.kind, claim: n.claim, confidence: n.confidence })),
+      notes_already_written: earlier.map((n) => ({ kind: n.kind, claim: n.claim, confidence: n.confidence })),
       web_tools_available: web.length > 0,
       ...(spec.buildingTools ? { open_source_search_available: !!openSource, capability_search_available: !!capability } : {}),
       tool_turns_available: tools.length > 0 ? spec.maxTurns : 0,
-      budget_usd_for_this_line: Math.round(plan.budgetUsd * 100) / 100,
+      budget_usd_for_this_line: Math.round(budgetUsd * 100) / 100,
     },
     tools,
     schema: spec.buildingTools ? researchSchema : notesOnlySchema,
@@ -202,50 +174,35 @@ async function runLine(opts: {
 
   // A foundation counts only when find_open_source returned it in this run: its facts are then GitHub's, not the model's.
   const foundations: Foundation[] = [];
-  for (const f of ('foundations' in out ? out.foundations : []) ?? []) {
+  for (const f of 'foundations' in out ? out.foundations : []) {
     const key = f.full_name.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '').toLowerCase();
     const repo = openSource?.found.get(key);
-    if (!repo) {
-      lc.ctx.log(`foundation ${f.full_name.slice(0, 100)} was not returned by find_open_source in this run; left out`);
-      continue;
-    }
-    if (foundations.length < MAX_FOUNDATIONS && !foundations.some((x) => x.repo.fullName === repo.fullName)) foundations.push({ repo, reason: f.reason });
+    if (!repo) lc.ctx.log(`foundation ${f.full_name.slice(0, 100)} was not returned by find_open_source in this run; left out`);
+    else if (foundations.length < MAX_FOUNDATIONS && !foundations.some((x) => x.repo.fullName === repo.fullName)) foundations.push({ repo, reason: f.reason });
   }
 
   const cost = lc.spent();
   const result = await tx(async () => {
     // Claims the test already holds, including what lines that finished first in this run wrote.
     const held = new Set((await all<{ claim: string }>('SELECT claim FROM research_notes WHERE test_id = ?', test.id)).map((r) => claimKey(r.claim)));
-    const rows = buildNoteRows({ test, hypothesis, notes: out.notes, seen: held, log, maxNotes: spec.maxNotes, foundations, line: spec.line === 'general' ? undefined : spec.line });
-    const sourced = rows.filter((r) => r.confidence === 'sourced').length;
-    const first = await insertIfAbsent('research_lines', {
-      id: newId('rl'), test_id: test.id, pass_key: passKey, line: spec.line, status: 'done',
-      summary: out.summary.replace(/\s+/g, ' ').trim().slice(0, 1500),
-      notes_written: rows.length, sourced, pages_read: log.size, budget_usd: plan.budgetUsd, cost_usd: cost,
-      stopped_reason: lc.stops[0]?.slice(0, 300) ?? null, created_at: now(),
-    } satisfies LineRow);
+    const line = spec.line === 'general' ? undefined : spec.line;
+    const rows = buildNoteRows({ test, hypothesis, notes: out.notes, seen: held, log, maxNotes: spec.maxNotes, foundations, line });
+    const counts = countRows(rows);
+    const first = await insertIfAbsent('research_lines', lineRow({
+      status: 'done', summary: out.summary.replace(/\s+/g, ' ').trim().slice(0, 1500), notes_written: rows.length, sourced: counts.sourced,
+      pages_read: log.size, cost_usd: cost, stopped_reason: lc.stops[0]?.slice(0, 300) ?? null,
+    }));
     if (!first) return null;
-    for (const row of rows) await insert('research_notes', row);
-    for (const f of foundations) {
-      const repo = await upsertRepo(f.repo);
-      await attachRepo(test.id, repo.id, 'foundation', f.reason);
-    }
-    return { notes: rows.length, sourced, unread: rows.filter((r) => r.confidence === 'guess' && r.source_url).length };
+    await storeNotes(test.id, rows, foundations);
+    return { notes: rows.length, ...counts };
   });
   if (!result) {
     lc.ctx.log('another attempt of this pass wrote this line first; these notes were discarded');
-    return { line: spec.line, written: false, notes: 0, sourced: 0, costUsd: cost, foundations: [] };
+    return { costUsd: cost, foundations: [] };
   }
   if (result.unread) lc.ctx.log(`${result.unread} notes cite a page this line did not read in this run; stored as guesses`);
-  lc.ctx.log(`${result.notes} notes, ${result.sourced} sourced from ${log.size} pages; spent $${cost.toFixed(3)} of $${plan.budgetUsd.toFixed(2)}`);
-  return {
-    line: spec.line,
-    written: true,
-    notes: result.notes,
-    sourced: result.sourced,
-    costUsd: cost,
-    foundations: foundations.map((f) => `${f.repo.fullName} (${classifyLicense(f.repo.licenseSpdx)})`),
-  };
+  lc.ctx.log(`${result.notes} notes, ${result.sourced} sourced from ${log.size} pages; spent $${cost.toFixed(3)} of $${budgetUsd.toFixed(2)}`);
+  return { costUsd: cost, foundations: foundations.map((f) => `${f.repo.fullName} (${classifyLicense(f.repo.licenseSpdx)})`) };
 }
 
 export interface TeamResult {
@@ -253,7 +210,7 @@ export interface TeamResult {
   /** Lines run in this attempt. */
   ran: LineOutcome[];
   lines: LineRow[];
-  brief: ResearchBrief | null;
+  brief: ResearchBrief;
   /** True when the brief was already stored before this attempt. */
   briefExisted: boolean;
   costUsd: number;
@@ -282,41 +239,37 @@ export async function runTeam(ctx: StageContext, deps: TeamDeps): Promise<TeamRe
     });
     mode = plan.mode;
     if (plan.lines.length) {
-      ctx.log(
-        `research ${plan.mode === 'team' ? `team of ${plan.lines.length} line${plan.lines.length > 1 ? 's' : ''}` : 'in one pass (the budget cannot pay for a team)'}: ` +
-          plan.lines.map((l) => `${LINE_LABEL[l.spec.line]} $${l.budgetUsd.toFixed(2)}`).join(', ') +
-          `; brief $${plan.synthesisUsd.toFixed(2)}`,
-      );
+      const n = plan.lines.length;
+      const who = plan.mode === 'team' ? `team of ${n} line${n > 1 ? 's' : ''}` : 'in one pass (the budget cannot pay for a team)';
+      const shares = plan.lines.map((l) => `${LINE_LABEL[l.spec.line]} $${l.budgetUsd.toFixed(2)}`).join(', ');
+      ctx.log(`research ${who}: ${shares}; brief $${plan.synthesisUsd.toFixed(2)}`);
     }
     const earlier = await earlierNotes(test.id);
-    const settled = await Promise.allSettled(plan.lines.map((p) => runLine({ ctx, plan: p, deps, policy, passKey, earlier })));
+    const settled = await Promise.allSettled(plan.lines.map((p) => runLine(ctx, p, deps, policy, passKey, earlier)));
     ran = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
-    const failed = settled.flatMap((s, i) => (s.status === 'rejected' ? [`${LINE_LABEL[plan.lines[i].spec.line]}: ${s.reason instanceof Error ? s.reason.message : String(s.reason)}`] : []));
+    const failed = settled.flatMap((s, i) =>
+      s.status === 'rejected' ? [`${LINE_LABEL[plan.lines[i].spec.line]}: ${s.reason instanceof Error ? s.reason.message : String(s.reason)}`] : [],
+    );
     if (failed.length) {
       throw new Error(`Research line${failed.length > 1 ? 's' : ''} failed (${failed.join('; ').slice(0, 600)}). The lines that finished are kept; a retry runs only the missing ones.`);
     }
   }
 
   const lines = await linesOfPass(test.id, passKey);
+  const result = (brief: ResearchBrief, briefExisted: boolean, briefCostUsd = 0): TeamResult => ({
+    mode, ran, lines, brief, briefExisted,
+    costUsd: ran.reduce((s, r) => s + r.costUsd, 0) + briefCostUsd,
+    foundations: ran.flatMap((r) => r.foundations),
+  });
   const existing = await getBrief(test.id, passKey);
-  if (existing) {
-    return { mode, ran, lines, brief: JSON.parse(existing.brief_json) as ResearchBrief, briefExisted: true, costUsd: ran.reduce((s, r) => s + r.costUsd, 0), foundations: ran.flatMap((r) => r.foundations) };
-  }
+  if (existing) return result(existing, true);
 
   // The synthesis: one call over every line's notes.
-  let briefSpent = 0;
-  const briefCtx: StageContext = {
-    ...ctx,
-    log: (l) => ctx.log(`[brief] ${l}`),
-    async addCost(usd, what) {
-      if (usd > 0) briefSpent += usd;
-      await ctx.addCost(usd, `brief: ${what}`);
-    },
-  };
+  const bc = scoped(ctx, 'brief');
   const notes = await notesForPass(test.id, hypothesis?.id ?? null);
   const specs = new Map([...TEAM, GENERAL].map((s) => [s.line, s]));
   const out = await deps.generateJson({
-    ctx: briefCtx,
+    ctx: bc.ctx,
     playbook: 'research-brief',
     input: briefInput({
       idea: test.idea,
@@ -327,14 +280,10 @@ export async function runTeam(ctx: StageContext, deps: TeamDeps): Promise<TeamRe
     schema: briefSchema,
     maxTokens: 10_000,
   });
-  const briefLines: BriefLine[] = lines.map((l) => ({ line: l.line, status: l.status, notes: l.notes_written, sourced: l.sourced, cost_usd: Number(l.cost_usd), stopped_reason: l.stopped_reason }));
+  const briefLines = lines.map((l) => ({ line: l.line, status: l.status, notes: l.notes_written, sourced: l.sourced, cost_usd: Number(l.cost_usd), stopped_reason: l.stopped_reason }));
   const brief = cleanBrief(out, notes, briefLines);
-  for (const a of brief.adjustments) briefCtx.log(a);
-  const stored = await storeBrief({ testId: test.id, hypothesisId: hypothesis?.id ?? null, passKey, brief, costUsd: briefSpent });
-  if (!stored) {
-    briefCtx.log('another attempt stored the brief of this pass first; this one was discarded');
-    const kept = (await getBrief(test.id, passKey))!;
-    return { mode, ran, lines, brief: JSON.parse(kept.brief_json) as ResearchBrief, briefExisted: true, costUsd: ran.reduce((s, r) => s + r.costUsd, 0) + briefSpent, foundations: ran.flatMap((r) => r.foundations) };
-  }
-  return { mode, ran, lines, brief, briefExisted: false, costUsd: ran.reduce((s, r) => s + r.costUsd, 0) + briefSpent, foundations: ran.flatMap((r) => r.foundations) };
+  for (const a of brief.adjustments) bc.ctx.log(a);
+  if (await storeBrief({ testId: test.id, hypothesisId: hypothesis?.id ?? null, passKey, brief, costUsd: bc.spent() })) return result(brief, false, bc.spent());
+  bc.ctx.log('another attempt stored the brief of this pass first; this one was discarded');
+  return result((await getBrief(test.id, passKey))!, true, bc.spent());
 }

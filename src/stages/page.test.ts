@@ -1,10 +1,11 @@
-import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, update } from '../db';
-import type { Page, StageContext, Test } from '../types';
+import { after, test } from 'node:test';
+import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run, update } from '../db';
 import type { PageCopy } from '../page-template';
+import type { Page, Test } from '../types';
+import { draft, newTest, pick, stageCtx } from './desk-testkit';
+import { insertHypothesis } from './hypothesize';
 import { honestyProblems, makePage, projectNameProblems, type PageDeps } from './page';
-import { run } from '../db';
 
 const copy = (over: Partial<PageCopy> = {}): PageCopy => ({
   productName: 'Ledgerline',
@@ -31,30 +32,13 @@ const copy = (over: Partial<PageCopy> = {}): PageCopy => ({
 after(() => closeDb());
 
 let seq = 0;
-async function setup(pain = 'Chasing receipts at month end', slug = `idea-${++seq}`) {
-  const t = now();
-  const id = newId('t');
-  await insert('tests', { id, slug, idea: 'Receipt chaser', status: 'active', stage: 'page', budget_usd: 5, created_at: t, updated_at: t });
-  await addHypothesis(id, 1, pain);
-  return (await getTest(id))!;
-}
-
-function addHypothesis(testId: string, version: number, pain: string) {
-  return insert('hypotheses', {
-    id: newId('h'), test_id: testId, parent_id: null, version, status: 'active',
-    icp_json: JSON.stringify({ summary: 'Finance leads at small agencies', titles: [], seniorities: [], industries: [], companySizes: [], locations: [], keywords: [] }),
-    pain, offer: 'A receipt chaser', angles_json: JSON.stringify([{ name: 'time', pitch: 'Stop chasing' }]),
-    success_criteria: 's', kill_criteria: 'k', rationale: 'r', created_at: now(),
-  });
-}
-
-async function ctxFor(t: Test): Promise<StageContext & { lines: string[] }> {
-  const lines: string[] = [];
-  return {
-    test: (await getTest(t.id))!, hypothesis: await getActiveHypothesis(t.id), runId: 'r_test', lines,
-    log: (l) => void lines.push(l), addCost: async () => {}, remainingBudgetUsd: async () => 5,
-  };
-}
+const setup = async (pain = 'Chasing receipts at month end') => (await getTest(await newTest('page', { hypothesis: draft({ pain }) })))!;
+/** Retire the active hypothesis and write v2 in its place. */
+const pivot = async (testId: string) => {
+  await update('hypotheses', (await getActiveHypothesis(testId))!.id, { status: 'pivoted' });
+  await insertHypothesis({ testId, parentId: null, draft: draft({ pain: 'A different pain' }) });
+};
+const ctxFor = (t: Test) => stageCtx(t.id);
 
 function fake(...answers: (PageCopy | (() => Promise<PageCopy> | PageCopy))[]) {
   const calls: any[] = [];
@@ -76,14 +60,9 @@ test('writes a draft page for the active hypothesis and moves on to prospects', 
   const { deps, calls } = fake(copy());
   const result = await makePage(deps)(await ctxFor(t));
   assert.equal(result.next, 'prospects');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].playbook, 'page');
-  assert.equal(calls[0].input.hypothesis.pain, 'Chasing receipts at month end');
+  assert.deepEqual(calls.map((c) => [c.playbook, c.input.hypothesis.pain]), [['page', 'Chasing receipts at month end']]);
   const [p] = await pagesOf(t.id);
-  assert.equal(p.status, 'draft');
-  assert.equal(p.slug, `${t.slug}-v1`);
-  assert.equal(p.title, 'Ledgerline');
-  assert.equal(p.hypothesis_id, (await getActiveHypothesis(t.id))!.id);
+  assert.deepEqual(pick(p, 'status', 'slug', 'title', 'hypothesis_id'), { status: 'draft', slug: `${t.slug}-v1`, title: 'Ledgerline', hypothesis_id: (await getActiveHypothesis(t.id))!.id });
   assert.match(p.html, /Close the month without chasing receipts/);
   assert.match(p.html, new RegExp(`action="/p/${t.slug}-v1/signup"`));
 });
@@ -95,8 +74,7 @@ test('markup in the hypothesis or the copy never becomes a tag', async () => {
   await makePage(deps)(await ctxFor(t));
   const [p] = await pagesOf(t.id);
   assert.equal(p.html.match(/<script/g)?.length, 1, 'only the template script');
-  assert.ok(!p.html.includes('onerror=alert(1)>'));
-  assert.ok(!p.html.includes('<img'));
+  assert.ok(!p.html.includes('onerror=alert(1)>') && !p.html.includes('<img'));
   assert.ok(p.html.includes('&lt;script&gt;'));
 });
 
@@ -116,8 +94,7 @@ test('a new hypothesis retires the earlier page and gets its own slug', async ()
   const { deps } = fake(copy());
   await makePage(deps)(await ctxFor(t));
   await update('pages', (await pagesOf(t.id))[0].id, { status: 'live' });
-  await update('hypotheses', (await getActiveHypothesis(t.id))!.id, { status: 'pivoted' });
-  await addHypothesis(t.id, 2, 'A different pain');
+  await pivot(t.id);
   const result = await makePage(deps)(await ctxFor(t));
   assert.match(result.summary, /Retired 1 earlier page\./);
   assert.deepEqual(await shape(t.id), [[`${t.slug}-v1`, 'retired'], [`${t.slug}-v2`, 'draft']]);
@@ -138,8 +115,7 @@ test('a failure in the model call leaves the old page serving, and the retry fin
   const t = await setup();
   await makePage(fake(copy()).deps)(await ctxFor(t));
   await update('pages', (await pagesOf(t.id))[0].id, { status: 'live' });
-  await update('hypotheses', (await getActiveHypothesis(t.id))!.id, { status: 'pivoted' });
-  await addHypothesis(t.id, 2, 'A different pain');
+  await pivot(t.id);
 
   const broken = fake(() => {
     throw new Error('model unavailable');
@@ -159,8 +135,7 @@ test('a failure in the model call leaves the old page serving, and the retry fin
 test('nothing is written or retired while the model is being called', async () => {
   const t = await setup();
   await makePage(fake(copy()).deps)(await ctxFor(t));
-  await update('hypotheses', (await getActiveHypothesis(t.id))!.id, { status: 'pivoted' });
-  await addHypothesis(t.id, 2, 'A different pain');
+  await pivot(t.id);
   let during: unknown;
   const { deps } = fake(async () => {
     during = await shape(t.id);
@@ -174,11 +149,10 @@ test('two attempts at once end with one page', async () => {
   const t = await setup();
   const a = fake(copy());
   const b = fake(copy({ productName: 'Other name' }));
-  const [ra, rb] = await Promise.all([makePage(a.deps)(await ctxFor(t)), makePage(b.deps)(await ctxFor(t))]);
-  assert.equal(ra.next, 'prospects');
-  assert.equal(rb.next, 'prospects');
+  const results = await Promise.all([makePage(a.deps)(await ctxFor(t)), makePage(b.deps)(await ctxFor(t))]);
+  assert.deepEqual(results.map((r) => r.next), ['prospects', 'prospects']);
   assert.deepEqual(await shape(t.id), [[`${t.slug}-v1`, 'draft']]);
-  assert.equal([ra, rb].filter((r) => /already exists/.test(r.summary)).length, 1, 'the second attempt uses the first one\'s page');
+  assert.equal(results.filter((r) => /already exists/.test(r.summary)).length, 1, 'the second attempt uses the first one\'s page');
 });
 
 test('a page written by another attempt during the model call is the result', async () => {

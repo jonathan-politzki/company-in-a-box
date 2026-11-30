@@ -1,57 +1,25 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, count, getActiveHypothesis, getTest, insert, newId, now, run } from '../db';
+import { all, closeDb, count, getTest, insert, newId, now, run } from '../db';
 import { testMetrics } from '../metrics';
 import { interviewSchema, panelRows, panelScore, personasSchema, type InterviewOutput } from '../panel';
 import { isTakeoff, recordSignal, signalScore } from '../portfolio';
-import type { PanelPersona, StageContext, Test } from '../types';
-import { insertHypothesis, type HypothesisDraft } from './hypothesize';
+import type { PanelPersona } from '../types';
+import { draft, newTest, pick, stageCtx, type TestCtx } from './desk-testkit';
+import { insertHypothesis } from './hypothesize';
 import { makePanel } from './panel';
 
 after(closeDb);
 
-const draft = (over: Partial<HypothesisDraft> = {}): HypothesisDraft => ({
-  icp: { summary: 'Owners of mobile grooming vans', titles: ['Owner'], seniorities: ['owner'], industries: ['Pet services'], companySizes: ['1,10'], locations: ['United States'], keywords: [] },
-  pain: 'Double bookings and no-shows.',
-  offer: 'A booking page that fills the route.',
-  angles: [
-    { name: 'No-shows', pitch: 'Cut no-shows with deposits.' },
-    { name: 'Route', pitch: 'Fill gaps in the route.' },
-  ],
-  success_criteria: 'At least 3 positive replies from 40 sent.',
-  kill_criteria: '0 positive replies after 40 sent.',
-  rationale: 'Rests on n1.',
-  ...over,
-});
-
-interface Seeded extends StageContext {
-  lines: string[];
-  costs: number[];
-  budget: { left: number };
-}
+type Seeded = TestCtx & { costs: number[]; budget: { left: number } };
 
 async function seed(opts: { hypothesis?: boolean } = {}): Promise<Seeded> {
-  const id = newId('t');
-  await insert('tests', { id, slug: newId('s'), idea: 'Scheduling software for mobile dog groomers', status: 'active', stage: 'panel', budget_usd: 5, spent_usd: 0, cycle: 0, created_at: now(), updated_at: now() });
-  if (opts.hypothesis !== false) await insertHypothesis({ testId: id, parentId: null, draft: draft() });
+  const id = await newTest('panel', { hypothesis: opts.hypothesis === false ? false : undefined });
   await insert('research_notes', { id: newId('n'), test_id: id, kind: 'pain', claim: 'A groomer wrote that no-shows cost her two appointments a week.', source_url: 'https://forum.example.com/t/1', confidence: 'sourced', created_at: now() });
-  const lines: string[] = [];
   const costs: number[] = [];
   const budget = { left: 5 };
-  return {
-    test: (await getTest(id)) as Test,
-    hypothesis: await getActiveHypothesis(id),
-    runId: 'r_1',
-    lines,
-    costs,
-    budget,
-    log: (l) => void lines.push(l),
-    addCost: async (usd) => {
-      costs.push(usd);
-      budget.left -= usd;
-    },
-    remainingBudgetUsd: async () => budget.left,
-  };
+  const ctx = await stageCtx(id, { addCost: async (usd) => void (costs.push(usd), (budget.left -= usd)), remainingBudgetUsd: async () => budget.left });
+  return Object.assign(ctx, { costs, budget });
 }
 
 const NAMES = ['Ana', 'Ben', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kim', 'Lou', 'Mo', 'Ned', 'Ola', 'Pia'];
@@ -121,19 +89,16 @@ test('asks twelve varied personas one at a time each, stores a row per seat, and
   assert.deepEqual(rows.map((r) => r.seat), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   assert.equal(new Set(rows.map((r) => JSON.parse(r.persona_json).name)).size, 12);
   const ana = rows.find((r) => JSON.parse(r.persona_json).name === 'Ana')!;
-  assert.equal(ana.has_pain, 'yes');
-  assert.equal(ana.would_reply, 'yes');
-  assert.equal(ana.best_angle, 'No-shows');
-  assert.equal(ana.objection, 'Price: Depends what it costs.');
-  assert.equal(ana.quote, 'Two no-shows a week is real money.');
+  assert.deepEqual(pick(ana, 'has_pain', 'would_reply', 'best_angle', 'objection', 'quote'), {
+    has_pain: 'yes', would_reply: 'yes', best_angle: 'No-shows', objection: 'Price: Depends what it costs.', quote: 'Two no-shows a week is real money.',
+  });
   assert.deepEqual(Object.keys(JSON.parse(ana.persona_json)).sort(), ['company', 'context', 'name', 'title']);
 
   // 2 yes + 2 somewhat pain; 1 yes + 2 maybe reply, of 12.
   // Points: pain 40 + 40 + 20 + 20, reply 60 + 15 + 15 = 210 over 12 seats.
-  const expected = Math.round(210 / 12);
-  assert.equal(expected, 18);
   const t = (await getTest(ctx.test.id))!;
-  assert.equal(t.panel_score, expected);
+  assert.equal(t.panel_score, Math.round(210 / 12));
+  assert.equal(t.panel_score, 18);
   assert.equal(t.panel_score, panelScore(rows));
   assert.match(t.panel_summary!, /^Synthetic panel \(12 made-up members/);
   assert.match(t.panel_summary!, /2 of 12 have the pain and 2 somewhat; 1 of 12 would reply to a cold email and 2 might\./);
@@ -168,14 +133,8 @@ test('synthetic answers never enter the metrics, the signal score, takeoff or a 
   assert.equal(await recordSignal(ctx.test.id, m), false);
 
   const t = (await getTest(ctx.test.id))!;
-  assert.equal(t.signal_score, null);
-  assert.equal(t.takeoff_at, null);
-  assert.equal(t.verdict, null);
-  assert.equal(t.verdict_reason, null);
-  assert.equal(t.desk_score, null, 'the panel does not write the desk score either');
-  assert.equal(await count('SELECT COUNT(*)::int AS n FROM messages WHERE test_id = ?', ctx.test.id), 0, 'no message is written');
-  assert.equal(await count('SELECT COUNT(*)::int AS n FROM events WHERE test_id = ?', ctx.test.id), 0, 'no event is written');
-  assert.equal(await count('SELECT COUNT(*)::int AS n FROM prospects WHERE test_id = ?', ctx.test.id), 0, 'a persona is never a prospect');
+  assert.deepEqual(pick(t, 'signal_score', 'takeoff_at', 'verdict', 'verdict_reason', 'desk_score'), { signal_score: null, takeoff_at: null, verdict: null, verdict_reason: null, desk_score: null }, 'nor the desk score');
+  for (const table of ['messages', 'events', 'prospects']) assert.equal(await count(`SELECT COUNT(*)::int AS n FROM ${table} WHERE test_id = ?`, ctx.test.id), 0, `nothing in ${table}: a persona is never a prospect`);
 });
 
 test('a repeated run asks nobody again', async () => {
@@ -188,9 +147,7 @@ test('a repeated run asks nobody again', async () => {
   const result = await makePanel({ generateJson: again.generateJson, size: () => 8 })(ctx);
   assert.equal(result.next, 'screen');
   assert.equal(again.calls.length, 0, 'no model call');
-  const after = (await getTest(ctx.test.id))!;
-  assert.equal(after.panel_score, before.panel_score);
-  assert.equal(after.panel_summary, before.panel_summary);
+  assert.deepEqual(pick((await getTest(ctx.test.id))!, 'panel_score', 'panel_summary'), pick(before, 'panel_score', 'panel_summary'));
   assert.deepEqual(await panelRows(ctx.test.id, ctx.hypothesis!.id), rowsBefore);
 });
 
@@ -218,9 +175,7 @@ test('a rerun fills only the seats that are missing, with people who are not alr
 test('two attempts at once leave one row per seat', async () => {
   const ctx = await seed();
   const stage = makePanel({ generateJson: model().generateJson, size: () => 6 });
-  const [a, b] = await Promise.all([stage(ctx), stage(ctx)]);
-  assert.equal(a.next, 'screen');
-  assert.equal(b.next, 'screen');
+  assert.deepEqual((await Promise.all([stage(ctx), stage(ctx)])).map((r) => r.next), ['screen', 'screen']);
   const rows = await panelRows(ctx.test.id, ctx.hypothesis!.id);
   assert.deepEqual(rows.map((r) => r.seat), [0, 1, 2, 3, 4, 5]);
   assert.equal((await getTest(ctx.test.id))!.panel_score, panelScore(rows));
@@ -263,8 +218,7 @@ test('respects the budget: with too little left nobody is asked, and the screen 
   assert.equal(m.calls.length, 0);
   const t = (await getTest(ctx.test.id))!;
   assert.equal(t.panel_score, null);
-  assert.match(t.panel_summary!, /0 of 12 seats answered \(the budget for this test is nearly spent\)/);
-  assert.match(t.panel_summary!, /^Synthetic panel/);
+  assert.match(t.panel_summary!, /^Synthetic panel: 0 of 12 seats answered \(the budget for this test is nearly spent\)/);
 });
 
 test('respects the budget: interviews stop when the money runs out mid-panel', async () => {

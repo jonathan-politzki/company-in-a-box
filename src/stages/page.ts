@@ -1,28 +1,24 @@
-// The page stage: write the landing page for the active hypothesis.
-// The model writes copy as structured data; src/page-template.ts renders it.
+// Page: write the landing page for the active hypothesis. The model writes copy as structured
+// data; src/page-template.ts renders it.
 //
-// Safe to repeat. If the active hypothesis already has a page that is not
-// retired, an earlier attempt committed it and nothing is done (no model call,
-// no write). The model is called before any write and never inside a
-// transaction. Then one transaction, holding a lock on the test's row, checks
-// again, writes the new page and retires the ones it replaces, so a crash
-// leaves either the old state or the new one, and two attempts at once end
-// with one page: the second finds the first's and uses it.
+// Safe to repeat: with a page for the active hypothesis that is not retired, nothing is done.
+// The model is called before any write, never inside a transaction. Then one transaction,
+// holding a lock on the test's row, checks again, writes the page and retires the ones it
+// replaces, so a crash leaves the old state or the new one, and two attempts end with one page.
 //
-// A 'repo' test offers something built on an open-source project its seller
-// does not own. Its page must say so: the stage itself passes the project to
-// the template, which prints that the offering is built on it, links to it and
-// states that it is independent of the project and its maintainers. The model
-// is not trusted with that sentence. The product may not carry the project's
-// name, and the template has no images, so no logo can appear.
+// A 'repo' test's page must say it is built on an open-source project its seller does not own:
+// the stage passes the project to the template, which prints that, links to it and states that
+// it is independent of the project and its maintainers. The model is not trusted with that
+// sentence; the product may not carry the project's name, and the template has no images.
 
 import { z } from 'zod';
 import { config } from '../config';
-import { all, getTest, insertIfAbsent, newId, now, one, run, tx } from '../db';
+import { all, insertIfAbsent, newId, now, one, run, tx } from '../db';
 import { generateJson } from '../llm';
 import { pageUrl } from '../links';
 import { builtOnDisclosure, escapeHtml, renderPage, type PageCopy } from '../page-template';
 import type { Page, Repo, ResearchNote, StageFn } from '../types';
+import { projectOf } from './hypothesize';
 
 const text = z.string().trim().min(1);
 
@@ -41,8 +37,6 @@ export interface PageDeps {
   generateJson: typeof generateJson;
 }
 
-const defaults: PageDeps = { generateJson };
-
 // The playbook forbids these; this is a second check on what came back.
 const DISHONEST: [RegExp, string][] = [
   [/[$€£]\s?\d|\b\d+(\.\d+)?\s?(usd|dollars|eur|euros|gbp)\b/i, 'states a price'],
@@ -54,33 +48,24 @@ const DISHONEST: [RegExp, string][] = [
 
 /** Why this copy breaks the honesty rules; empty when it does not. */
 export function honestyProblems(copy: PageCopy): string[] {
-  const fields: [string, string][] = [
-    ['productName', copy.productName],
-    ['headline', copy.headline],
-    ['subheadline', copy.subheadline],
-    ['ctaLabel', copy.ctaLabel],
-    ['formQuestion', copy.formQuestion],
-    ...copy.benefits.flatMap((b, i): [string, string][] => [[`benefits[${i}]`, `${b.title} ${b.detail}`]]),
-    ...copy.howItWorks.flatMap((s, i): [string, string][] => [[`howItWorks[${i}]`, `${s.title} ${s.detail}`]]),
-    ...copy.faq.flatMap((q, i): [string, string][] => [[`faq[${i}]`, `${q.question} ${q.answer}`]]),
+  type Field = [string, string];
+  const fields: Field[] = [
+    ...(['productName', 'headline', 'subheadline', 'ctaLabel', 'formQuestion'] as const).map((k): Field => [k, copy[k]]),
+    ...copy.benefits.map((b, i): Field => [`benefits[${i}]`, `${b.title} ${b.detail}`]),
+    ...copy.howItWorks.map((s, i): Field => [`howItWorks[${i}]`, `${s.title} ${s.detail}`]),
+    ...copy.faq.map((q, i): Field => [`faq[${i}]`, `${q.question} ${q.answer}`]),
   ];
-  const problems: string[] = [];
-  for (const [field, value] of fields) {
-    for (const [pattern, why] of DISHONEST) {
+  return fields.flatMap(([field, value]) =>
+    DISHONEST.flatMap(([pattern, why]) => {
       const hit = value.match(pattern);
-      if (hit) problems.push(`${field} ${why}: "${hit[0].trim()}"`);
-    }
-  }
-  return problems;
+      return hit ? [`${field} ${why}: "${hit[0].trim()}"`] : [];
+    }),
+  );
 }
 
 const alnum = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/**
- * Why this product name trades on the project's name; empty when it does not.
- * The project may be named in the copy (that is the honest thing to do); it
- * may not be the product's name or part of it.
- */
+/** Why this product name trades on the project's name; empty when it does not. The copy may name the project; the product's name may not contain it. */
 export function projectNameProblems(copy: Pick<PageCopy, 'productName'>, project: Pick<Repo, 'full_name'> & Partial<Pick<Repo, 'owner_type'>>): string[] {
   const [owner, name] = project.full_name.split('/');
   const product = alnum(copy.productName);
@@ -101,30 +86,26 @@ export function projectNameProblems(copy: Pick<PageCopy, 'productName'>, project
 const MAX_SLUG_TRIES = 50;
 
 const currentPage = (testId: string, hypothesisId: string): Promise<Page | undefined> =>
-  one<Page>(
-    "SELECT * FROM pages WHERE test_id = ? AND hypothesis_id = ? AND status != 'retired' ORDER BY created_at DESC, id DESC LIMIT 1",
-    testId,
-    hypothesisId,
-  );
+  one<Page>("SELECT * FROM pages WHERE test_id = ? AND hypothesis_id = ? AND status != 'retired' ORDER BY created_at DESC, id DESC LIMIT 1", testId, hypothesisId);
 
-export function makePage(deps: PageDeps = defaults): StageFn {
+export function makePage(deps: PageDeps = { generateJson }): StageFn {
   return async (ctx) => {
     const { test, hypothesis } = ctx;
     if (!hypothesis) {
       return { next: 'hypothesize', summary: 'There is no active hypothesis to build a page for, so going back to write one.' };
     }
 
+    const exists = (slug: string) => ({ next: 'prospects' as const, summary: `The page for this hypothesis already exists at ${pageUrl(slug)}.` });
     const existing = await currentPage(test.id, hypothesis.id);
     if (existing) {
       ctx.log(`page ${existing.slug} already exists for hypothesis v${hypothesis.version}`);
-      return { next: 'prospects', summary: `The page for this hypothesis already exists at ${pageUrl(existing.slug)}.` };
+      return exists(existing.slug);
     }
 
     // A repo test's page is never written without its project: the disclosure comes from this row.
     let project: Repo | undefined;
     if (test.kind === 'repo') {
-      const repoId = test.repo_id ?? (await getTest(test.id))?.repo_id;
-      project = repoId ? await one<Repo>('SELECT * FROM repos WHERE id = ?', repoId) : undefined;
+      project = await projectOf(test);
       if (!project) {
         return {
           next: 'page',
@@ -141,12 +122,7 @@ export function makePage(deps: PageDeps = defaults): StageFn {
     );
     const input = {
       idea: test.idea,
-      hypothesis: {
-        icp: hypothesis.icp,
-        pain: hypothesis.pain,
-        offer: hypothesis.offer,
-        angles: hypothesis.angles,
-      },
+      hypothesis: { icp: hypothesis.icp, pain: hypothesis.pain, offer: hypothesis.offer, angles: hypothesis.angles },
       // How buyers describe the problem, for wording only. Guesses are marked.
       buyerNotes: notes.map((n) => ({ kind: n.kind, claim: n.claim, confidence: n.confidence })),
       // A repo test: what the offering is built on. The page adds the disclosure itself.
@@ -154,18 +130,12 @@ export function makePage(deps: PageDeps = defaults): StageFn {
     };
 
     // The model is called here, before anything is written and outside any transaction.
-    let copy = await deps.generateJson({ ctx, playbook: 'page', input, schema: pageCopySchema, model: 'smart', maxTokens: 2500 });
+    const ask = (extra = {}) => deps.generateJson({ ctx, playbook: 'page', input: { ...input, ...extra }, schema: pageCopySchema, model: 'smart', maxTokens: 2500 });
+    let copy = await ask();
     let problems = problemsOf(copy);
     if (problems.length) {
       ctx.log(`copy broke the honesty rules, asking again: ${problems.join('; ')}`);
-      copy = await deps.generateJson({
-        ctx,
-        playbook: 'page',
-        input: { ...input, rejectedDraft: copy, fixTheseProblems: problems },
-        schema: pageCopySchema,
-        model: 'smart',
-        maxTokens: 2500,
-      });
+      copy = await ask({ rejectedDraft: copy, fixTheseProblems: problems });
       problems = problemsOf(copy);
       if (problems.length) {
         // Asking a third and fourth time on a retry would spend more for the same answer. A person looks.
@@ -199,17 +169,7 @@ export function makePage(deps: PageDeps = defaults): StageFn {
         if (project && mustSay && !(html.includes(`href="${escapeHtml(project.url)}"`) && html.includes(mustSay))) {
           throw new Error(`The page for ${project.full_name} came out without its open-source disclosure; nothing was written`);
         }
-        const inserted = await insertIfAbsent('pages', {
-          id,
-          test_id: test.id,
-          hypothesis_id: hypothesis.id,
-          slug,
-          title,
-          html,
-          status: 'draft',
-          created_at: now(),
-        });
-        if (inserted) {
+        if (await insertIfAbsent('pages', { id, test_id: test.id, hypothesis_id: hypothesis.id, slug, title, html, status: 'draft', created_at: now() })) {
           const retired = await run("UPDATE pages SET status = 'retired' WHERE test_id = ? AND status != 'retired' AND id != ?", test.id, id);
           return { page: { slug }, created: true, retired };
         }
@@ -226,17 +186,13 @@ export function makePage(deps: PageDeps = defaults): StageFn {
     const { slug } = written.page;
     if (!written.created) {
       ctx.log(`page ${slug} was written by another attempt while this one was drafting; using it`);
-      return { next: 'prospects', summary: `The page for this hypothesis already exists at ${pageUrl(slug)}.` };
+      return exists(slug);
     }
 
     const { retired } = written;
     ctx.log(`page ${slug} written${retired ? `; retired ${retired} earlier page(s)` : ''}`);
-    return {
-      next: 'prospects',
-      summary: `Built the landing page "${title}" for hypothesis v${hypothesis.version} at ${pageUrl(slug)}.${
-        retired ? ` Retired ${retired} earlier page${retired === 1 ? '' : 's'}.` : ''
-      }`,
-    };
+    const tail = retired ? ` Retired ${retired} earlier page${retired === 1 ? '' : 's'}.` : '';
+    return { next: 'prospects', summary: `Built the landing page "${title}" for hypothesis v${hypothesis.version} at ${pageUrl(slug)}.${tail}` };
   };
 }
 

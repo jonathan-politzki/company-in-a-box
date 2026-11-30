@@ -1,11 +1,7 @@
-// What the portfolio brain (src/portfolio-brain.ts) found across tests, as a
-// stage sees it: the insights from the newest memo that matter to one test,
-// bounded, each labelled with the tests it came from and with the kind of
-// evidence it rests on. Real market evidence and synthetic panel results are
-// labelled apart, and a synthetic one always says it is not market evidence.
-//
-// Read-only. Kept apart from the brain so a stage can read insights without
-// loading what the brain needs to write them.
+// What the portfolio brain (src/portfolio-brain.ts) found across tests, as a stage sees it: the
+// insights of the newest memo that matter to one test, bounded, each labelled with the tests it
+// came from and the kind of evidence it rests on. A synthetic one always says it is not market
+// evidence. Read-only, and apart from the brain so a stage need not load what writes them.
 
 import { all, one } from '../db';
 import type { Test } from '../types';
@@ -44,22 +40,12 @@ export interface InsightForModel {
 export const MAX_INSIGHTS_FOR_A_TEST = 6;
 const MAX_CHARS = 500;
 
-const words = (s: string): Set<string> =>
-  new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length > 3 && !STOP.has(w)),
-  );
+const words = (s: string): Set<string> => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !STOP.has(w)));
 const STOP = new Set(['that', 'this', 'with', 'from', 'they', 'their', 'there', 'which', 'have', 'into', 'over', 'more', 'than', 'only', 'test', 'tests', 'idea', 'ideas', 'companies', 'company', 'people', 'person']);
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/**
- * The insights of the newest memo that matter to this test, best first: those
- * drawn from this test, then those whose words overlap its idea most. Suggested
- * next tests are left out. Empty when the brain has not run.
- */
+/** The newest memo's insights that matter to this test, best first: its own, then those whose words overlap its idea most. No suggested next tests. */
 export async function insightsForTest(test: Pick<Test, 'id' | 'workspace_id' | 'idea'>, limit = MAX_INSIGHTS_FOR_A_TEST): Promise<InsightForModel[]> {
   const ws = test.workspace_id ?? 'ws_default';
   const memo = await one<{ id: string }>('SELECT id FROM portfolio_memos WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', ws);
@@ -79,8 +65,7 @@ export async function insightsForTest(test: Pick<Test, 'id' | 'workspace_id' | '
     const from = byInsight.get(r.id) ?? [];
     const own = from.some((f) => f.test_id === test.id);
     const theirs = words(`${r.title} ${r.detail} ${from.map((f) => f.idea).join(' ')}`);
-    let overlap = 0;
-    for (const w of mine) if (theirs.has(w)) overlap++;
+    const overlap = [...mine].filter((w) => theirs.has(w)).length;
     // Real evidence from anywhere is worth more than desk or synthetic reads that merely share words.
     const weight = r.basis === 'real' ? 1.5 : r.basis === 'synthetic' ? 0.5 : 1;
     return { r, from, score: (own ? 100 : 0) + overlap * weight, order: i };
