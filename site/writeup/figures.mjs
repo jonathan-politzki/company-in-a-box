@@ -517,31 +517,26 @@ function flow() {
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
 // The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
 function computer() {
-  const bar = (id, x, y, w) => `<rect id="${id}" class="wf-type" x="${x}" y="${y}" width="${w}" height="8" rx="4"/>`;
-  const field = (x, y, w, h) => `<rect class="wf-box" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`;
-  return svg(960, 410, 'Computer use: an agent works a real desktop on the server. The model is sent a screenshot and answers with one action, again and again, while the owner can watch and every outward action waits at the send gate.', [
-    // the screen
-    `<rect class="wf-box wf-screen" x="20" y="24" width="450" height="290" rx="14"/>`,
-    `<path class="wf-line wf-thin2" d="M20 56 H470"/>`,
-    `<circle class="wf-chrome" cx="40" cy="40" r="4.5"/><circle class="wf-chrome" cx="56" cy="40" r="4.5"/><circle class="wf-chrome" cx="72" cy="40" r="4.5"/>`,
-    `<rect class="wf-box" x="96" y="31" width="270" height="18" rx="9"/>`,
-    `<text class="wf-x" x="110" y="43.5">a site with no API</text>`,
-    `<rect class="wf-head2" x="52" y="78" width="170" height="11" rx="5.5"/>`,
-    field(52, 104, 310, 30), bar('cu-f1', 64, 115, 140),
-    field(52, 144, 310, 30), bar('cu-f2', 64, 155, 205),
-    field(52, 184, 310, 62), bar('cu-f3', 64, 198, 262), bar('cu-f4', 64, 216, 188),
-    `<rect id="cu-btn" class="wf-ink" x="52" y="262" width="104" height="32" rx="16"/><text class="wf-c wf-inv" x="104" y="282.5" text-anchor="middle">Send</text>`,
-    `<path id="cu-cursor" class="wf-cursor" transform="translate(126 284)" d="M0 0 V17 L4.6 12.8 L7.8 20 L10.6 18.8 L7.5 11.8 H13.6 Z"/>`,
-    label(245, 336, 'A real desktop on the server. I sign in once, by hand.'),
+  // A real frame from one of the server's desktops (2026-12-13): the agent filling in Jean's own
+  // contact form with test data. Cropped to the page; nothing in it is drawn.
+  return svg(960, 478, 'Computer use: a real screenshot from a desktop on the server, where an agent is filling in a contact form. The model is sent the screen and answers with one action, again and again, while the owner can watch and every outward action waits at the send gate.', [
+    // the server, and the desktop inside it
+    `<rect class="wf-box wf-server" x="20" y="20" width="624" height="376" rx="16"/>`,
+    `<circle class="wf-co wf-co-hot" cx="42" cy="42" r="4"/><circle class="wf-co wf-co-mid" cx="56" cy="42" r="4"/><circle class="wf-co wf-co-mid" cx="70" cy="42" r="4"/>`,
+    `<text class="wf-k" x="90" y="46">ON THE SERVER: ONE AGENT'S DESKTOP</text>`,
+    `<text class="wf-k" x="628" y="46" text-anchor="end">A REAL FRAME</text>`,
+    `<image href="writeup-img/server-desktop.jpg" x="34" y="62" width="596" height="307" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 8px)"/>`,
+    `<rect class="wf-photo-edge" x="34" y="62" width="596" height="307" rx="8"/>`,
+    label(332, 388, 'A real browser on a real screen. I sign in once, by hand.'),
     // the model and the loop
-    box(650, 104, 290, 130, 'Model', ['looks at the screen', 'chooses one action']),
-    arrow('M470 138 H642'), label(556, 128, 'a screenshot'),
-    arrow('M650 200 H478', true), label(564, 220, 'one action: click, type, scroll'),
-    label(556, 172, 'again, until the task is done'),
+    box(700, 120, 240, 130, 'Model', ['looks at the screen', 'chooses one action']),
+    arrow('M644 156 H692'), label(668, 146, 'screen'),
+    arrow('M700 216 H652', true), label(676, 236, 'action'),
+    label(820, 276, 'click, type, scroll'), label(820, 292, 'again, until the task is done'),
     // what holds around it
-    cell(20, 356, 290, 38, 'I can watch live, and take the mouse'),
-    cell(335, 356, 290, 38, 'Anything outward waits at the send gate', 'hot'),
-    cell(650, 356, 290, 38, 'Every step is kept as a trace'),
+    cell(20, 420, 290, 38, 'I can watch live, and take the mouse'),
+    cell(335, 420, 290, 38, 'Anything outward waits at the send gate', 'hot'),
+    cell(650, 420, 290, 38, 'Every step is kept as a trace'),
   ].join(''));
 }
 

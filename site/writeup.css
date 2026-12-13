@@ -210,3 +210,7 @@ ol.wu-list { list-style: decimal; }
 /* Companies as units: most faint, the kept few lit. */
 .wf-unit { fill: none; stroke: var(--ink-3); stroke-width: 1.1; opacity: .5; }
 .wf-unit-kept { fill: var(--accent); stroke: var(--accent); opacity: 1; }
+
+/* The real frame from the server desktop, inside its server. */
+.wf-server { fill: var(--surface); }
+.wf-photo-edge { fill: none; stroke: var(--line); stroke-width: 1; }
