@@ -6,6 +6,8 @@
 .wu-head { max-width: 920px; margin: 0 auto; padding: 84px 0 44px; }
 .wu-kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
 .wu-head h1 { font-size: clamp(38px, 6vw, 68px); line-height: 1.02; }
+/* The subtitle: one sentence under the title. The text below it is all one size. */
+.wu-deck { margin-top: 20px; max-width: 760px; font-family: var(--serif); font-size: 24px; line-height: 1.35; color: var(--ink-2); text-wrap: balance; }
 .wu-by { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 26px; font-size: 14px; color: var(--ink-3); }
 .wu-by span:first-child { color: var(--ink); }
 .wu-by a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -26,7 +28,6 @@
 .wu-body > * { max-width: var(--text); margin-left: auto; margin-right: auto; }
 .wu-body > .wu-wide { max-width: none; }
 .wu-body > p { margin-bottom: 20px; text-wrap: pretty; }
-.wu-body > p:first-child { font-size: 1.16em; line-height: 1.45; color: var(--ink); }
 .wu-body > h2 { margin-top: 76px; margin-bottom: 20px; font-size: 36px; color: var(--ink); scroll-margin-top: 28px; }
 .wu-body strong { font-weight: 500; color: var(--ink); }
 .wu-body p a, .wu-body li a, .wu-body td a, .wu-details a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
