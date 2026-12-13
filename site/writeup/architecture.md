@@ -168,9 +168,21 @@ I cannot do every job forever. But I can do one for a week. While I do it, every
 
 **That is the future of an organization.** Do it with a few agents in one department. Then with tens. Then with hundreds. It takes a lot of time to set up. But it is all code, so you can steer the ship.
 
+## A company as a unit
+
+All of this describes one company. If you can automate 80 percent of it, or even a reasonable amount, something else becomes possible.
+
+**You can treat a company as an atomic unit.** You can run a lot of them, string them together and have them coordinate in interesting ways. You would be constantly launching and testing new ideas.
+
+::fig units | Most are shut down by default. The few that find real demand are kept.
+
+Some companies already work this way with people. To stay innovative they launch small new teams. Each team has a champion, one clear owner of the product. The team is shut down by default unless it works.
+
+You can do the same thing with agents. And it does not have to be a new company. It can be a function inside any company.
+
 ## Run it yourself: Company in a Box
 
-Jean's engine is private because it is wired to one company's accounts. [Company in a Box](https://github.com/jonathan-politzki/company-in-a-box) is the same idea in the open, for any company. It is MIT licensed, it runs on one machine with one model key, and it is in progress.
+Jean's engine is private because it is wired to one company's accounts. [Company in a Box](https://github.com/jonathan-politzki/company-in-a-box) is the same idea in the open, for any company. It takes a list of ideas, runs each as its own small company on a budget, and keeps the ones that sell. It is MIT licensed, it runs on one machine with one model key, and it is in progress.
 
 ```sh open
 export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY, or none for local Ollama

@@ -473,6 +473,21 @@ function handoff() {
   return svg(960, 280, 'One job handed to an agent: the owner does it for a week while a log records every step, an agent takes it over with a daily check-in, then weekly, then monthly; then the same with a department, tens and hundreds of agents', o.join(''));
 }
 
+/* ------------------------------------------- 18. A company as a unit: many, and the few kept */
+function units() {
+  const o = [];
+  o.push(box(20, 96, 190, 96, 'One company', ['mostly automated'], 'ink'));
+  o.push(arrow('M210 144 H252'));
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 16; c++) {
+    const kept = rnd() < 0.09;
+    o.push(`<rect class="wf-unit${kept ? ' wf-unit-kept' : ''}" x="${262 + c * 42}" y="${30 + r * 38}" width="32" height="28" rx="7"/>`);
+  }
+  o.push(`<rect class="wf-unit" x="262" y="268" width="18" height="16" rx="4"/>`, label(288, 281, 'an idea, run as its own small company: shut down by default', 'start'));
+  o.push(`<rect class="wf-unit wf-unit-kept" x="640" y="268" width="18" height="16" rx="4"/>`, label(666, 281, 'kept: it found real demand', 'start'));
+  return svg(960, 300, 'A company as a unit: one mostly automated company becomes many small ones, each running one idea. Most are shut down by default and the few that find real demand are kept.', o.join(''));
+}
+
 /* ------------------------------------------------------------ 13. Computer use */
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
 // The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
@@ -546,6 +561,6 @@ export const TOURS = {
     { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
 };
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(), ladder: ladder(), market: market(), handoff: handoff(),
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(), ladder: ladder(), market: market(), handoff: handoff(), units: units(),
   brain: crop(356, 148, 580, 782, 'The brain, larger: the harness built first, the goals being built, what both draw on, and the models'),
   hands: crop(932, 148, 458, 782, 'The gate and the hands, larger: seven checks, then every way the company acts, with a computer for anything with no API') };
