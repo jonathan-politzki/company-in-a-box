@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CompanyOS: test company ideas on real buyers</title>
+<meta name="description" content="CompanyOS is open-source, self-hosted software that turns a rough idea into a small company with a budget and a deadline, puts a real offer in front of real people, and keeps score only on replies, booked calls and payments.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#edf0ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1412" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CompanyOS: test company ideas on real buyers">
+<meta property="og:description" content="Open source and self-hosted. Each idea runs as a small company with a budget and a deadline. Real replies, booked calls and payments decide.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="wrap nav">
+  <a class="brand" href="#top" aria-label="CompanyOS, top of page">
+    <img src="logo.svg" width="22" height="22" alt="">
+    <span>CompanyOS</span>
+  </a>
+  <nav class="nav-links" aria-label="Sections">
+    <a href="#how">How it works</a>
+    <a href="#setup">Set up</a>
+    <a href="#questions">Questions</a>
+  </nav>
+  <a class="nav-gh" href="https://github.com/jonathan-politzki/company-in-a-box">
+    <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+    <span>GitHub</span>
+  </a>
+</header>
+
+<main id="main">
+  <section class="wrap hero" id="top">
+    <h1>Test company ideas on real buyers, and run the ones that work from your phone.</h1>
+    <p class="hero-sub">Open source. Self-hosted. Your own keys.</p>
+    <div class="ctas">
+      <button class="btn solid js-copy" type="button">
+        <span class="swap" aria-hidden="true">
+          <svg class="i i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2v-.1A1.6 1.6 0 0 0 8.9 1.5H4.1a1.6 1.6 0 0 0-1.6 1.6v4.8a1.6 1.6 0 0 0 1.6 1.6h.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <svg class="i i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Copy setup prompt
+      </button>
+      <a class="btn quiet" href="https://github.com/jonathan-politzki/company-in-a-box">
+        <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+        View on GitHub
+        <svg class="i arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </div>
+
+    <!-- The product pane. Without JavaScript it shows the last frame of the story. -->
+    <div class="stage">
+      <figure class="pane" id="pane" data-beat="4" aria-label="A short demo of CompanyOS, using invented sample data">
+        <div class="pane-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="pane-url">127.0.0.1:4747</span>
+          <span class="sample">Sample data</span>
+        </div>
+        <div class="pane-body">
+          <aside class="rail" aria-hidden="true">
+            <div class="rail-brand"><img src="logo.svg" width="18" height="18" alt=""><span>CompanyOS</span></div>
+            <ul class="rail-nav">
+              <li data-on="1 2">Studio</li>
+              <li data-on="3">Morning Swipe</li>
+              <li data-on="4">Portfolio</li>
+              <li>OSS Wedges</li>
+              <li>Experiments</li>
+              <li>System</li>
+            </ul>
+            <div class="rail-status">
+              <span class="rail-mode"><i></i><b class="mode-dry">Dry run</b><b class="mode-live">Live sending</b></span>
+              <span class="rail-count"><span id="sent-count">0</span> of 20 sent today</span>
+              <span class="rail-meter"><i id="sent-meter"></i></span>
+            </div>
+          </aside>
+
+          <div class="scenes">
+            <!-- 1. The note -->
+            <section class="scene" data-scene="1" aria-hidden="true">
+              <h3 class="s-title">New run</h3>
+              <p class="s-sub">Paste a rough note. It does not have to be tidy.</p>
+              <div class="note">
+                <p class="note-ghost">We should test after-hours emergency intake for commercial HVAC contractors in Chicago, and separately a carrier check-call back office for 50-seat freight brokerages.</p>
+                <p class="note-typed"><span id="typed">We should test after-hours emergency intake for commercial HVAC contractors in Chicago, and separately a carrier check-call back office for 50-seat freight brokerages.</span><i class="caret"></i></p>
+              </div>
+              <div class="s-actions">
+                <span class="s-hint">Up to 12,000 characters, links welcome</span>
+                <span class="ui-btn primary" id="split-btn">Split into companies</span>
+              </div>
+            </section>
+
+            <!-- 2. Two small companies -->
+            <section class="scene" data-scene="2" aria-hidden="true">
+              <h3 class="s-title">2 companies in your note</h3>
+              <p class="s-sub">Each one gets its own budget, deadline and goal.</p>
+              <div class="cos">
+                <article class="co" data-in>
+                  <span class="chip">Review mode</span>
+                  <h4>After-hours HVAC intake</h4>
+                  <p>Commercial HVAC contractors, Chicago</p>
+                  <dl>
+                    <div><dt>Budget</dt><dd>$5.00</dd></div>
+                    <div><dt>Deadline</dt><dd>7 days</dd></div>
+                    <div><dt>Goal</dt><dd>3 booked calls</dd></div>
+                  </dl>
+                </article>
+                <article class="co" data-in>
+                  <span class="chip">Review mode</span>
+                  <h4>Carrier check-call desk</h4>
+                  <p>Freight brokerages, about 50 seats</p>
+                  <dl>
+                    <div><dt>Budget</dt><dd>$5.00</dd></div>
+                    <div><dt>Deadline</dt><dd>7 days</dd></div>
+                    <div><dt>Goal</dt><dd>3 booked calls</dd></div>
+                  </dl>
+                </article>
+              </div>
+            </section>
+
+            <!-- 3. The approval -->
+            <section class="scene" data-scene="3" aria-hidden="true">
+              <h3 class="s-title">Needs you <span class="count">1</span></h3>
+              <p class="s-sub">Nothing reaches a stranger until you approve it.</p>
+              <article class="review" id="review" data-in>
+                <header>
+                  <span class="chip amber"><span class="when-wait">Waiting for approval</span><span class="when-done">Approved by you</span></span>
+                  <span class="review-meta">After-hours HVAC intake · batch of 8</span>
+                </header>
+                <div class="mail">
+                  <p class="mail-to"><b>To</b> Dana Whitfield, operations manager, Lakeshore Mechanical</p>
+                  <p class="mail-subj">Who picks up at Lakeshore after 6pm?</p>
+                  <p class="mail-body">Hi Dana, your site lists 24/7 emergency service for commercial clients. I am testing a small after-hours intake desk for contractors your size. Would 15 minutes next week be worth it?</p>
+                </div>
+                <footer>
+                  <span class="stamp">8 emails sent.</span>
+                  <span class="ui-btn">Skip</span>
+                  <span class="ui-btn primary" id="approve-btn">Approve batch</span>
+                </footer>
+              </article>
+              <svg class="cursor" id="cursor" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.5v13l3.6-3.2 2.3 5.2 2.2-1-2.3-5.1 4.9-.3z"/></svg>
+            </section>
+
+            <!-- 4. The scoreboard -->
+            <section class="scene" data-scene="4" aria-hidden="true">
+              <h3 class="s-title">Companies</h3>
+              <p class="s-sub">Runs by calls booked <span class="s-right">2 active · 1 confirmed booking</span></p>
+              <div class="runs">
+                <article class="run" data-in>
+                  <div class="run-head">
+                    <span class="run-state">Active · ends in 4 days</span>
+                    <h4>After-hours HVAC intake</h4>
+                  </div>
+                  <dl>
+                    <div><dt>Sent</dt><dd>8</dd></div>
+                    <div><dt>Positive</dt><dd>2</dd></div>
+                    <div class="hide-s"><dt>Spent</dt><dd>$1.84 <small>of $5.00</small></dd></div>
+                    <div class="calls"><dt>Calls booked</dt><dd class="good">1 / 3</dd><span class="meter"><i style="--w:33.3%"></i></span></div>
+                  </dl>
+                </article>
+                <article class="run" data-in>
+                  <div class="run-head">
+                    <span class="run-state">Active · ends in 4 days</span>
+                    <h4>Carrier check-call desk</h4>
+                  </div>
+                  <dl>
+                    <div><dt>Sent</dt><dd>8</dd></div>
+                    <div><dt>Positive</dt><dd>0</dd></div>
+                    <div class="hide-s"><dt>Spent</dt><dd>$1.12 <small>of $5.00</small></dd></div>
+                    <div class="calls"><dt>Calls booked</dt><dd>0 / 3</dd><span class="chip amber">0 replies. Kill?</span></div>
+                  </dl>
+                </article>
+              </div>
+              <p class="verdict" data-in>Real replies, booked calls and payments decide. AI opinions do not.</p>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <div class="player" id="player" hidden>
+        <button class="play" id="play" type="button" aria-label="Pause demo">
+          <svg class="i i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg class="i i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.5.5 0 0 0 .76.43l7.7-4.8a.5.5 0 0 0 0-.86l-7.7-4.8A.5.5 0 0 0 5 3.2Z" fill="currentColor"/></svg>
+        </button>
+        <ol class="steps">
+          <li><button type="button" data-go="1"><span>1</span> Rough note</button></li>
+          <li><button type="button" data-go="2"><span>2</span> Two companies</button></li>
+          <li><button type="button" data-go="3"><span>3</span> You approve</button></li>
+          <li><button type="button" data-go="4"><span>4</span> Evidence decides</button></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="col center" id="different">
+    <h2>How it is different</h2>
+    <p>Most tools for starting a company with AI ask a model whether the idea is good, then stop at a landing page. CompanyOS treats each idea as a small company with a budget and a deadline, puts a real offer in front of real people, and keeps score only on replies, booked calls and payments.</p>
+    <p>AI-simulated feedback is a cheap first filter. It is always labelled synthetic and never counted as demand. Nothing reaches a stranger until you approve it, and sending is off by default.</p>
+  </section>
+
+  <section class="col" id="how">
+    <h2 class="center">How it works</h2>
+    <ol class="how">
+      <li>
+        <span class="n">1</span>
+        <div><h3>Start from what you have</h3>
+        <p>A rough note, a group of people you want to serve, an open-source project, or a template you fork.</p></div>
+      </li>
+      <li>
+        <span class="n">2</span>
+        <div><h3>It does the legwork</h3>
+        <p>It researches the market with sources, writes the offer, builds a page and drafts outreach to people who fit.</p></div>
+      </li>
+      <li>
+        <span class="n">3</span>
+        <div><h3>You approve or skip</h3>
+        <p>A few minutes each morning, from your phone. Every batch waits for you.</p></div>
+      </li>
+      <li>
+        <span class="n">4</span>
+        <div><h3>The market decides</h3>
+        <p>Real replies, calls and payments say whether to go, reshape or kill.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="col" id="setup">
+    <h2 class="center">Set up with your coding agent</h2>
+    <p class="center lede">Paste this into Claude Code, Codex or Cursor. Your agent follows the README, installs CompanyOS on your machine and starts it in dry run.</p>
+
+    <div class="prompt">
+      <code id="prompt-text">Set up https://github.com/jonathan-politzki/company-in-a-box on this computer</code>
+      <button class="btn solid small js-copy" type="button">
+        <span class="swap" aria-hidden="true">
+          <svg class="i i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2v-.1A1.6 1.6 0 0 0 8.9 1.5H4.1a1.6 1.6 0 0 0-1.6 1.6v4.8a1.6 1.6 0 0 0 1.6 1.6h.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <svg class="i i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Copy
+      </button>
+    </div>
+
+    <div class="term" id="term" role="img" aria-label="Terminal: pip install git+https://github.com/jonathan-politzki/company-in-a-box.git, then companyos up, which opens the dashboard at http://127.0.0.1:4747">
+      <div class="term-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-title">Terminal</span></div>
+      <pre class="term-body" aria-hidden="true"><span class="tl cmd" data-type>export ANTHROPIC_API_KEY=...</span><span class="tl cmd" data-type>pip install git+https://github.com/jonathan-politzki/company-in-a-box.git</span><span class="tl cmd" data-type>companyos up</span><span class="tl out end">Studio: http://127.0.0.1:4747/#/studio</span></pre>
+    </div>
+
+    <p class="center fine">Prefer Docker? <code>docker compose up -d --build</code></p>
+    <p class="center fine">It needs one model key (Anthropic, OpenAI or Gemini) or a local Ollama, and it starts in dry run.</p>
+  </section>
+
+  <section class="col" id="questions">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details>
+        <summary>Is anything sent without me?</summary>
+        <p>No. Sending is off by default: in dry run CompanyOS drafts everything and sends nothing, even after you approve. When you turn sending on, each batch still waits for your approval, and the limits on daily volume and spend are enforced in code.</p>
+      </details>
+      <details>
+        <summary>What counts as evidence?</summary>
+        <p>Things real people did: a genuine reply, a call confirmed on the calendar, a paid invoice. Those are the scoreboard. A model's opinion of the idea is not on it. And if nothing was delivered, zero calls says nothing about demand, so it is not read as a verdict.</p>
+      </details>
+      <details>
+        <summary>What are the synthetic panels for?</summary>
+        <p>They are a cheap first filter. Before anything scarce is spent, AI-simulated buyers read the pitch and raise objections. Everything they say is labelled synthetic wherever it is shown, and it never counts toward a score, a verdict or demand.</p>
+      </details>
+      <details>
+        <summary>Where does it run, and who holds my data?</summary>
+        <p>On your machine, with an embedded database, or against your own Postgres. You bring your own keys for the model and for any outreach providers. Customer data, approvals and spend limits stay in your installation.</p>
+      </details>
+      <details>
+        <summary>Which models can I use?</summary>
+        <p>Anthropic, OpenAI or Gemini with your own key, or a local model through Ollama. One is enough to start.</p>
+      </details>
+      <details>
+        <summary>What does a test cost?</summary>
+        <p>The software is free. You pay your own model and provider bills. Each test has a dollar budget, $5 by default, and it is a hard limit enforced in code. It is a cap you set, not a price.</p>
+      </details>
+      <details>
+        <summary>Can I fork someone else's company?</summary>
+        <p>Yes. A company's plan is a <code>company.yaml</code> file, and there are templates in <a href="https://github.com/jonathan-politzki/company-in-a-box/tree/main/examples"><code>examples/</code></a>. Fork one, change the city or the customer, and run it with your own accounts. A fork starts in review mode with zero evidence.</p>
+      </details>
+      <details>
+        <summary>Is it finished?</summary>
+        <p>No. It is early software and it changes quickly. Expect rough edges, keep it in dry run until you trust it, and open an issue when something breaks.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="col center closing">
+    <h2>Find out which idea gets a call.</h2>
+    <p>Open source under the MIT license. It runs on your machine with your own keys.</p>
+    <div class="ctas">
+      <button class="btn solid js-copy" type="button">
+        <span class="swap" aria-hidden="true">
+          <svg class="i i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2v-.1A1.6 1.6 0 0 0 8.9 1.5H4.1a1.6 1.6 0 0 0-1.6 1.6v4.8a1.6 1.6 0 0 0 1.6 1.6h.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <svg class="i i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Copy setup prompt
+      </button>
+      <a class="btn quiet" href="https://github.com/jonathan-politzki/company-in-a-box/tree/main/docs">Read the docs
+        <svg class="i arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <a class="brand" href="#top" aria-label="CompanyOS, top of page">
+    <img src="logo.svg" width="20" height="20" alt="">
+    <span>CompanyOS</span>
+  </a>
+  <nav aria-label="Footer">
+    <a href="https://github.com/jonathan-politzki/company-in-a-box">GitHub</a>
+    <a href="https://github.com/jonathan-politzki/company-in-a-box/tree/main/docs">Docs</a>
+    <a href="https://github.com/jonathan-politzki/company-in-a-box/blob/main/LICENSE">MIT License</a>
+  </nav>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span class="toast-check" aria-hidden="true"><svg class="i" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  <span><b>Copied.</b> <span class="toast-sub">Paste it into Claude Code, Codex or Cursor.</span></span>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>

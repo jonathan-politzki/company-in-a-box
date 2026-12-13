@@ -13,7 +13,7 @@ Open source and self-hosted, with your own model keys.
 [![python](https://img.shields.io/badge/python-3.9%2B-3178c6?style=flat-square)](./pyproject.toml)
 [![sending](https://img.shields.io/badge/sending-off%20by%20default-000?style=flat-square)](#safe-by-default)
 
-[Quickstart](#quickstart) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Safe by default](#safe-by-default) · [Docs](#going-deeper)
+[Website](https://companyos-lyart.vercel.app) · [Quickstart](#quickstart) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Safe by default](#safe-by-default) · [Docs](#going-deeper)
 
 </div>
 
