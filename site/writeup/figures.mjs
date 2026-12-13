@@ -223,6 +223,209 @@ function ways() {
   ].join(''));
 }
 
+/* ------------------------------------------------------ 12. The whole company, one map */
+// The map from the essay, drawn still: what the company hears on the left, the brain in the middle,
+// what it does on the right, how a person reaches it above and what it remembers below. A part with
+// a logo shows that company's own mark (served by jeantechnologies.com, where the essay's map lives);
+// a part of our own gets an open circle.
+const LOGO = (n) => `https://www.jeantechnologies.com/logos/stack/${n}.png`;
+const MAP = {
+  touch: { name: 'Touchpoints', box: [200, 14, 560, 118], cols: 7, cell: 76, top: 62, parts: [['Chat', 'anthropic'], ['Text'], ['Call'], ['Slack', 'slack'], ['Claude Code'], ['Daily email'], ['Linear', 'linear']] },
+  ears: { name: 'Ears', box: [16, 148, 264, 340], cols: 4, cell: 62, top: 200, gap: 72, parts: [['The product'], ['PostHog', 'posthog'], ['Search queries', 'google'], ['AI assistants'], ['LinkedIn', 'linkedin'], ['X', 'x'], ['Communities'], ['Reviews'], ['Crustdata', 'crustdata'], ['Apollo', 'apollo'], ['Exa', 'exa'], ['Cal.com', 'calcom'], ['GitHub', 'github'], ['arXiv', 'arxiv'], ['My mailbox']] },
+  brain: { name: 'The brain', box: [314, 148, 332, 340], ink: true, chips: [['Goals', 'what each agent aims at'], ['Skills', 'what it has been taught'], ['Models', 'rented, and swappable'], ['Limits', 'what it cannot cross']] },
+  arms: { name: 'Arms', box: [680, 148, 264, 340], cols: 4, cell: 62, top: 200, gap: 92, parts: [['Instantly', 'instantly'], ['Mail drafts'], ['X', 'x'], ['LinkedIn', 'linkedin'], ['Google Ads', 'google'], ['ChatGPT ads', 'openai'], ['Linear', 'linear'], ['Coding agents'], ['Calls and texts'], ['Slack', 'slack'], ['Our own product'], ['A computer', null, 'hot']] },
+  memory: { name: 'Memory', box: [160, 504, 640, 104], cols: 8, cell: 78, top: 552, parts: [['Signals'], ['Waiting'], ['Conversation'], ['The record'], ['Knowledge'], ['The ledger'], ['Dossiers'], ['Market map']] },
+};
+function wrap2(name) {
+  if (name.length <= 11 || !name.includes(' ')) return [name];
+  const words = name.split(' '); let best = 1, diff = 1e9;
+  for (let i = 1; i < words.length; i++) { const d = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length); if (d < diff) { diff = d; best = i; } }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+}
+function map() {
+  const out = [];
+  // What joins the parts: ears to brain, brain to arms, touchpoints and memory to the brain.
+  out.push(arrow('M280 318 H306'), arrow('M646 318 H672', true), `<path class="wf-line" d="M480 132 V148"/>`, `<path class="wf-line" d="M480 488 V504"/>`);
+  for (const g of Object.values(MAP)) {
+    const [x, y, w, h] = g.box, inv = g.ink ? ' wf-inv' : '';
+    out.push(`<rect class="${g.ink ? 'wf-ink' : 'wf-box'}" x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/>`);
+    out.push(`<text class="wf-t${inv}" x="${x + 18}" y="${y + 28}">${esc(g.name)}</text>`);
+    // The brain's parts are ideas, not connections: named in words, not tiles.
+    (g.chips || []).forEach(([t, sub], i) => {
+      const cy = y + 86 + i * 62;
+      out.push(`<rect class="wf-tile wf-tile-inv" x="${x + 22}" y="${cy - 22}" width="${w - 44}" height="46" rx="12"/>`);
+      out.push(`<text class="wf-t wf-inv" x="${x + 40}" y="${cy + 6}">${esc(t)}</text><text class="wf-s wf-inv" x="${x + w - 40}" y="${cy + 5.5}" text-anchor="end">${esc(sub)}</text>`);
+    });
+    if (!g.parts) continue;
+    const x0 = x + (w - g.cols * g.cell) / 2;
+    g.parts.forEach(([name, logo, kind], i) => {
+      const row = Math.floor(i / g.cols), inRow = Math.min(g.cols, g.parts.length - row * g.cols);
+      const cx = x0 + (g.cols - inRow) * g.cell / 2 + (i % g.cols) * g.cell + g.cell / 2, cy = g.top + row * (g.gap || 0);
+      out.push(`<rect class="wf-tile${g.ink ? ' wf-tile-inv' : ''}${kind === 'hot' ? ' wf-hot' : ''}" x="${cx - 18}" y="${cy - 18}" width="36" height="36" rx="10"/>`);
+      out.push(logo ? `<image href="${LOGO(logo)}" x="${cx - 12}" y="${cy - 12}" width="24" height="24" clip-path="inset(0 round 6px)"/>` : `<circle class="wf-own${g.ink ? ' wf-own-inv' : ''}${kind === 'hot' ? ' wf-own-hot' : ''}" cx="${cx}" cy="${cy}" r="6"/>`);
+      wrap2(name).forEach((line, k) => out.push(`<text class="wf-x${inv}" x="${cx}" y="${cy + 31 + k * 11.5}" text-anchor="middle">${esc(line)}</text>`));
+    });
+  }
+  return svg(960, 622, 'The company on one map: touchpoints above, the ears on the left with what the company hears, the brain in the middle, the arms on the right with what it does, including a computer for anything with no API, and memory below', out.join(''));
+}
+
+/* ------------------------------------------------- 14. The whole system, in detail */
+// The essay's map opened up: every connection by name, what is inside the brain (the harness built
+// first and the goals being built), the gate step by step, the hands with a computer among them,
+// what is remembered and what stops it. One drawing, 1400 wide. The sections after it show parts of
+// this same drawing larger (crop(), below), so a reader learns one picture, not ten.
+const MARK = (n) => `logos/stack/${n}`;
+const SYS = { w: 1400, h: 1148 };
+function system() {
+  const o = [];
+  const k = (x, y, t, inv) => o.push(`<text class="wf-k${inv ? ' wf-inv' : ''}" x="${x}" y="${y}">${esc(t)}</text>`);
+  const t = (x, y, text, cls = 'wf-t', anchor = 'start') => o.push(`<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${esc(text)}</text>`);
+  const panel = (x, y, w, h, cls = 'wf-box') => o.push(`<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="18"/>`);
+  /** A part: its mark on a white tile (or an open circle for something of our own) and its name under it. */
+  const chip = (cx, cy, name, mark, inv) => {
+    o.push(mark
+      ? `<rect class="wf-mark" x="${cx - 15}" y="${cy - 15}" width="30" height="30" rx="8"/><image href="${MARK(mark)}" x="${cx - 10}" y="${cy - 10}" width="20" height="20"/>`
+      : `<rect class="wf-tile${inv ? ' wf-tile-inv' : ''}" x="${cx - 15}" y="${cy - 15}" width="30" height="30" rx="8"/><circle class="wf-own${inv ? ' wf-own-inv' : ''}" cx="${cx}" cy="${cy}" r="5"/>`);
+    wrap2(name).forEach((line, i) => o.push(`<text class="wf-x${inv ? ' wf-inv' : ''}" x="${cx}" y="${cy + 28 + i * 11.5}" text-anchor="middle">${esc(line)}</text>`));
+  };
+  /** A titled group of parts in a grid. Returns the y where the next group starts. */
+  const cluster = (x, y, w, cols, title, items) => {
+    k(x + 8, y, title);
+    const cell = w / cols;
+    items.forEach(([name, mark], i) => chip(x + (i % cols) * cell + cell / 2, y + 30 + Math.floor(i / cols) * 58, name, mark));
+    return y + 26 + Math.ceil(items.length / cols) * 58 + 8;
+  };
+  /** A named idea inside the brain: a title and one line under it. */
+  const idea = (x, y, w, h, title, sub) => {
+    o.push(`<rect class="wf-tile wf-tile-inv" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>`);
+    t(x + w / 2, y + (sub ? h / 2 - 2 : h / 2 + 4.5), title, 'wf-c wf-inv wf-b', 'middle');
+    if (sub) t(x + w / 2, y + h / 2 + 13, sub, 'wf-x wf-inv', 'middle');
+  };
+
+  /* You */
+  panel(20, 20, 1360, 122);
+  t(40, 50, 'You'); t(40, 68, 'how I reach it, and how it reaches me', 'wf-s');
+  [['Claude, over MCP', 'claude.svg'], ['Slack', 'slack.png'], ['A text'], ['A live call'], ['Daily email', 'resend.svg'], ['The agent tree'], ['Approvals'], ['Live desktops'], ['Claude Code', 'anthropic.png'], ['Linear', 'linear.png']]
+    .forEach(([n, m], i) => chip(330 + i * 98, 72, n, m));
+  t(1360, 50, 'On every channel an agent only proposes. My yes runs it.', 'wf-s', 'end');
+
+  /* Senses */
+  panel(20, 158, 330, 762);
+  t(40, 188, 'Senses'); t(40, 206, '39 kinds of event  ·  90 jobs on a clock', 'wf-s');
+  let y = 236;
+  y = cluster(30, y, 310, 5, 'THE PRODUCT', [['Sign-ups'], ['Studies'], ['Stripe', 'stripe.svg'], ['PostHog', 'posthog.png']]);
+  y = cluster(30, y, 310, 5, 'THE MARKET', [['LinkedIn', 'linkedin.png'], ['X', 'x.png'], ['Reddit', 'reddit.svg'], ['Hacker News', 'ycombinator.svg'], ['Bluesky', 'bluesky.svg'], ['YouTube', 'youtube.svg'], ['Instagram', 'instagram.svg'], ['TikTok', 'tiktok.svg'], ['Reviews', 'g2.svg'], ['Job posts', 'indeed.svg']]);
+  y = cluster(30, y, 310, 5, 'BUYERS', [['Crustdata', 'crustdata.png'], ['Apollo', 'apollo.png'], ['Exa', 'exa.png'], ['Booked calls', 'calcom.png'], ['Site visitors']]);
+  y = cluster(30, y, 310, 5, 'MY OWN RECORD', [['Gmail', 'gmail.svg'], ['Calendar', 'googlecalendar.svg'], ['Call notes'], ['The CRM']]);
+  y = cluster(30, y, 310, 5, 'SEARCH AND RESEARCH', [['Search Console', 'googlesearchconsole.svg'], ['AI answers', 'perplexity.svg'], ['arXiv', 'arxiv.png'], ['GitHub', 'github.png']]);
+  y = cluster(30, y, 310, 5, 'WHEN SOMETHING BREAKS', [['GitHub', 'github.png'], ['Vercel', 'vercel.svg'], ['Google Cloud', 'googlecloud.svg']]);
+
+  /* The brain */
+  panel(366, 158, 560, 762, 'wf-ink');
+  t(386, 188, 'The brain', 'wf-t wf-inv'); t(386, 206, 'what decides', 'wf-s wf-inv');
+  // built first
+  o.push(`<rect class="wf-lane" x="386" y="224" width="520" height="150" rx="14"/>`);
+  k(402, 246, 'BUILT FIRST: A HARNESS', true);
+  [['Router', '39 events, 58 skills'], ['Control arm', '20% held back'], ['One session a job', '40 calls, 1 dollar'], ['One answer', 'drafts and notes']].forEach(([a, b], i) => idea(402 + i * 124, 260, 116, 58, a, b));
+  t(402, 348, 'Every new kind of work is new code. The ceiling is my rules.', 'wf-x wf-inv');
+  // being built
+  o.push(`<rect class="wf-lane wf-lane-hot" x="386" y="390" width="520" height="252" rx="14"/>`);
+  k(402, 412, 'BEING BUILT: GOALS', true);
+  [['The log', 'every event, whole'], ['The reader', 'a cheap model reads it all'], ['Notes', 'what each thing means']].forEach(([a, b], i) => idea(402 + i * 166, 426, 158, 58, a, b));
+  k(402, 510, 'RESIDENTS: ONE GOAL FILE EACH, AND EVERY TOOL', true);
+  ['replies', 'convert', 'outcomes', 'conversations', 'explore', 'what works'].forEach((g, i) => idea(402 + i * 81.6, 522, 76, 34, g));
+  t(402, 582, 'Subagents, web search, a shell in a container, no call cap. Never holds a key.', 'wf-x wf-inv');
+  t(402, 600, 'One resident reads the traces and rewrites the instructions.', 'wf-x wf-inv');
+  t(402, 624, 'A better model makes all of it better. The ceiling is the model.', 'wf-x wf-inv');
+  // shared
+  k(402, 676, 'WHAT BOTH DRAW ON', true);
+  [['Skills', '58 pages'], ['Cards', 'who we sell to'], ['Playbooks', 'saved routines'], ['The forge', 'tools written live'], ['Agent bus', 'agents ask agents']].forEach(([a, b], i) => idea(402 + i * 100, 688, 92, 56, a, b));
+  k(402, 784, 'MODELS: RENTED. ONE SETTING, PER SKILL', true);
+  [['Claude Code', 'anthropic.png'], ['Any OpenAI-style endpoint', 'openai.png'], ['Gemini, as fallback', 'googlegemini.svg'], ['Speech and video', 'google.png']].forEach(([n, m], i) => chip(462 + i * 122, 826, n, m, true));
+
+  /* The gate */
+  panel(942, 158, 128, 762, 'wf-box wf-hot');
+  t(958, 188, 'The gate'); t(958, 206, 'one function', 'wf-s');
+  ['Claimed', 'Route on', 'Do-not-contact', 'Breakers closed', 'Under limits', 'No holds', 'My approval'].forEach((step, i) => {
+    o.push(cell(954, 226 + i * 56, 104, 40, step));
+    o.push(`<path class="wf-line wf-thin" d="M1006 ${266 + i * 56} V${282 + i * 56}"/>`);
+  });
+  o.push(cell(954, 618, 104, 40, 'Sent, logged', 'ink'));
+  k(958, 700, 'APPROVAL'); t(958, 717, 'all, then new,', 'wf-x'); t(958, 730, 'then none', 'wf-x');
+  k(958, 760, 'LIMITS'); t(958, 777, 'email: 20 a day', 'wf-x'); t(958, 790, 'forms: 100 a day', 'wf-x'); t(958, 803, 'per hour, and a gap', 'wf-x');
+  k(958, 833, 'ELSE'); t(958, 850, 'the draft waits,', 'wf-x'); t(958, 863, 'nothing is spent', 'wf-x');
+
+  /* Hands */
+  panel(1086, 158, 294, 762);
+  t(1106, 188, 'Hands'); t(1106, 206, '251 tools: 172 read, 54 write, 25 send', 'wf-s');
+  y = 236;
+  y = cluster(1097, y, 272, 4, 'WRITE TO PEOPLE', [['Gmail', 'gmail.svg'], ['Instantly', 'instantly.png'], ['LinkedIn', 'linkedin.png'], ['Calls and texts']]);
+  y = cluster(1097, y, 272, 4, 'PUBLISH', [['X', 'x.png'], ['LinkedIn', 'linkedin.png'], ['YouTube', 'youtube.svg'], ['Instagram', 'instagram.svg'], ['TikTok', 'tiktok.svg'], ['Substack', 'substack.svg'], ['Buffer', 'buffer.svg'], ['Slack', 'slack.png']]);
+  y = cluster(1097, y, 272, 4, 'ADVERTISE', [['Google Ads', 'googleads.svg'], ['LinkedIn ads', 'linkedin.png'], ['ChatGPT ads', 'openai.png'], ['TikTok ads', 'tiktok.svg']]);
+  y = cluster(1097, y, 272, 4, 'BUILD', [['Linear', 'linear.png'], ['Coding agents'], ['Pull requests', 'github.png'], ['Deploys', 'vercel.svg']]);
+  // a computer
+  o.push(`<rect class="wf-box wf-hot" x="1098" y="672" width="270" height="238" rx="14"/>`);
+  k(1112, 694, 'A COMPUTER: ANYTHING WITH NO API');
+  o.push(`<rect class="wf-box wf-screen" x="1112" y="704" width="118" height="66" rx="8"/><path class="wf-line wf-thin2" d="M1112 716 H1230"/><rect class="wf-head2" x="1122" y="725" width="50" height="6" rx="3"/><rect class="wf-type" x="1122" y="738" width="80" height="6" rx="3"/><rect class="wf-type" x="1122" y="750" width="60" height="6" rx="3"/><path class="wf-cursor" transform="translate(1196 748) scale(.8)" d="M0 0 V17 L4.6 12.8 L7.8 20 L10.6 18.8 L7.5 11.8 H13.6 Z"/>`);
+  ['a real desktop', 'on the server:', 'a real browser', 'on a real screen'].forEach((line, i) => t(1244, 720 + i * 14, line, 'wf-x'));
+  ['Signed in once, by me, and kept', 'A screenshot in, one action out', 'I can watch live and take the mouse', 'Every step is kept as a trace', 'It still stops at the gate', 'Ten at once: in progress'].forEach((line, i) => {
+    o.push(`<circle class="wf-own" cx="1118" cy="${790 + i * 20.5}" r="3"/>`); t(1130, 794 + i * 20.5, line, 'wf-c');
+  });
+
+  /* Memory */
+  panel(20, 936, 1360, 112);
+  t(40, 966, 'Memory'); t(40, 984, 'what it keeps', 'wf-s');
+  ['People and companies', 'Every conversation', 'Signals', 'Drafts waiting', 'The ledger', 'Posts in the space', 'Dossiers', 'Knowledge', 'Market map', 'Target accounts', 'Investor map', 'Traces', 'Facts, hourly', 'Weekly scorecard']
+    .forEach((n, i) => chip(206 + i * 86, 982, n));
+
+  /* Reflexes */
+  o.push(`<rect class="wf-box wf-dash" x="20" y="1064" width="1360" height="64" rx="18"/>`);
+  t(40, 1101, 'Reflexes');
+  let rx = 150;
+  ['a circuit breaker on every service', 'a limits ledger for every channel', 'a dollar budget per job and per day', 'one stop switch', 'dry run by default', 'a server of its own'].forEach((text) => {
+    const w = text.length * 6.5 + 26; o.push(cell(rx, 1078, w, 36, text)); rx += w + 10;
+  });
+
+  /* What joins them */
+  o.push(arrow('M350 540 H360'), arrow('M926 540 H936'), arrow('M1070 540 H1080', true), `<path class="wf-line" d="M646 142 V158"/>`, `<path class="wf-line" d="M646 920 V936"/>`);
+
+  return `<svg class="wf wf-sys" viewBox="0 0 ${SYS.w} ${SYS.h}" role="img" aria-label="The whole system in detail: the ways the owner reaches it on top, the senses with every source on the left, the brain in the middle with the harness built first and the goals being built, the gate with its seven checks, the hands on the right with a computer for anything with no API, memory below and the reflexes under everything" xmlns="http://www.w3.org/2000/svg">${defs}<g id="wf-system">${o.join('')}</g></svg>`;
+}
+/** A part of the system drawing, larger: the same drawing through a smaller window. Needs system() on the same page. */
+const crop = (x, y, w, h, title) => `<svg class="wf wf-crop" viewBox="${x} ${y} ${w} ${h}" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg"><use href="#wf-system"/></svg>`;
+
+/* ------------------------------------------------------------ 13. Computer use */
+// A desktop on the server with a form half done, the model beside it, and the loop between them.
+// The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
+function computer() {
+  const bar = (id, x, y, w) => `<rect id="${id}" class="wf-type" x="${x}" y="${y}" width="${w}" height="8" rx="4"/>`;
+  const field = (x, y, w, h) => `<rect class="wf-box" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`;
+  return svg(960, 410, 'Computer use: an agent works a real desktop on the server. The model is sent a screenshot and answers with one action, again and again, while the owner can watch and every outward action waits at the send gate.', [
+    // the screen
+    `<rect class="wf-box wf-screen" x="20" y="24" width="450" height="290" rx="14"/>`,
+    `<path class="wf-line wf-thin2" d="M20 56 H470"/>`,
+    `<circle class="wf-chrome" cx="40" cy="40" r="4.5"/><circle class="wf-chrome" cx="56" cy="40" r="4.5"/><circle class="wf-chrome" cx="72" cy="40" r="4.5"/>`,
+    `<rect class="wf-box" x="96" y="31" width="270" height="18" rx="9"/>`,
+    `<text class="wf-x" x="110" y="43.5">a site with no API</text>`,
+    `<rect class="wf-head2" x="52" y="78" width="170" height="11" rx="5.5"/>`,
+    field(52, 104, 310, 30), bar('cu-f1', 64, 115, 140),
+    field(52, 144, 310, 30), bar('cu-f2', 64, 155, 205),
+    field(52, 184, 310, 62), bar('cu-f3', 64, 198, 262), bar('cu-f4', 64, 216, 188),
+    `<rect id="cu-btn" class="wf-ink" x="52" y="262" width="104" height="32" rx="16"/><text class="wf-c wf-inv" x="104" y="282.5" text-anchor="middle">Send</text>`,
+    `<path id="cu-cursor" class="wf-cursor" transform="translate(126 284)" d="M0 0 V17 L4.6 12.8 L7.8 20 L10.6 18.8 L7.5 11.8 H13.6 Z"/>`,
+    label(245, 336, 'A real desktop on the server. I sign in once, by hand.'),
+    // the model and the loop
+    box(650, 104, 290, 130, 'The model', ['looks at the screen', 'chooses one action']),
+    arrow('M470 138 H642'), label(556, 128, 'a screenshot'),
+    arrow('M650 200 H478', true), label(564, 220, 'one action: click, type, scroll'),
+    label(556, 172, 'again, until the task is done'),
+    // what holds around it
+    cell(20, 356, 290, 38, 'I can watch live, and take the mouse'),
+    cell(335, 356, 290, 38, 'Anything outward waits at the send gate', 'hot'),
+    cell(650, 356, 290, 38, 'Every step is kept as a trace'),
+  ].join(''));
+}
+
 /* ------------------------------------------------- 11. Three ways to build it */
 function spectrum() {
   return svg(960, 300, 'Three ways to build an automated company, from a workflow where the process is drawn in code, to a harness where a model decides inside a box, to goals where a model reads everything and decides. In all three the limits stay code.', [
@@ -248,6 +451,8 @@ export const TOURS = {
     { x: 104, y: 188, box: [20, 132, 168, 112] }, { x: 282, y: 188, box: [220, 132, 124, 112] }, { x: 480, y: 188, box: [376, 132, 208, 112] },
     { x: 678, y: 188, box: [616, 132, 124, 112] }, { x: 856, y: 188, box: [772, 132, 168, 112] }, { x: 856, y: 390, box: [772, 360, 168, 60] },
     { x: 104, y: 390, box: null }, { x: 104, y: 188, box: null } ] },
+  system: { loop: 9, dot: true, stops: [
+    { x: 185, y: 540, box: [20, 158, 330, 762] }, { x: 646, y: 540, box: [366, 158, 560, 762] }, { x: 1006, y: 540, box: [942, 158, 128, 762] }, { x: 1233, y: 540, box: [1086, 158, 294, 762] }, { x: 1420, y: 540, box: null } ] },
   gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
   breaker: { loop: 8, dot: false, stops: [
     { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },
@@ -260,4 +465,6 @@ export const TOURS = {
     { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
 };
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum() };
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(),
+  brain: crop(356, 148, 580, 782, 'The brain, larger: the harness built first, the goals being built, what both draw on, and the models'),
+  hands: crop(932, 148, 458, 782, 'The gate and the hands, larger: seven checks, then every way the company acts, with a computer for anything with no API') };
