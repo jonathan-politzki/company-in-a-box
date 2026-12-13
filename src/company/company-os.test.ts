@@ -21,7 +21,7 @@ import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from '.
 import { signedByStripe } from './payments';
 import { createCompanyInvoice, settleInvoice } from './billing';
 import { bookCompanyCall, getAvailableBookingSlots } from './booking-engine';
-import { buildCompanyProductArtifact } from './builder';
+import { buildCompanyProductArtifact, generateStandaloneProductServerMjs, renderProductArtifactHtml } from './builder';
 import {
   addCanvasBlock,
   buildCompanyAgentFacts,
@@ -1176,4 +1176,77 @@ test('20. Screen stage passes historically calibrated panel score from correctPa
   assert.equal(typeof capturedInput.synthetic_panel.calibrated_panel_score_0_to_100, 'number');
   assert.equal(typeof capturedInput.synthetic_panel.calibration_basis, 'string');
   assert.match(capturedInput.synthetic_panel.what_this_is, /Synthetic/i);
+});
+
+test('21. Multi-archetype product builder generates distinct interactive apps (intake_triage, audit_grader, quote_builder) and standalone CRUD server', () => {
+  const base = {
+    productTitle: 'DispatchOS',
+    headline: 'Instant after-hours HVAC dispatch',
+    subheadline: 'Route urgent rooftop outages in 15 minutes with zero missed calls.',
+    widgetTitle: 'Live Request Triage',
+    widgetDescription: 'Paste an incoming call transcript to test routing.',
+    inputs: [
+      { key: 'calls', label: 'Calls/wk', defaultValue: 12, unit: 'calls' },
+      { key: 'mins', label: 'Minutes', defaultValue: 15, unit: 'min' },
+      { key: 'rate', label: 'Rate', defaultValue: 90, unit: '$/hr' },
+    ],
+    outputUnit: 'USD/wk',
+    formulaMode: 'multiply_hourly' as const,
+    steps: [
+      { title: 'Connect line', detail: 'Forward after-hours calls to DispatchOS.' },
+      { title: 'Auto-route', detail: 'P1 outages page on-call tech within 60 seconds.' },
+    ],
+    sampleChecklist: ['After-hours intake', 'SMS dispatch', 'CRM sync'],
+    ctaLabel: 'Book 15-min setup',
+  };
+
+  const triageHtml = renderProductArtifactHtml(
+    {
+      ...base,
+      archetype: 'intake_triage',
+      triageRules: [
+        { keyword: 'no heat', category: 'Emergency Heating', priority: 'P1', sla: '15 min', responseTemplate: 'Dispatching on-call tech now.' },
+      ],
+      sampleRequest: { title: 'No heat at 10 PM', body: 'Boiler down at 400 N Michigan.' },
+    },
+    { companySlug: 'dispatch-os', bookingUrl: '/book/dispatch-os', payUrl: '/pay/tok1' },
+  );
+  assert.match(triageHtml, /Run Live Triage/);
+  assert.match(triageHtml, /Emergency Heating/);
+  assert.match(triageHtml, /\/api\/submissions/);
+  assert.doesNotMatch(triageHtml, /vals\[0\]\*vals\[1\]\*vals\[2\]\/60/);
+
+  const auditHtml = renderProductArtifactHtml(
+    {
+      ...base,
+      archetype: 'audit_grader',
+      auditCriteria: [
+        { label: '24/7 emergency SLA defined', weight: 30, recommendation: 'Set a 15-minute escalation SLA.' },
+        { label: 'Automated SMS confirmation', weight: 20, recommendation: 'Send instant ETA SMS to callers.' },
+      ],
+    },
+    { companySlug: 'dispatch-os', bookingUrl: '/book/dispatch-os' },
+  );
+  assert.match(auditHtml, /Operational Readiness Score/);
+  assert.match(auditHtml, /Prioritized Gap Roadmap/);
+  assert.match(auditHtml, /Copy Audit Report/);
+
+  const quoteHtml = renderProductArtifactHtml(
+    {
+      ...base,
+      archetype: 'quote_builder',
+      quoteItems: [
+        { label: 'Locations covered', unitPriceUsd: 250, defaultQty: 3, unit: 'site' },
+        { label: 'On-call technicians', unitPriceUsd: 40, defaultQty: 5, unit: 'tech' },
+      ],
+    },
+    { companySlug: 'dispatch-os', bookingUrl: '/book/dispatch-os' },
+  );
+  assert.match(quoteHtml, /Instant Itemized Estimate/);
+  assert.match(quoteHtml, /Locations covered/);
+
+  const serverJs = generateStandaloneProductServerMjs('DispatchOS');
+  assert.match(serverJs, /\/api\/submissions/);
+  assert.match(serverJs, /GET' && url\.pathname === '\/api\/submissions'/);
+  assert.match(serverJs, /\/healthz/);
 });
