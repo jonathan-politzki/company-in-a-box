@@ -66,7 +66,7 @@ ol.wu-list { list-style: decimal; }
 .wu-fig { margin-top: 30px; margin-bottom: 34px; }
 .wu-fig-in { padding: 22px 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); overflow-x: auto; }
 .wu-fig figcaption, .wu-stats figcaption { margin-top: 12px; font-family: var(--body); font-size: 14px; color: var(--ink-3); text-align: center; }
-.wu-live { position: relative; min-width: 760px; }
+.wu-live { position: relative; }
 .wf { display: block; width: 100%; height: auto; font-family: var(--body); }
 .wf-c { font-size: 13px; fill: var(--ink); }
 .wf-x { font-size: 10px; fill: var(--ink-2); }
@@ -79,7 +79,7 @@ ol.wu-list { list-style: decimal; }
 .wf-lane-hot { stroke: var(--accent); stroke-opacity: 1; stroke-dasharray: none; stroke-width: 1.8; }
 /* The whole-system drawing is the one figure that runs wider than the text. */
 @media (min-width: 1100px) { .wu-poster { width: min(1280px, calc(100vw - 48px)); margin-left: 50% !important; transform: translateX(-50%); max-width: none !important; } }
-.wu-poster .wu-live { min-width: 1080px; }
+
 .wf-x.wf-inv { fill: var(--bg); opacity: .78; }
 .wf-tile { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
 .wf-tile-inv { fill: color-mix(in srgb, var(--bg) 12%, transparent); stroke: transparent; }
@@ -178,3 +178,22 @@ ol.wu-list { list-style: decimal; }
 .wu-arm-me { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--accent); font-size: 15px; color: var(--ink); }
 .wu-arm-me .wu-arm-k { margin: 0; color: var(--accent); }
 @media (max-width: 760px) { .wu-arm-flow { grid-template-columns: 1fr; } }
+
+/* A phone shows each figure whole, zoomed out to fit. A tap zooms in to a size that can be read and
+   scrolled; another tap zooms out. A wide screen always shows the readable size. */
+@media (min-width: 760px) {
+  .wu-live { min-width: 760px; }
+  .wu-poster .wu-live { min-width: 1080px; }
+}
+@media (max-width: 759px) {
+  .wu-fig-in { padding: 10px 6px; cursor: zoom-in; }
+  .wu-fig-in.zoom { cursor: zoom-out; }
+  .wu-fig-in.zoom .wu-live { min-width: 900px; }
+  .wu-fig-in.zoom .wu-live:has(.wf-sys) { min-width: 1300px; }
+  .wu-fig-in.zoom .wu-live:has(.wf-crop) { min-width: 620px; }
+  .wu-fig figcaption::after { content: " Tap the figure to zoom."; }
+  .wu-stats dd { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .wu-from::after { content: none; }
+  .wu-to { font-size: 26px; }
+  .wu-deck { font-size: 20px; }
+}
