@@ -17,6 +17,9 @@ for (const arms of document.querySelectorAll('.wu-arms')) {
   });
 }
 
+// On a phone a figure starts zoomed out to fit; a tap zooms in, another zooms out (writeup.css).
+for (const fig of document.querySelectorAll('.wu-fig-in')) fig.addEventListener('click', () => fig.classList.toggle('zoom'));
+
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SVG = 'http://www.w3.org/2000/svg';
 
