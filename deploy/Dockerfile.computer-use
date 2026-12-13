@@ -13,13 +13,14 @@
 FROM mcr.microsoft.com/playwright:v1.49.1-noble
 
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-      git curl ca-certificates poppler-utils \
+      git curl ca-certificates poppler-utils ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-# Ensure Node 22+ is available and install global Playwright driver matching the base image
-RUN npm install -g playwright@1.49.1 \
+# Install Playwright driver + Claude Code CLI so cloud browser seats can run either
+# the built-in multi-provider VLM browser loop or `claude -p --strict-mcp-config`.
+RUN npm install -g playwright@1.49.1 @anthropic-ai/claude-code \
     && useradd --create-home --shell /bin/bash companyos \
-    && mkdir -p /app /app/data \
+    && mkdir -p /app /app/data /app/data/browser-profiles /app/data/trajectories \
     && chown -R companyos:companyos /app
 
 WORKDIR /app
