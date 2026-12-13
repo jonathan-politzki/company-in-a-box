@@ -100,6 +100,13 @@ class CompanyOS:
             {"text": text, "maxCompanies": max_companies, "deskOnly": desk_only},
         )
 
+    def spawn(self, ideas: list[str], *, budget_usd_each: float = 5.0, desk_only: bool = False) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/os/spawn",
+            {"ideas": ideas, "budgetUsdEach": budget_usd_each, "deskOnly": desk_only},
+        )
+
     def fork(self, source: str, *, localize: str | None = None, desk_only: bool = True) -> dict[str, Any]:
         return self._request(
             "POST",

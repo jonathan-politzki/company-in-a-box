@@ -34,6 +34,7 @@ from .bootstrap import (
     parse_env_file,
     resolve_app_dir,
 )
+from .client import CompanyOS, CompanyOSError
 
 
 def _tsx_cmd(app_dir: Path, node_bin: str) -> list[str]:
@@ -84,6 +85,38 @@ def _wait_ready(url: str, timeout_sec: float = 35.0) -> bool:
             pass
         time.sleep(0.4)
     return False
+
+
+def _running_client() -> CompanyOS | None:
+    """Return a CompanyOS HTTP client if the local server is already running, else None."""
+    try:
+        app_dir = resolve_app_dir()
+        env_map = parse_env_file(app_dir / ".env")
+    except Exception:
+        env_map = {}
+    port = os.environ.get("PORT") or env_map.get("PORT") or "4747"
+    base_url = (os.environ.get("COMPANYOS_URL") or f"http://127.0.0.1:{port}").rstrip("/")
+    try:
+        with urllib.request.urlopen(f"{base_url}/healthz", timeout=1.0) as resp:
+            if resp.status != 200:
+                return None
+    except Exception:
+        return None
+    token = os.environ.get("PIVOT_DASHBOARD_TOKEN") or env_map.get("PIVOT_DASHBOARD_TOKEN") or None
+    return CompanyOS(base_url=base_url, token=token, timeout=120.0)
+
+
+def _run_via_live_server(fn) -> int | None:
+    """Run a CLI action against the live HTTP server when running so embedded PGlite never lock-collides."""
+    client = _running_client()
+    if client is None:
+        return None
+    try:
+        fn(client)
+        return 0
+    except CompanyOSError as err:
+        print(f"CompanyOS server error ({err.status}): {err.message}", file=sys.stderr)
+        return 1
 
 
 def _cmd_setup(args: argparse.Namespace) -> int:
@@ -394,19 +427,75 @@ def main(argv: list[str] | None = None) -> int:
             print('Add to your MCP client config: {"mcpServers": {"companyos": {"command": "companyos", "args": ["mcp"]}}}')
         return 0
     if args.cmd == "templates":
-        return _run_pivot(["company", "templates"])
+        def _do_templates(c: CompanyOS) -> None:
+            for t in c.templates():
+                print(f"  {t.get('id', '')} — {t.get('displayName', '')}")
+                if t.get("tagline"):
+                    print(f"    {t['tagline']}")
+        live = _run_via_live_server(_do_templates)
+        return live if live is not None else _run_pivot(["company", "templates"])
     if args.cmd == "digest":
-        return _run_pivot(["digest"])
+        def _do_digest(c: CompanyOS) -> None:
+            d = c.digest()
+            print(f"CompanyOS Digest ({d.get('generatedAt', '')})")
+            print(f"  Waiting swipes : {d.get('waitingSwipes', 0)}")
+            print(f"  Above the line : {len(d.get('aboveTheLine', []))}")
+            if d.get("mobileReviewUrl"):
+                print(f"  Mobile review  : {d['mobileReviewUrl']}")
+            for co in d.get("companies", []):
+                name = co.get("name") or co.get("displayName") or co.get("slug") or co.get("id")
+                spent = float(co.get("spent_usd") or co.get("spentUsd") or 0)
+                budget = float(co.get("budget_usd") or co.get("budgetUsd") or 0)
+                print(
+                    f"  - {name} [{co.get('stage', '?')}]: {co.get('calls', 0)} calls · "
+                    f"{co.get('sent', 0)} sent ({co.get('positive', 0)} pos) · ${spent:.2f}/${budget:.2f}"
+                )
+        live = _run_via_live_server(_do_digest)
+        return live if live is not None else _run_pivot(["digest"])
     if args.cmd == "fork":
+        def _do_fork(c: CompanyOS) -> None:
+            res = c.fork(args.source, localize=args.localize)
+            print(f"Forked {res.get('displayName', args.source)} -> {res.get('testId')} ({res.get('slug')})")
+        live = _run_via_live_server(_do_fork)
+        if live is not None:
+            return live
         cmd = ["company", "fork", args.source]
         if args.localize:
             cmd.extend(["--localize", args.localize])
         return _run_pivot(cmd)
     if args.cmd == "dump":
-        return _run_pivot(["company", "dump", args.text, "--max", str(args.max)])
+        def _do_dump(c: CompanyOS) -> None:
+            raw = args.text
+            if raw.startswith("@") and Path(raw[1:]).is_file():
+                raw = Path(raw[1:]).read_text(encoding="utf-8")
+            res = c.brain_dump(raw, max_companies=args.max)
+            created = res.get("companies") or res.get("created") or []
+            print(f"Decomposed brain dump into {len(created)} Mini-Company(s):")
+            for item in created:
+                print(f"  - {item.get('displayName') or item.get('slug') or item.get('testId')}")
+        live = _run_via_live_server(_do_dump)
+        return live if live is not None else _run_pivot(["company", "dump", args.text, "--max", str(args.max)])
     if args.cmd == "spawn":
-        return _run_pivot(["import", args.file, "--budget", str(args.budget)])
+        def _do_spawn(c: CompanyOS) -> None:
+            lines = [
+                line.strip()
+                for line in Path(args.file).read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            ]
+            res = c.spawn(lines, budget_usd_each=args.budget)
+            spawned = res.get("spawned") or []
+            print(f"Spawned {len(spawned)} autonomous company(s):")
+            for item in spawned:
+                print(f"  - {item.get('slug')} ({item.get('testId')})")
+        live = _run_via_live_server(_do_spawn)
+        return live if live is not None else _run_pivot(["import", args.file, "--budget", str(args.budget)])
     if args.cmd == "hunt":
+        def _do_hunt(c: CompanyOS) -> None:
+            res = c.hunt_population(args.population, geography=args.geo)
+            print(f"Population hunt started: {res.get('huntId') or res.get('id') or 'ok'}")
+        live = _run_via_live_server(_do_hunt)
+        if live is not None:
+            return live
         cmd = ["population", args.population]
         if args.geo:
             cmd.extend(["--geo", args.geo])
