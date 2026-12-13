@@ -488,6 +488,31 @@ function units() {
   return svg(960, 300, 'A company as a unit: one mostly automated company becomes many small ones, each running one idea. Most are shut down by default and the few that find real demand are kept.', o.join(''));
 }
 
+/* ------------------------------------- 19. Inside the brain: from a trigger to an agent */
+function flow() {
+  const o = [];
+  [['An event', ['a sign-up, a reply, an error']], ['The clock', ['90 jobs on a schedule']], ['Me', ['I ask, on any channel']]].forEach(([t, subs], i) => {
+    const y = 34 + i * 104;
+    o.push(box(20, y, 176, 84, t, subs));
+    o.push(arrow(`M196 ${y + 42} C216 ${y + 42} 212 180 232 180`));
+  });
+  o.push(box(240, 126, 164, 108, 'Router', ['which skill is this?', '39 events, 58 skills']));
+  o.push(arrow('M404 180 H430'));
+  o.push(box(438, 126, 164, 108, 'A cheap check', ['do we sell to them?', 'if not: dropped, free'], 'dash'));
+  o.push(arrow('M602 180 H628', true));
+  // the agent, and what it is handed
+  o.push(`<rect class="wf-ink" x="636" y="34" width="304" height="292" rx="16"/>`, `<text class="wf-t wf-inv" x="654" y="64">One agent, for this one job</text>`, `<text class="wf-s wf-inv" x="654" y="82">it starts fresh and ends when the job does</text>`);
+  [['Skill', 'the instructions for this kind of job'], ['Cards', 'who we sell to'], ['Tools', 'what it is allowed to call'], ['Memory', 'what we already know']].forEach(([a, b], i) => {
+    const y = 100 + i * 54;
+    o.push(`<rect class="wf-tile wf-tile-inv" x="654" y="${y}" width="268" height="44" rx="10"/>`, `<text class="wf-c wf-inv wf-b" x="670" y="${y + 27}">${a}</text>`, `<text class="wf-x wf-inv" x="906" y="${y + 26.5}" text-anchor="end">${b}</text>`);
+  });
+  o.push(cell(636, 344, 148, 38, 'Subagents, for parts', 'dash'), cell(792, 344, 148, 38, 'A computer, if no tool', 'dash'));
+  o.push(`<path class="wf-line wf-thin" d="M710 326 V344"/>`, `<path class="wf-line wf-thin" d="M866 326 V344"/>`);
+  o.push(arrow('M636 290 C600 290 610 363 588 363', true));
+  o.push(cell(240, 344, 346, 38, 'Out: a draft, a note or a ticket. Then the gate.', 'hot'));
+  return svg(960, 400, 'Inside the brain: work starts from an event, the clock or the owner asking. A router picks the skill, a cheap check drops what does not fit, and one agent is started for that one job with a skill, the cards, its tools and memory. It may start subagents or use a computer. What comes out is a draft, a note or a ticket, which goes to the gate.', o.join(''));
+}
+
 /* ------------------------------------------------------------ 13. Computer use */
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
 // The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
@@ -549,6 +574,8 @@ export const TOURS = {
     { x: 185, y: 540, box: [20, 158, 330, 762] }, { x: 646, y: 540, box: [366, 158, 560, 762] }, { x: 1006, y: 540, box: [942, 158, 128, 762] }, { x: 1233, y: 540, box: [1086, 158, 294, 762] }, { x: 1420, y: 540, box: null } ] },
   ladder: { loop: 7, dot: false, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 210 - i * 44, box: [20 + i * 236, 168 - i * 44, 212, 84] })).concat([{ x: 1100, y: 78, box: null }]) },
   handoff: { loop: 8, dot: true, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 73, box: [20 + i * 236, 30, 212, 86] })) },
+  flow: { loop: 8, dot: true, stops: [
+    { x: 108, y: 180, box: [20, 138, 176, 84] }, { x: 322, y: 180, box: [240, 126, 164, 108] }, { x: 520, y: 180, box: [438, 126, 164, 108] }, { x: 788, y: 180, box: [636, 34, 304, 292] }, { x: 940, y: 180, box: null } ] },
   gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
   breaker: { loop: 8, dot: false, stops: [
     { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },
@@ -561,6 +588,6 @@ export const TOURS = {
     { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
 };
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(), ladder: ladder(), market: market(), handoff: handoff(), units: units(),
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(), ladder: ladder(), market: market(), handoff: handoff(), units: units(), flow: flow(),
   brain: crop(356, 148, 580, 782, 'The brain, larger: the harness built first, the goals being built, what both draw on, and the models'),
   hands: crop(932, 148, 458, 782, 'The gate and the hands, larger: seven checks, then every way the company acts, with a computer for anything with no API') };

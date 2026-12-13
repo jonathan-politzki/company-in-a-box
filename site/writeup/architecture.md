@@ -63,13 +63,40 @@ That is the idea. This is the system.
 
 Read it left to right. **Senses** are how it knows the right side of the map: 39 kinds of event, from a sign-up to a competitor's review. **Brain** decides what each one means. Whatever it wants to do outward goes through **Gate**. **Hands** are the bridge: 251 tools and, for anything with no API, a computer. **Memory** keeps every person, every conversation and everything that was done. Under all of it are the **reflexes** that stop it.
 
+## Inside the brain
+
+The words get used loosely, so here is exactly what happens inside.
+
+**It is one brain. It is not one agent.** And a department is not an agent either.
+
+::fig flow | Work comes in, a skill is picked, and one agent is started for that one job.
+
+Work starts in one of three ways. Something happens, like a sign-up or a reply. The clock says it is time. Or I ask.
+
+The router looks at what came in and picks a skill for it. A cheap check runs first: is this someone we sell to? If not, it is dropped and costs nothing.
+
+Then the brain starts one agent for that one job. It is handed four things: the skill, the cards that say who we sell to, the tools it is allowed to call, and what memory holds about the person or company. It starts fresh, does the job and ends. A bigger job can start subagents for parts of it, or use a computer. Whatever it wants to send goes to the gate.
+
+| Word | What it means here |
+|---|---|
+| Skill | A page of instructions for one kind of job. There are 58. |
+| Tool | One thing an agent can call. There are 251. |
+| Agent | A model started with one skill and its tools, for one job. It ends when the job does. |
+| Subagent | An agent that another agent starts for part of its job, with a share of its budget. |
+| Role | An agent with a standing job on a schedule, like head of content. |
+| Department | Not an agent. A group of events, skills and tools. |
+
+So what is Sales? It is the events that matter to sales, the skills written for them and the tools they use. On a busy day that is dozens of small agents, each doing one job. It is not one sales agent.
+
+A few jobs are standing roles. Head of content plans the week and reviews it. Chief of staff reads everything and tells me what needs me.
+
 ## Brain and memory
 
 At the core is the brain, its memory, and the fact that it improves itself.
 
 The unglamorous part comes first. The data has to be whole and clean, because everything else sits on it.
 
-Then there is a choice about how the brain decides. There are three ways to build it, and I went back and forth.
+That is how it works today. Then there is a choice about how the brain should decide. There are three ways to build it, and I went back and forth.
 
 ::fig spectrum | The question is how much the model decides, and how much you decided for it in advance.
 
@@ -84,7 +111,7 @@ I built the harness first. An event routes to a skill. Each job runs as one boxe
 
 I used to read those numbers as progress. Now I read the first one as the problem. Every new kind of work was a new module. **The model was never what held it back. My rules were.**
 
-So I am rebuilding the middle. Everything the company sees goes into one log, whole. A cheap model reads every item, with no sampling. Agents get a goal and every tool. A goal says what to achieve and how success shows up in the log. It does not say how.
+So I am rebuilding the middle. Everything the company sees goes into one log, whole. A cheap model reads every item, with no sampling. Then there are fewer agents that live longer: one per goal, each with every tool, starting its own subagents. A goal says what to achieve and how success shows up in the log. It does not say how.
 
 ::fig brain | Brain, from the drawing above. The harness is the top lane. The goals are the lane under it.
 
@@ -106,28 +133,17 @@ The principle is the bitter lesson from AI research. Hand the model as much of t
 
 ::note Where this stands on December 13, 2026. This rebuild is on a branch. Its tests pass on invented records. It has not yet run on live data, and the old jobs keep running beside it until it has.
 
-## Every arm of the company
+## Computer use
 
-Every department follows the same structure. Something comes in, the brain decides, something goes out, and I am asked only where it matters. The details differ, so press one.
-
-::arms
-Engineering | Alerts from GitHub, Vercel and Google Cloud; Errors people hit in the product; What I ask for in Slack | Reads the error, finds the cause in the code and writes the fix | A ticket in Linear; A pull request from a coding agent; Checks, then the deploy | I approve the merge
-Sales | A sign-up; A booked call; A reply; Someone engaging with a post; A new role or a hiring post at a target account | Checks who they are against who we sell to, researches them and drafts the first note | A dossier on the person and company; A record in the CRM; A draft email or note; A brief before the call | I approve what is sent, and I take the call
-Marketing | How each post did; What the market is talking about; New papers; What competitors publish | Plans the week, writes for each channel and makes the pictures and video | Posts on X, LinkedIn, YouTube, Instagram, TikTok and Substack; Paper videos; Decks | I approve a new format once
-Advertising | Spend and results from Google, LinkedIn and ChatGPT ads; Competitors' ad libraries | Compares every ad with the current best and proposes a challenger | A new ad, created paused; The losing ad switched off; All of it under a hard total | I say start
-Customers | A sign-up; A study started; A draft abandoned; A study launched; An error in someone's session | Works out where the person is stuck and what would help | A welcome; Help finishing a first study; A follow-up; A bug handed to engineering | I take the calls that matter
-Inbox | My email; My calendar; Notes from my calls | Answers questions about my mail and writes the reply | A draft reply in my own mailbox; A booking link; A brief before each meeting | I press send
-::end
-
-## Computer use on a server
-
-I think a computer-use agent on a server is the future. You can have a ton of them running, and each one can do basically anything on the web that a person could.
-
-An API lets an agent do what someone decided in advance to allow. **A computer lets it do anything an API cannot.** This is what gets me to my goal. If an agent can use the software, I never have to.
+**A computer-use agent can do anything a person can do on a computer.** It has a screen, a browser, a keyboard and a mouse. So it has access to everything, and it is not limited to what an API allows.
 
 ::fig computer | The agent sees the screen and chooses one action. Then it looks again.
 
-Each agent gets a real desktop on the server, with a real browser on a real screen. I sign in once, by hand, and the sign-in is kept. The model is sent a screenshot and answers with one action: click here, type this, scroll. I can watch it live and take the mouse. Anything that reaches a person still stops at the gate. Every step is kept.
+An API lets an agent do what someone decided in advance to allow. Most of the software a company touches has no API for the thing you need that day: a vendor's form, an ad account, a site with no integration, a tool that never built one. A computer goes past all of that.
+
+I think a computer-use agent on a server is the future. You can have a ton of them running, and each one can do basically anything on the web that a person could. This is also what gets me to my goal. If an agent can use the software, I never have to.
+
+Here is how ours works. Each agent gets a real desktop on the server, with a real browser on a real screen. I sign in once, by hand, and the sign-in is kept. The model is sent a screenshot and answers with one action: click here, type this, scroll. I can watch it live and take the mouse. Anything that reaches a person still stops at the gate. Every step is kept.
 
 ```text file="<engine home>/trajectories/<day>/<run id>/" label="What one run leaves behind"
 meta.json      run identity, task, model, cost, outcome, reward, trainable
@@ -147,6 +163,19 @@ rewards.jsonl  delayed business outcomes: a confirmed send, my edit, a reply
 I wrote 251 tools by hand. Each one is a small harness: one system, one action, decided in advance. Computer use is the general version of all of them.
 
 ::note Where this stands. One task on one desktop works. Ten desktops at once is what I am working on now.
+
+## Every arm of the company
+
+Every department follows the same structure. Something comes in, the brain decides, something goes out, and I am asked only where it matters. The details differ, so press one.
+
+::arms
+Engineering | Alerts from GitHub, Vercel and Google Cloud; Errors people hit in the product; What I ask for in Slack | Reads the error, finds the cause in the code and writes the fix | A ticket in Linear; A pull request from a coding agent; Checks, then the deploy | I approve the merge
+Sales | A sign-up; A booked call; A reply; Someone engaging with a post; A new role or a hiring post at a target account | Checks who they are against who we sell to, researches them and drafts the first note | A dossier on the person and company; A record in the CRM; A draft email or note; A brief before the call | I approve what is sent, and I take the call
+Marketing | How each post did; What the market is talking about; New papers; What competitors publish | Plans the week, writes for each channel and makes the pictures and video | Posts on X, LinkedIn, YouTube, Instagram, TikTok and Substack; Paper videos; Decks | I approve a new format once
+Advertising | Spend and results from Google, LinkedIn and ChatGPT ads; Competitors' ad libraries | Compares every ad with the current best and proposes a challenger | A new ad, created paused; The losing ad switched off; All of it under a hard total | I say start
+Customers | A sign-up; A study started; A draft abandoned; A study launched; An error in someone's session | Works out where the person is stuck and what would help | A welcome; Help finishing a first study; A follow-up; A bug handed to engineering | I take the calls that matter
+Inbox | My email; My calendar; Notes from my calls | Answers questions about my mail and writes the reply | A draft reply in my own mailbox; A booking link; A brief before each meeting | I press send
+::end
 
 ## What stays code
 
