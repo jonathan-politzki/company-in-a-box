@@ -8,6 +8,7 @@ import { explorationList, explorationSchema, loadProposals, queueExploration } f
 import { companies, launchCompanies, launchSchema, publish, publishSchema } from './company/runs/companies';
 import { companyPage, expired } from './company/runs/company-runtime';
 import { createAuthRoutes, createCompanyOsApi } from './company/router';
+import { createHouseApi, renderHousePageHtml } from './house/router';
 import { studyEvidence, studyModeLive, type SpendPayload } from './market/studies';
 import { jeanConfigProblem } from './tools/jean';
 import { generateJson } from './model/llm';
@@ -2330,6 +2331,8 @@ function createApi(): Hono<Env> {
 
   // ----- Company in a Box: drag-and-drop Mini-Company Studio, Architect, Population Funnel, Swipe Deck & MCP
   api.route('/os', createCompanyOsApi());
+  // ----- The House: Bitter-Lesson unified log, reader, traced tools & goal-driven residents
+  api.route('/house', createHouseApi());
 
   // Unknown API paths end here rather than falling through to the public routes or the UI.
   api.all('*', (c) => c.json({ error: 'Not found' }, 404));
@@ -2366,6 +2369,7 @@ export function createApp(opts: { mode?: 'api' | 'serve' } = {}): Hono {
   // /api first, so nothing mounted later can answer for it.
   app.route('/api', createApi());
   app.get('/review',c=>c.redirect('/#/review'));
+  app.get('/house', async (c) => c.html(await renderHousePageHtml(c.req.query('company'))));
   if (mode === 'serve') app.route('/', publicApp);
   app.all('*', (c) => serveUi(c));
   return app;
