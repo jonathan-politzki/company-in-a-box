@@ -9,6 +9,8 @@
 // setting for a person to fix: the test pauses with the reason instead of failing three times.
 
 import { all, count, insertIfAbsent, isSuppressed, newId, now } from '../db';
+import { checkFit, fitSentence, type FitResult } from '../fit';
+import { generateJson } from '../llm';
 import type { ApolloClient } from '../tools/apollo';
 import { makeCrustdata } from '../tools/crustdata';
 import { isPeopleAuthError, makePeople, people as defaultPeople, type FoundPerson, type PeopleSource } from '../tools/people';
@@ -27,13 +29,17 @@ export interface ProspectsDeps {
   maxPages: number;
   /** With this many prospects waiting, the search is not widened beyond the full ICP. */
   enough: number;
+  /** Judges each person found against the customer profile (src/fit.ts). */
+  generateJson: typeof generateJson;
+  /** How many times to search again when the fit check leaves fewer than `enough` waiting. */
+  rounds: number;
 }
 
-const defaults: ProspectsDeps = { people: defaultPeople, target: 40, maxPages: 3, enough: 10 };
+const defaults: ProspectsDeps = { people: defaultPeople, target: 40, maxPages: 3, enough: 10, generateJson, rounds: 3 };
 
 const RELAX_NOTE: Record<RelaxLevel, string> = {
   0: 'the full ICP',
-  1: 'the ICP without its industry and keyword tags',
+  1: 'the ICP with its industry and keyword tags loosened or dropped',
   2: 'titles, company sizes and locations only',
 };
 
@@ -71,10 +77,22 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
     const usOnly = hypothesis.icp.locations.length > 0 && hypothesis.icp.locations.every((l) => /^(united states|usa|us)$/i.test(l.trim()));
 
     // The target is how many should be waiting, not how many to add: a run after one that died part way only tops up.
-    const need = Math.max(0, deps.target - (await waiting()));
+    let need = Math.max(0, deps.target - (await waiting()));
     let [stored, seen, skippedKnown, skippedNoEmail, skippedSuppressed, credits] = [0, 0, 0, 0, 0, 0];
     let usedLevel: RelaxLevel = 0;
-    const tried: string[] = [];
+    let tried: string[] = [];
+    const fit: FitResult = { judged: 0, yes: 0, unknown: 0, dropped: 0, examples: [], cannotCheck: [] };
+    /** Judge whoever is waiting unjudged, and add what was found to the totals of this run. */
+    const judge = async () => {
+      const r = await checkFit(ctx, { generateJson: deps.generateJson });
+      fit.judged += r.judged;
+      fit.yes += r.yes;
+      fit.unknown += r.unknown;
+      fit.dropped += r.dropped;
+      fit.examples.push(...r.examples.slice(0, 3 - fit.examples.length));
+      for (const c of r.cannotCheck) if (!fit.cannotCheck.includes(c)) fit.cannotCheck.push(c);
+      return r;
+    };
 
     /** Has this person, by profile address, already been stored for this test from another provider? */
     const knownElsewhere = async (p: FoundPerson) =>
@@ -88,6 +106,13 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
 
     // Start with the whole ICP. Only if that finds too few, search again with less of it, and say so.
     try {
+     // A search, then the fit check. When the check leaves too few, search again for people not yet seen.
+     for (let round = 1; round <= deps.rounds; round++) {
+      const storedBefore = stored;
+      if (round > 1) {
+        need = stored + Math.max(0, deps.target - (await waiting()));
+        tried = [];
+      }
       for (const level of [0, 1, 2] as RelaxLevel[]) {
         if (stored >= need || (level > 0 && (await waiting()) >= deps.enough)) break;
         const search = deps.people.describe?.(hypothesis.icp, level) ?? '';
@@ -141,6 +166,11 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
           if (!(res.more ?? res.people.length + skipped >= perPage)) break;
         }
       }
+      await judge();
+      // Enough fit, or the search has nobody new to give: stop.
+      if ((await waiting()) >= deps.enough || stored === storedBefore) break;
+      ctx.log(`after the fit check ${await waiting()} people are waiting, fewer than ${deps.enough}: searching again for people not yet seen`);
+     }
     } catch (err) {
       if (!isPeopleAuthError(err)) throw err;
       ctx.log(`${label} refused the search (${err.status}). ${stored} people were stored before that.`);
@@ -152,19 +182,22 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
         (credits ? `, about ${Math.round(credits * 100) / 100} ${label} credits spent on the search` : ''),
     );
 
+    // People stored by an attempt that died before judging them.
+    await judge();
     const ready = await waiting();
     if (!ready) {
+      const unfit = fit.dropped ? ` ${fit.dropped} were found and none fit the customer profile (for example: ${fit.examples[0]}).` : '';
       return {
         next: 'prospects',
-        summary: `${label} found no new people for "${hypothesis.icp.summary}" (${seen} read, ${skippedKnown} already known).`,
+        summary: `${label} found nobody who fits "${hypothesis.icp.summary}" (${seen} read, ${skippedKnown} already known, ${fit.dropped} did not fit).`,
         pause:
-          `No prospects were found for this ICP ("${hypothesis.icp.summary}"). ${label} returned ${seen} people and none were new and usable. ` +
-          'The ICP may be too narrow or its titles too unusual. Nobody was made up. Change the hypothesis or resume to search again.',
+          `No prospects who fit were found for this ICP ("${hypothesis.icp.summary}"). ${label} returned ${seen} people.${unfit} ` +
+          'The ICP may be too narrow, its titles too unusual, or not something a contact database can find. Nobody was made up. Change the hypothesis or resume to search again.',
       };
     }
 
     const how = usedLevel === 0 ? '' : ` The full ICP found too few, so the search was widened to ${RELAX_NOTE[usedLevel]}.`;
-    return { next: 'outreach', summary: `Found ${stored} new prospects for "${hypothesis.icp.summary}" on ${label}; ${ready} are waiting for outreach. No emails revealed yet.${how}` };
+    return { next: 'outreach', summary: `Found ${stored} new prospects for "${hypothesis.icp.summary}" on ${label}; ${ready} are waiting for outreach. No emails revealed yet.${how}${fitSentence(fit)}` };
   };
 }
 

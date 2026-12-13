@@ -1399,3 +1399,5 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 @media (prefers-reduced-motion: reduce) {
   .seg-live, .sb-part, .sb-ghost, .sb-mail > g, .sb-takeoff .sb-pennant, .sb-step-doing .sb-mark { animation: none; }
 }
+
+.showcase-note { margin: 0; padding: 0.5rem var(--gutter); border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--ink); font-size: 0.875rem; }

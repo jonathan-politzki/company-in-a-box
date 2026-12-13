@@ -24,12 +24,23 @@ that came from the market (`pivot ideas`).
 
 The original path. `tests.kind = 'idea'`.
 
+The idea does not have to be tidy. Drop in a sentence, or a long unordered note,
+or links to things you saw, or all of it (up to 12,000 characters; in the CLI,
+quote it or use `pivot import`). When it is more than a short idea on one line,
+the first stage starts with **intake**: Pivot reads up to five of the links,
+restates the idea in one to three sentences, and renames the test after it (the
+id does not change). What you dropped is kept as given. What you asserted is
+listed as assumptions and handed to research as claims to check, never as
+facts; the links are handed on as pages to read, and a link that could not be
+read is said to be unread. Intake chooses no customer: that still comes from
+research. A note with no idea in it stops the test and says what is missing.
+
 1. **Research** the space: competitors, pains, buyers, each claim with the page it was read on or marked a guess. Research also notes open-source projects the idea could be built on ("foundations").
 2. **Hypothesize**: who the customer is, what hurts, the offer, the pitch angles, and what would prove or kill it.
 3. **Panel**: a synthetic panel of the customer profile reads the pitch (see "Synthetic is never evidence").
-4. **Screen**: a desk score from 0 to 100, from the sourced research.
+4. **Screen**: a desk score from 0 to 100, from the sourced research, and then the **memo**: go, reshape or kill, with the seven questions of the ramp answered from the notes (is the problem real, who has it, what exists and what it costs, can it be built, why it would win, do the numbers work, how big it can get), the strongest version of the idea, and the next step with what proves and kills it. An answer counts as answered only when a note read on a page supports it. Read it with `pivot memo <test>` or the Memo tab. When it says reshape, "Reshape to the strongest version" retires the hypothesis and writes that one, which gets its own panel, score and memo.
 5. **Wait for a place** in the market (`PIVOT_MAX_IN_MARKET`), best desk score first.
-6. **Page**, **prospects**, **outreach**: a landing page, real people who match, several pitches.
+6. **Page**, **prospects**, **outreach**: a landing page, real people who match, several pitches. A search matches titles and tags, so each person found is then judged against the customer profile on the facts the provider gave (employer industry, headcount, title): those who do not fit are dropped with the reason, and what no contact database can show is said.
 7. **Approval**: the batch is held until you approve it.
 8. **Send**, **signal**, **learn**: send (or record a dry run), read replies and sign-ups, then keep, sharpen, pivot or conclude.
 
@@ -151,6 +162,9 @@ descriptions are never instructions, and are shown as text.
 | --- | --- |
 | Kinds, desk-only, panel score | `tests.kind`, `tests.desk_only`, `tests.panel_score` (migrations/005_paths.sql) |
 | Which stages a kind does differently | `KIND_STAGES` in src/engine.ts |
+| The decision memo, reshaping | src/memo.ts, playbooks/memo.md, `reshapeTest` in src/engine.ts; table `memos`; `POST /api/tests/:id/memo`, `/reshape` |
+| The fit check on people found | src/fit.ts, playbooks/prospect-fit.md; `prospects.fit`, `prospects.fit_reason` |
+| Intake of a note or links | src/intake.ts, playbooks/intake.md; `tests.dropped`, `tests.intake_json` (migrations/010_intake.sql) |
 | The synthetic panel | src/panel.ts, src/stages/panel.ts, table `panel_responses` |
 | The desk report | src/deskreport.ts; `GET /api/tests/:id/desk` |
 | Discovery | src/discovery/segment.ts, src/discovery/harvest.ts |

@@ -6,7 +6,7 @@ import { CrustdataAuthError } from '../tools/crustdata';
 import { makePeople, type FoundPerson, type PeopleSearchOptions, type PeopleSource } from '../tools/people';
 import type { Prospect, Test } from '../types';
 import { makeProspects, type ProspectsDeps } from './prospects';
-import { apolloPerson, ctxFor, fakeApollo, httpLike, seedProspects, seedTest } from './outbound-testkit';
+import { apolloPerson, ctxFor, fakeApollo, fakeFit, httpLike, seedProspects, seedTest } from './outbound-testkit';
 
 after(() => closeDb());
 
@@ -14,7 +14,7 @@ const people = (prefix: string, n: number) => Array.from({ length: n }, (_, i) =
 /** Apollo that returns these people on the first page and nobody after. */
 const onePage = (found: ReturnType<typeof people>) => fakeApollo({ found: (_relax, page) => (page === 1 ? found : []) });
 const stored = (testId: string) => all<Prospect>('SELECT * FROM prospects WHERE test_id = ?', testId);
-const runFor = async (t: Test, deps: Partial<ProspectsDeps>, ctx?: Awaited<ReturnType<typeof ctxFor>>) => makeProspects(deps)(ctx ?? (await ctxFor(t, 'prospects')));
+const runFor = async (t: Test, deps: Partial<ProspectsDeps>, ctx?: Awaited<ReturnType<typeof ctxFor>>) => makeProspects({ generateJson: fakeFit().generateJson, ...deps })(ctx ?? (await ctxFor(t, 'prospects')));
 const fresh = async () => (await seedTest()).test;
 
 test('stores up to 40 new prospects, reveals no emails, and moves on to outreach', async () => {
@@ -73,7 +73,7 @@ test('when nothing is found it says so, pauses, and invents nobody', async () =>
   const apollo = fakeApollo({ found: () => [] });
   const res = await runFor(t, { apollo });
   assert.equal(res.next, 'prospects');
-  assert.match(res.pause ?? '', /No prospects were found.*Nobody was made up/);
+  assert.match(res.pause ?? '', /No prospects who fit were found.*Nobody was made up/);
   assert.equal((await stored(t.id)).length, 0);
   assert.deepEqual(apollo.searches.map((s) => s.relax), [0, 1, 2], 'it tried the wider searches before giving up');
 });
@@ -180,7 +180,7 @@ test('on a paid provider the search is still widened honestly, and suppressed pe
   assert.equal(ids.length, 10);
   assert.ok(ids.includes('3000') && !ids.includes('3001'));
   assert.deepEqual(src.searches.map((s) => s.relax), [0, 1]);
-  assert.match(res.summary, /widened to the ICP without its industry and keyword tags/);
+  assert.match(res.summary, /widened to the ICP with its industry and keyword tags loosened or dropped/);
 });
 
 test('a person already stored from another provider is not stored a second time', async () => {
@@ -221,4 +221,57 @@ test('a provider that refuses part way pauses with its reason and keeps what was
   assert.equal(calls, 2, 'no retry');
   assert.equal((await stored(t.id)).length, 5, 'the first page is kept');
   assert.match(ctx.logs.join('\n'), /Crustdata refused the search \(402\)\. 5 people were stored before that/);
+});
+
+// ---------- the fit check ----------
+
+test('people who do not fit the customer profile are dropped with the reason, and the search goes again for more', async () => {
+  const t = await fresh();
+  const pages: number[] = [];
+  // 12 people a call; every call returns people not seen before.
+  const apollo = fakeApollo({
+    found: (_relax, page) => {
+      pages.push(page);
+      return page === 1 ? people(`f${pages.length}_`, 12) : [];
+    },
+  });
+  // Every other person is at the wrong kind of company.
+  let k = 0;
+  const judge = fakeFit(() => (k++ % 2 ? { fit: 'no', reason: 'The employer is a software company, not a distributor.' } : { fit: 'yes', reason: 'A COO at a distributor.' }), ['has no developer on staff']);
+  const res = await runFor(t, { apollo, target: 12, enough: 10, generateJson: judge.generateJson });
+
+  const rows = await stored(t.id);
+  const waiting = rows.filter((p) => p.status === 'found');
+  assert.ok(waiting.length >= 10, `searched again until enough fit: ${waiting.length} waiting`);
+  assert.ok(waiting.every((p) => p.fit === 'yes'));
+  const dropped = rows.filter((p) => p.status === 'dropped');
+  assert.ok(dropped.length >= 6 && dropped.every((p) => p.fit === 'no' && /software company/.test(p.fit_reason ?? '')));
+  assert.ok(rows.every((p) => p.fit), 'everyone stored was judged');
+  assert.equal(judge.shown.length, rows.length, 'each person is judged once');
+  assert.ok(judge.shown.every((p) => !('name' in p) && !('email' in p) && !('linkedin_url' in p)), 'the judge is shown facts, never who the person is');
+  assert.match(res.summary, /did not fit and were dropped \(for example: .*software company/);
+  assert.match(res.summary, /A contact database cannot show: has no developer on staff\. Only a reply can\./);
+  assert.equal(res.next, 'outreach');
+});
+
+test('when nobody fits, the test stops and says so; a second run judges nobody twice', async () => {
+  const t = await fresh();
+  const judge = fakeFit(() => ({ fit: 'no', reason: 'A board member, not an operator.' }));
+  const apollo = onePage(people('n', 5));
+  const res = await runFor(t, { apollo, generateJson: judge.generateJson });
+  assert.match(res.pause ?? '', /No prospects who fit were found.*5 were found and none fit.*board member/);
+  assert.equal((await stored(t.id)).filter((p) => p.status === 'found').length, 0);
+
+  const again = fakeFit();
+  await runFor(t, { apollo, generateJson: again.generateJson });
+  assert.equal(again.shown.length, 0, 'people already judged are not judged again');
+});
+
+test('a person the judge leaves out, or cannot tell about, is kept as unknown and never dropped', async () => {
+  const t = await fresh();
+  const generateJson = (async (opts: any) => ({ people: [{ n: 1, fit: 'unknown', reason: 'No industry is listed.' }], cannot_be_checked: [] })) as any;
+  const res = await runFor(t, { apollo: onePage(people('u', 3)), generateJson });
+  const rows = await stored(t.id);
+  assert.deepEqual(rows.map((p) => [p.status, p.fit]), [['found', 'unknown'], ['found', 'unknown'], ['found', 'unknown']]);
+  assert.match(res.summary, /0 fit, 3 could not be told/);
 });

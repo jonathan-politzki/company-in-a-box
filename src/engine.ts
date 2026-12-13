@@ -17,10 +17,12 @@ import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdi
 import { research } from './stages/research';
 import { hypothesize } from './stages/hypothesize';
 import { gateHooks } from './gate';
+import { MAX_DROP_CHARS, MAX_IDEA_CHARS, needsIntake, withoutLinks } from './intake';
+import { deskMemoStep, getMemo } from './memo';
 import { runBrainJob } from './portfolio-brain';
 import { launchApprovedStudy, markSpendRejected, pullStudyResults } from './studies';
 import { panel } from './stages/panel';
-import { screen } from './stages/screen';
+import { makeScreen } from './stages/screen';
 import { segment } from './discovery/segment';
 import { harvest } from './discovery/harvest';
 import { studyRepo } from './repos/study';
@@ -33,6 +35,7 @@ import { signal } from './stages/signal';
 import { learn } from './stages/learn';
 
 /** The stage implementations. Tests replace entries to drive the engine without outside calls. */
+const screen = makeScreen({ memo: deskMemoStep });
 export const STAGES: Record<RunnableStage, StageFn> = { research, hypothesize, panel, screen, page, prospects, outreach, send, signal, learn };
 
 /**
@@ -71,16 +74,22 @@ export interface CreateOptions {
   repoId?: string;
 }
 
-/** Start a test. For 'discovery', `idea` is who to ask; for 'repo', a line on the project (repoId required). */
+/**
+ * Start a test. For 'discovery', `idea` is who to ask; for 'repo', a line on the project (repoId required).
+ * An idea may be dropped in as more than a sentence (a long note, links): it is kept as given in
+ * `dropped`, and the first stage reads it and restates the idea before researching (src/intake.ts).
+ */
 export async function createTest(idea: string, opts: CreateOptions = {}): Promise<Test> {
   const text = idea.trim();
   if (!text) throw new Error('An idea is required');
-  if (text.length > 4000) throw new Error('An idea is at most 4000 characters');
   const workspaceId = opts.workspaceId ?? 'ws_default';
   const kind = opts.kind ?? 'idea';
+  const dropped = kind === 'idea' && needsIntake(text) ? text : null;
+  const limit = kind === 'idea' ? MAX_DROP_CHARS : MAX_IDEA_CHARS;
+  if (text.length > limit) throw new Error(`An idea is at most ${limit} characters`);
   if (kind === 'repo' && !opts.repoId) throw new Error('A repo test needs a repo');
   return tx(async () => {
-    const base = slugify(text);
+    const base = slugify(dropped ? withoutLinks(text) : text);
     let slug = base;
     for (let i = 2; await one('SELECT 1 AS x FROM tests WHERE workspace_id = ? AND slug = ?', workspaceId, slug); i++) slug = `${base}-${i}`;
     const t = now();
@@ -94,7 +103,8 @@ export async function createTest(idea: string, opts: CreateOptions = {}): Promis
       candidate_id: opts.candidateId ?? null,
       repo_id: opts.repoId ?? null,
       slug,
-      idea: text,
+      idea: text.slice(0, MAX_IDEA_CHARS),
+      dropped,
       status: 'active',
       stage: 'research',
       budget_usd: opts.budgetUsd ?? config.testBudgetUsd,
@@ -150,6 +160,28 @@ export async function promoteTest(testId: string): Promise<Test> {
     if (test.stage !== 'desk_done') throw new Error(`Only a finished desk check can be promoted; this test is ${words(test.stage)}`);
     await update('tests', test.id, { stage: 'awaiting_capacity', desk_only: 0, status: 'active', pause_reason: null, updated_at: now() });
     await allocateSoon();
+    return (await getTest(test.id))!;
+  });
+}
+
+/**
+ * A person takes the memo's advice to reshape. The hypothesis in force is retired and the hypothesis stage
+ * writes the one the memo describes (it is shown that memo), which is then put to the panel, scored and
+ * given a memo of its own. Before the market only: once people have been written to, the learn stage decides.
+ */
+export async function reshapeTest(testId: string): Promise<Test> {
+  return tx(async () => {
+    const test = await mustGet(testId);
+    if (test.status !== 'active' || (test.stage !== 'desk_done' && test.stage !== 'awaiting_capacity')) {
+      throw new Error(`A test can be reshaped once it is scored and before it reaches the market; this test is ${test.status === 'active' ? words(test.stage) : test.status}`);
+    }
+    const hypothesis = await getActiveHypothesis(test.id);
+    const memo = hypothesis ? await getMemo(test.id, hypothesis.id) : null;
+    if (!hypothesis || !memo) throw new Error('There is no memo for the hypothesis in force, so there is nothing to reshape it to');
+    if (memo.recommendation !== 'reshape') throw new Error(`The memo's recommendation is "${memo.recommendation}", not reshape`);
+    await update('hypotheses', hypothesis.id, { status: 'pivoted' });
+    await update('tests', test.id, { stage: 'hypothesize', pause_reason: null, updated_at: now() });
+    await enqueueStage(test.id, { priority: priorityOf(test) });
     return (await getTest(test.id))!;
   });
 }

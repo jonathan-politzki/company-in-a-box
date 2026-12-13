@@ -337,3 +337,14 @@ export async function draftBatch(
 
 /** A test's outbound messages, oldest first. */
 export const outMessages = (t: Test) => all<Message>("SELECT * FROM messages WHERE test_id = ? AND direction = 'out' ORDER BY created_at, id", t.id);
+
+/** A fit judge that says every person fits, or answers from `judge`, and counts how many people it was shown. */
+export function fakeFit(judge: (person: any) => { fit: 'yes' | 'no' | 'unknown'; reason: string } = () => ({ fit: 'yes', reason: 'The title and the industry match.' }), cannot: string[] = []) {
+  const shown: any[] = [];
+  const generateJson = (async (opts: any) => {
+    if (opts.playbook !== 'prospect-fit') throw new Error(`the fake fit judge was asked for ${opts.playbook}`);
+    shown.push(...opts.input.people);
+    return { people: opts.input.people.map((p: any) => ({ n: p.n, ...judge(p) })), cannot_be_checked: cannot };
+  }) as any;
+  return { shown, generateJson };
+}

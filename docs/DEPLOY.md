@@ -444,7 +444,7 @@ reaching the dashboard means a private-network client of your own or exposing
 the API (do not); and services share no disk, so approved playbook changes do
 not reach workers ("Playbooks in containers" above).
 
-**Vercel** does not fit: Pivot's workers are long-running processes.
+**Vercel** runs Pivot without a worker (`node scripts/build-vercel.mjs && vercel deploy --prebuilt --prod`, src/vercel.ts): requests to `/internal/tick` drain the queue. The schedule is `PIVOT_TICK_SCHEDULE` at build time, every minute by default. The free plan allows one run a day (`PIVOT_TICK_SCHEDULE='0 9 * * *'`), so there the queue moves once a day and whenever the dashboard changes something; waits such as the signal window need a paid plan or a VM.
 
 **Cloud Run** fits the public edge and the API but not the worker, which
 polls and must not be scaled to zero or throttled between requests; it would

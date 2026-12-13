@@ -40,7 +40,12 @@ export interface Test {
   panel_score: number | null;
   panel_summary: string | null;
   slug: string;
+  /** The idea in a few sentences. When `intake_json` is set, Pivot restated it from `dropped`. */
   idea: string;
+  /** What the person dropped in, exactly as given, when it was more than a short idea (a long note, links). */
+  dropped: string | null;
+  /** JSON of Intake: what Pivot understood from `dropped`. Null until it has been read. */
+  intake_json: string | null;
   status: TestStatus;
   stage: Stage;
   cycle: number;
@@ -60,6 +65,26 @@ export interface Test {
   promoted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** A link the person dropped in with their idea. */
+export interface IntakeLink {
+  url: string;
+  title: string | null;
+  /** Whether its text was fetched. When false, nothing below is known about it. */
+  read: boolean;
+  /** What the page is, from its own text. Null when it was not read. */
+  what_it_is: string | null;
+  /** Why the person seems to have pointed at it. Pivot's reading, not theirs. */
+  why_it_matters: string | null;
+}
+
+/** What Pivot understood from what a person dropped in (tests.intake_json). */
+export interface Intake {
+  /** Things the person asserted that nothing has checked yet. Research treats them as claims to test. */
+  assumptions: string[];
+  links: IntakeLink[];
+  at: string;
 }
 
 /** Who we think the customer is. Specific enough to search for. */
@@ -141,6 +166,9 @@ export interface Prospect {
   source: string;
   source_id: string | null;
   status: ProspectStatus;
+  /** Whether the person fits the customer profile, judged on the provider's facts (src/fit.ts). Null: not judged yet. */
+  fit?: 'yes' | 'no' | 'unknown' | null;
+  fit_reason?: string | null;
   raw_json: string | null;
   created_at: string;
 }

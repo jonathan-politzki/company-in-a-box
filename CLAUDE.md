@@ -14,6 +14,8 @@ NORTH_STAR.md is what this is for (the ends; read it first). VISION.md is the wh
 - `src/gate.ts`: approvals. `src/guards.ts`: checks before any send.
 - `src/portfolio.ts`: desk score, signal score, takeoff, the allocator.
 - `src/stages/*.ts`: one file per stage, each exporting a `StageFn` and a `makeX(deps)` factory.
+- `src/memo.ts`: the decision memo (go, reshape or kill; the seven ramp questions with their sources). `src/fit.ts`: judges each person a search found against the customer profile before anyone is drafted to.
+- `src/intake.ts`: reads what a person dropped in (a long note, links) and restates the idea before the first research pass.
 - `src/llm.ts`: the only place that calls the model. `src/memory.ts`: learnings.
 - `src/tools/*.ts`: provider clients (Exa, Apollo, Instantly).
 - `src/metrics.ts`: the numbers a test is judged on. `src/links.ts`: page and tracked URLs.

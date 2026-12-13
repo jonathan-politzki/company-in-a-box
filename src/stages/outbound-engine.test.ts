@@ -15,14 +15,14 @@ import { makeOutreach } from './outreach';
 import { makeProspects } from './prospects';
 import { makeSend } from './send';
 import { makeSignal } from './signal';
-import { SETTINGS, apolloPerson, fakeApollo, fakeGenerate, fakeInstantly, goodDrafts, outMessages, seedProspects, seedTest, type Fault } from './outbound-testkit';
+import { SETTINGS, apolloPerson, fakeApollo, fakeGenerate, fakeInstantly, goodDrafts, outMessages, seedProspects, seedTest, type Fault, fakeFit } from './outbound-testkit';
 
 const LIVE: OutboundSettings = { ...SETTINGS, sendMode: 'instantly', dailySendCap: 100_000, batchSize: 4, publicBaseUrl: 'https://pivot.example-tests.dev' };
 
 const instantly = fakeInstantly();
 const apollo = fakeApollo({ found: (_relax, page) => (page === 1 ? Array.from({ length: 4 }, () => apolloPerson(`ap_${newId('q')}`)) : []) });
 const gen = fakeGenerate(({ playbook, input }) => (playbook === 'outreach' ? goodDrafts(input.angles, input.has_page) : { classification: 'positive', wants_to_stop: false, reason: 'because' }));
-STAGES.prospects = makeProspects({ apollo, target: 4 });
+STAGES.prospects = makeProspects({ apollo, target: 4, generateJson: fakeFit().generateJson });
 STAGES.outreach = makeOutreach({ apollo, generateJson: gen.fn, settings: LIVE });
 STAGES.send = makeSend({ instantly, settings: LIVE });
 STAGES.signal = makeSignal({ instantly, generateJson: gen.fn, settings: LIVE });

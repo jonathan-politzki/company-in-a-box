@@ -119,3 +119,43 @@ describe('who a request is', () => {
     assert.equal((await ask(auth, from('203.0.113.9'), 'POST')).status, 200, 'a non-browser client sends no Origin');
   });
 });
+
+test('a public showcase lets anyone read everything with email addresses masked, and lets nobody change anything without the token', async () => {
+  const { createApp } = await import('./server');
+  const { createTest } = await import('./engine');
+  const { insert, newId, now } = await import('./db');
+  const before = { token: process.env.PIVOT_DASHBOARD_TOKEN, view: process.env.PIVOT_PUBLIC_VIEW };
+  process.env.PIVOT_DASHBOARD_TOKEN = 'owner-secret-token';
+  process.env.PIVOT_PUBLIC_VIEW = '1';
+  try {
+    const t = await createTest('Invoices for dog walkers, shown to visitors');
+    const pid = newId('p');
+    await insert('prospects', { id: pid, test_id: t.id, name: 'Dana Example', first_name: 'Dana', title: 'COO', company: 'Acme', email: 'dana@acme.example', linkedin_url: 'https://linkedin.com/in/dana', source: 'apollo', source_id: 'x1', status: 'found', created_at: now() });
+    await insert('messages', { id: newId('m'), test_id: t.id, prospect_id: pid, direction: 'out', channel: 'email', subject: 'hello', body: 'Hi Dana,\n\nA question.', status: 'held', created_at: now() });
+    const app = createApp({ mode: 'api' });
+    const get = (path: string, token?: string) => app.request(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+    const seen = await get(`/tests/${t.id}`);
+    assert.equal(seen.status, 200);
+    const text = await seen.text();
+    assert.ok(!/Dana Example|dana@acme|linkedin\.com\/in/.test(text), 'no full name, address or profile reaches a visitor');
+    assert.match(text, /"name":"Dana E\."/);
+    assert.match(text, /"email":"d•••@acme\.example"/);
+    assert.match(text, /Hi Dana,/, 'the email is shown as it was drafted');
+    assert.equal(((await (await get('/status')).json()) as { auth: string }).auth, 'viewer');
+    for (const ok of ['/tests', '/attention', '/ideas', '/repos', '/approvals', '/sender', '/senders', '/system', '/learnings', `/tests/${t.id}/effects`]) assert.equal((await get(ok)).status, 200, ok);
+    for (const [method, path] of [['POST', '/tests'], ['POST', `/tests/${t.id}/conclude`], ['POST', `/tests/${t.id}/promote`], ['DELETE', `/tests/${t.id}`]]) {
+      const r = await app.request(`/api${path}`, { method, headers: { 'content-type': 'application/json' }, body: method === 'POST' ? '{"idea":"x"}' : undefined });
+      assert.equal(r.status, 401, `${method} ${path}`);
+    }
+    // The owner still sees everything, and a wrong token is still refused.
+    assert.match(await (await get(`/tests/${t.id}`, 'owner-secret-token')).text(), /dana@acme\.example/);
+    assert.equal((await get('/tests', 'wrong')).status, 401);
+
+    // Without the switch, a visitor is refused as before.
+    delete process.env.PIVOT_PUBLIC_VIEW;
+    assert.equal((await get('/tests')).status, 401);
+  } finally {
+    for (const [k, v] of [['PIVOT_DASHBOARD_TOKEN', before.token], ['PIVOT_PUBLIC_VIEW', before.view]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+});

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { Intake } from '../../../src/types';
 import type { ReactNode } from 'react';
 import { api, del, post, usePoll } from '../api';
 import type { Hypothesis, Status, TestDetail } from '../api';
+import { MemoView } from './Memo';
 import { Sandbox } from './Sandbox';
 import { SendsFromLine, SendsFromPanel } from './Mailboxes';
 import { DeskReportView, DiscoveryView, OriginLine, ProjectsView } from './Desk';
@@ -12,7 +14,51 @@ import { started, StateTag, Table, TakeoffTag, timeAgo, until, useAction } from 
 
 type Detail = TestDetail;
 
-export type Tab = 'overview' | 'desk' | 'discovery' | 'hypothesis' | 'outreach' | 'page' | 'people' | 'research' | 'activity' | 'company';
+// ---------- what was dropped in ----------
+
+/** For a test that started from a long note or links: the original, what the links were, and what the owner assumed. */
+function Dropped({ test }: { test: Detail['test'] }) {
+  if (!test.dropped) return null;
+  let intake: Intake | null = null;
+  try {
+    intake = test.intake_json ? (JSON.parse(test.intake_json) as Intake) : null;
+  } catch {
+    intake = null;
+  }
+  return (
+    <details className="fold dropped">
+      <summary>{intake ? 'Restated from what you dropped in' : 'Not read yet: this is the start of what you dropped in'}</summary>
+      {intake && intake.links.length > 0 && (
+        <>
+          <h3>Links you dropped</h3>
+          <ul>
+            {intake.links.map((l) => (
+              <li key={l.url}>
+                <ExternalLink href={l.url}>{l.title || hostOf(l.url) || l.url}</ExternalLink>
+                {l.read ? (l.what_it_is ? `: ${l.what_it_is}` : '') : <span className="muted"> (could not be read; nothing is known about it)</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {intake && intake.assumptions.length > 0 && (
+        <>
+          <h3>What you assumed</h3>
+          <p className="muted">Research checks these. They are not treated as facts.</p>
+          <ul>
+            {intake.assumptions.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3>As you dropped it</h3>
+      <p className="dropped-raw">{test.dropped}</p>
+    </details>
+  );
+}
+
+export type Tab = 'memo' | 'overview' | 'desk' | 'discovery' | 'hypothesis' | 'outreach' | 'page' | 'people' | 'research' | 'activity' | 'company';
 
 /** An unknown outcome is shown on the overview; otherwise the ledger lives under Activity. */
 const unknownTab = (d: Detail): Tab => (d.effects.some((e) => e.uncertain) ? 'overview' : 'activity');
@@ -745,7 +791,7 @@ function Runs({ d }: { d: Detail }) {
 
 // ---------- the view ----------
 
-const TABS: Tab[] = ['overview', 'desk', 'discovery', 'hypothesis', 'outreach', 'page', 'people', 'research', 'activity', 'company'];
+const TABS: Tab[] = ['memo', 'overview', 'desk', 'discovery', 'hypothesis', 'outreach', 'page', 'people', 'research', 'activity', 'company'];
 const NO_HYPOTHESIS = <Empty title="No hypothesis yet">Pivot writes one after it has researched the space.</Empty>;
 /** A count shown on a tab only when there is something. */
 const some = (n: number) => n || undefined;
@@ -754,7 +800,9 @@ const some = (n: number) => n || undefined;
 export function TestDetailView({ id, tab: asked }: { id: string; tab: string; status: Status | null }) {
   const { data: d, error, reload } = usePoll<Detail>(`/tests/${encodeURIComponent(id)}`, 3000);
   // A desk check opens on its report: that is the thing the person came to read.
-  const home: Tab = d && (d.origin?.deskOnly || d.test.stage === 'desk_done') ? 'desk' : 'overview';
+  // The memo is what a person came for, whenever there is one.
+  const home: Tab = d?.memo ? 'memo' : d && (d.origin?.deskOnly || d.test.stage === 'desk_done') ? 'desk' : 'overview';
+  const deskFirst = !!d && (d.origin?.deskOnly || d.test.stage === 'desk_done');
   const tab: Tab = (TABS as string[]).includes(asked) ? (asked as Tab) : home;
   const setTab = (next: Tab) => {
     window.location.hash = `#/tests/${encodeURIComponent(id)}${next === home ? '' : `/${next}`}`;
@@ -789,10 +837,11 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
   const discovery = t.kind === 'discovery';
   const deskTab = { key: 'desk' as Tab, label: 'Desk report' };
   const tabs: { key: Tab; label: string; count?: number }[] = [
-    ...(home === 'desk' ? [deskTab] : []),
+    ...(d.memo || (d.test.desk_score != null && d.test.kind !== 'discovery') ? [{ key: 'memo' as Tab, label: 'Memo' }] : []),
+    ...(deskFirst ? [deskTab] : []),
     { key: 'overview', label: 'Overview' },
     // A discovery test has no idea to check from the desk and no page: it has questions, and the ideas that come back.
-    ...(discovery ? [{ key: 'discovery' as Tab, label: 'Questions and ideas', count: some(d.candidates.length) }] : home === 'desk' ? [] : [deskTab]),
+    ...(discovery ? [{ key: 'discovery' as Tab, label: 'Questions and ideas', count: some(d.candidates.length) }] : deskFirst ? [] : [deskTab]),
     { key: 'hypothesis', label: discovery ? 'Who is asked' : 'Hypothesis', count: d.hypotheses.length > 1 ? d.hypotheses.length : undefined },
     { key: 'outreach', label: 'Outreach', count: some(replies) },
     ...(discovery ? [] : [{ key: 'page' as Tab, label: 'Page' }]),
@@ -858,6 +907,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
         </Block>
       </>
     ),
+    memo: () => <MemoView d={d} reload={reload} />,
     desk: () => <DeskReportView d={d} reload={reload} />,
     discovery: () => <DiscoveryView d={d} current={current} reload={reload} />,
     hypothesis: () => (
@@ -950,6 +1000,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
         </div>
         <h1 className="idea-title">{t.idea}</h1>
         <OriginLine d={d} />
+        <Dropped test={t} />
         {t.status !== 'concluded' && <SendsFromLine sf={d.sendsFrom} />}
         {t.status === 'concluded' && t.verdict_reason && <p className={`verdict verdict-${t.verdict ?? 'inconclusive'}`}>{t.verdict_reason}</p>}
         {t.status === 'paused' && t.pause_reason && <p className="verdict verdict-paused">{t.pause_reason}</p>}

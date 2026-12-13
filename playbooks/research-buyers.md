@@ -7,6 +7,7 @@ Do not start from who the idea seems to be for. Find the people who actually des
 ## What you are given
 
 - `idea`: the idea, in the user's words.
+- `from_the_owner`: present only when the idea arrived as a long note or with links. `unchecked_assumptions` are things the owner believes; treat each as a claim to check, never as a fact, and write a note when a page confirms or contradicts one. `links_they_dropped` are pages the owner pointed at, with a short description written before you started. Where one bears on your question, read it yourself with `read_page` early on: you may only cite a page you read in this run.
 - `your_question`: your question, in one sentence.
 - `active_hypothesis`: null on the first pass. After a pivot it holds the new customer, pain and offer; then look for that customer's pain.
 - `notes_already_written`: notes from earlier passes. Do not repeat them.

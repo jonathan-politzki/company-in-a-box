@@ -10,7 +10,7 @@
 
 import { HttpError } from '../http';
 import type { Icp } from '../types';
-import { arr, bareDomain, call, creditUsdFrom, EMAIL, FREE_MAIL, icpCountries, icpSeniorities, icpSizes, icpTags, icpTitles, ProviderAuthError, str, type PersonFields, type RelaxLevel } from './shared';
+import { arr, bareDomain, call, creditUsdFrom, EMAIL, FREE_MAIL, icpCountries, icpSeniorities, icpSizes, icpTags, icpTitles, list, ProviderAuthError, str, type PersonFields, type RelaxLevel } from './shared';
 
 export const CRUSTDATA_BASE = 'https://api.crustdata.com';
 export const CRUSTDATA_VERSION = '2025-11-01';
@@ -76,7 +76,9 @@ const TAG: Record<string, string> = { saas: 'software', 'b2b saas': 'software', 
 
 /**
  * The search filter for an ICP. Exported so it can be shown and tested.
- * 0: everything. 1: without the industry and keyword tags. 2: titles, company sizes and locations only.
+ * 0: everything, and the employer's own industry must be one of the ICP's. 1: an industry or keyword of the ICP
+ * anywhere on the profile, which is loose (a keyword such as "operations" is in most headlines). 2: titles, company
+ * sizes and locations only. Whatever the level, the fit check (src/fit.ts) judges each person afterwards.
  * Every level asks for people Crustdata holds a business email for: a prospect without one cannot be written to.
  */
 export function icpToFilter(icp: Icp, relax: RelaxLevel = 0, exclude: string[] = []): Filter {
@@ -90,10 +92,17 @@ export function icpToFilter(icp: Icp, relax: RelaxLevel = 0, exclude: string[] =
   all.push(cond('basic_profile.location.country', 'in', icpCountries(icp)));
   const levels = relax < 2 ? icpSeniorities(icp, SENIORITY) : [];
   if (levels.length) all.push(cond(`${CUR}.seniority_level`, 'in', levels));
-  // Each tag is matched as words in the employer's industries, the role's description or the headline.
-  const tags = relax < 1 ? [...new Set(icpTags(icp).map((t) => TAG[t] ?? t))].slice(0, 8) : [];
-  const tagFields = [`${CUR}.company_industries`, `${CUR}.description`, 'basic_profile.headline'];
-  if (tags.length) all.push(anyOf(tags.flatMap((t) => tagFields.map((field) => cond(field, '(.)', t)))));
+  const inWords = (t: string) => TAG[t] ?? t;
+  const industries = [...new Set(list(icp.industries).map((t) => inWords(t.toLowerCase())))].slice(0, 8);
+  if (relax === 0 && industries.length) {
+    // The kind of company is a fact about the employer: a word in a person's headline does not make a distributor.
+    all.push(anyOf(industries.map((t) => cond(`${CUR}.company_industries`, '(.)', t))));
+  } else if (relax < 2) {
+    // Each tag is matched as words in the employer's industries, the role's description or the headline.
+    const tags = [...new Set(icpTags(icp).map(inWords))].slice(0, 8);
+    const tagFields = [`${CUR}.company_industries`, `${CUR}.description`, 'basic_profile.headline'];
+    if (tags.length) all.push(anyOf(tags.flatMap((t) => tagFields.map((field) => cond(field, '(.)', t)))));
+  }
   all.push(cond('contact.has_business_email', '=', true));
   const known = [...new Set(exclude.filter((id) => /^\d+$/.test(id)).map(Number))].slice(0, MAX_EXCLUDE);
   if (known.length) all.push(cond('crustdata_person_id', 'not_in', known));
@@ -149,7 +158,9 @@ export function pickEmail(emails: unknown, domain: string | null): { email: stri
 const SEARCH_FIELDS = [
   'crustdata_person_id', 'basic_profile.name', 'basic_profile.current_title', 'basic_profile.location.country',
   'social_handles.professional_network_identifier.profile_url', 'contact.has_business_email',
-  ...['title', 'name', 'company_website', 'is_default', 'seniority_level', 'company_headcount_latest', 'business_email_verified'].map((f) => `${CUR}.${f}`),
+  // What the employer is and what the role covers: the facts the fit check judges a person on (src/fit.ts).
+  'basic_profile.headline',
+  ...['title', 'name', 'company_website', 'is_default', 'seniority_level', 'company_headcount_latest', 'business_email_verified', 'company_industries', 'description'].map((f) => `${CUR}.${f}`),
 ];
 
 const refusal = (pathname: string) => (e: HttpError) => {

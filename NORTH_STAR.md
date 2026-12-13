@@ -132,6 +132,16 @@ So nobody mistakes intent for fact:
   yet been calibrated against real answers.
 - The software index admits proven projects behind a quality gate and is
   searchable by meaning; it holds hundreds of projects, not the world's.
+- Each scored test gets a decision memo (go, reshape or kill, seven questions
+  with sources) and can be reshaped to the memo's strongest version. The memo
+  is written from the desk only: there is not yet one written from real
+  replies, and a test has no charter of its own beyond its hypothesis.
+- People found are checked against the customer profile before drafting. The
+  check has run on Apollo's facts; the stricter Crustdata search was changed
+  but not run live (the account had no credits).
+- On Vercel's free plan the queue is drained once a day and whenever the
+  dashboard changes something, so a test does not advance by itself between
+  visits. A paid plan or a VM (docs/DEPLOY.md) runs it every minute.
 - Turning a winner into a company exports a folder; buying a domain and
   deploying are still done by hand. Products and demos are not generated:
   a test shows a landing page.

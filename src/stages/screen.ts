@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { all, getActiveHypothesis, getTest, run } from '../db';
 import { generateJson } from '../llm';
 import { SYNTHETIC_LABEL, readPanel, type PanelRead } from '../panel';
-import type { Hypothesis, ResearchNote, StageFn } from '../types';
+import type { Hypothesis, ResearchNote, StageContext, StageFn } from '../types';
 import { hypothesisForModel, notesForModel } from './hypothesize';
 
 const MAX_NOTES = 60;
@@ -158,13 +158,20 @@ export function deskScore(out: ScreenOutput, opts: { hypothesis: Pick<Hypothesis
 
 export interface ScreenDeps {
   generateJson: typeof generateJson;
+  /**
+   * Writes the decision memo once the score is recorded, and returns a sentence for the summary. Null: no memo.
+   * The engine hands in the real one (deskMemoStep in src/memo.ts): the memo reads the desk report, which reads
+   * this file, so it cannot be imported here.
+   */
+  memo: ((ctx: StageContext, hypothesis: Hypothesis) => Promise<string>) | null;
 }
 
 export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
-  const deps: ScreenDeps = { generateJson, ...overrides };
-  const already = (score: number, version: number) => ({
+  const deps: ScreenDeps = { generateJson, memo: null, ...overrides };
+  const memoFor = async (ctx: StageContext, hypothesis: Hypothesis) => (deps.memo ? ` ${await deps.memo(ctx, hypothesis)}` : '');
+  const already = (score: number, version: number, memo = '') => ({
     next: 'awaiting_capacity' as const,
-    summary: `Desk score ${Math.round(score)} of 100 was already recorded for hypothesis v${version}; nothing was repeated.`,
+    summary: `Desk score ${Math.round(score)} of 100 was already recorded for hypothesis v${version}; nothing was repeated.${memo}`,
   });
 
   return async (ctx) => {
@@ -175,7 +182,8 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
     // The context may be older than the database (a retry after a crash): ask the database.
     const fresh = (await getTest(test.id)) ?? test;
     const prefix = reasonPrefix(hypothesis.version);
-    if (fresh.desk_score != null && fresh.desk_score_reason?.startsWith(prefix)) return already(fresh.desk_score, hypothesis.version);
+    // A retry after the score was stored still owes the memo.
+    if (fresh.desk_score != null && fresh.desk_score_reason?.startsWith(prefix)) return already(fresh.desk_score, hypothesis.version, await memoFor(ctx, hypothesis));
 
     const notes = await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at, id LIMIT ?', test.id, MAX_NOTES);
     const out = await deps.generateJson({
@@ -198,13 +206,15 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
       prefix.length,
       prefix,
     );
-    if (!wrote) return already((await getTest(test.id))!.desk_score ?? desk.score, hypothesis.version);
+    if (!wrote) return already((await getTest(test.id))!.desk_score ?? desk.score, hypothesis.version, await memoFor(ctx, hypothesis));
     ctx.log(`desk score ${desk.score}: ${FACTORS.map((f) => `${f} ${desk.ratings[f]}`).join(', ')}`);
+    const memo = await memoFor(ctx, hypothesis);
     return {
       next: 'awaiting_capacity',
-      summary: `Desk score ${desk.score} of 100 (${FACTORS.map((f) => `${LABEL[f].toLowerCase()} ${desk.ratings[f]}`).join(', ')}). ${squash(out.summary)} Waiting for a place in the market.`,
+      summary: `Desk score ${desk.score} of 100 (${FACTORS.map((f) => `${LABEL[f].toLowerCase()} ${desk.ratings[f]}`).join(', ')}). ${squash(out.summary)}${memo} Waiting for a place in the market.`,
     };
   };
 }
 
+/** The screen without a memo. The engine runs it with one (STAGES in src/engine.ts). */
 export const screen = makeScreen();

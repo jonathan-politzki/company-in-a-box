@@ -3,6 +3,9 @@
 // Every /api request belongs to a workspace (src/auth.ts) and sees only that workspace's rows:
 // a test id from another workspace is a 404, the same as one that does not exist.
 
+import { generateJson } from './llm';
+import { getMemo, memoNow } from './memo';
+import { MAX_DROP_CHARS, MAX_IDEA_CHARS } from './intake';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
@@ -18,7 +21,7 @@ import { config } from './config';
 import { allowSending, sendingStopped, stopSending } from './control';
 import { all, count, insertIfAbsent, now, one, run, suppress, tx } from './db';
 import { resolveEffect, type EffectRow } from './effects';
-import { concludeTest, createTest, createTests, pauseTest, promoteTest, resumeTest, runNow } from './engine';
+import { concludeTest, createTest, createTests, pauseTest, promoteTest, reshapeTest, resumeTest, runNow } from './engine';
 import { decide, getApproval, pendingApprovals } from './gate';
 import { graduate } from './graduate';
 import { dismissCandidate, fileCandidate, getCandidate, listCandidates, startFromCandidate } from './ideas';
@@ -40,7 +43,6 @@ import type { SendBatchPayload, Stage, Test, TestKind, TestStatus, Variant, Verd
 
 const VERDICTS: Verdict[] = ['pull', 'no_pull', 'inconclusive'];
 const RUNNABLE = new Set<string>(['research', 'hypothesize', 'panel', 'screen', 'page', 'prospects', 'outreach', 'send', 'signal', 'learn']);
-const MAX_IDEA_CHARS = 4000;
 const MAX_NOTE_CHARS = 4000;
 const MAX_LOG_CHARS = 40_000;
 /** Ideas accepted in one bulk request. Larger lists are sent in several requests. */
@@ -311,7 +313,7 @@ export async function detachDomain(test: Test, raw: unknown): Promise<void> {
 
 // ---------- one test in full ----------
 
-const RETURNED_PROSPECT = 'id, test_id, hypothesis_id, name, first_name, title, company, domain, email, linkedin_url, country, source, source_id, status, created_at';
+const RETURNED_PROSPECT = 'id, test_id, hypothesis_id, name, first_name, title, company, domain, email, linkedin_url, country, source, source_id, status, fit, fit_reason, created_at';
 
 export async function testDetail(who: Principal, test: Test) {
   const id = test.id;
@@ -335,7 +337,8 @@ export async function testDetail(who: Principal, test: Test) {
       domainsOf(id),
       testFlags(test),
     ]);
-  const [origin, repos, panel, candidates, children, from, waiting] = await Promise.all([
+  const [memo, origin, repos, panel, candidates, children, from, waiting] = await Promise.all([
+    getMemo(id, hypRows.find((h) => h.status === 'active')?.id),
     originOf(test),
     reposOf(id),
     panelOf(test),
@@ -358,6 +361,8 @@ export async function testDetail(who: Principal, test: Test) {
 
   return {
     test: { ...test, ...f.flags },
+    /** The decision memo for the active hypothesis, or null when none was written (src/memo.ts). */
+    memo,
     portfolio: {
       deskScore: test.desk_score,
       deskScoreReason: test.desk_score_reason,
@@ -540,7 +545,7 @@ export async function statusReport(who: Principal = LOCAL) {
       /** Names of settings still needed for real sending. Names only, never values. */
       missing: needed.filter(([missing]) => missing).map(([, name]) => name),
     },
-    auth: who.via === 'loopback' ? ('loopback' as const) : ('token' as const),
+    auth: who.via === 'loopback' ? ('loopback' as const) : who.via === 'viewer' ? ('viewer' as const) : ('token' as const),
     workspace: ws,
     operator: who.operator,
     pendingApprovals: pending,
@@ -1503,7 +1508,9 @@ export async function startTest(
   const discovery = kind === 'discovery';
   const idea = typeof input.idea === 'string' ? input.idea.trim() : '';
   if (!idea) throw new ApiError(400, discovery ? 'Say who to ask, in a sentence: a role, at a kind of company.' : 'Describe the idea in a sentence or two.');
-  if (idea.length > MAX_IDEA_CHARS) throw new ApiError(400, `${discovery ? 'That' : 'The idea'} is longer than ${MAX_IDEA_CHARS} characters.`);
+  // An idea may be dropped in as a long note with links (src/intake.ts); who to ask is a sentence.
+  const limit = discovery ? MAX_IDEA_CHARS : MAX_DROP_CHARS;
+  if (idea.length > limit) throw new ApiError(400, `${discovery ? 'That' : 'The idea'} is longer than ${limit} characters.`);
   if (discovery && deskOnly) {
     throw new ApiError(400, 'A discovery test has no desk check: there is no idea to check yet. It asks people, and nothing is sent until you approve it.');
   }
@@ -1695,6 +1702,28 @@ async function readyz(c: Context): Promise<Response> {
 
 const tooLarge = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'The request body is too large.' }, 413) });
 
+/** An address with its name hidden: d•••@acme.com. The company stays; the person cannot be written to from it. */
+const EMAIL_IN_TEXT = /([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+export const maskEmails = (text: string): string => text.replace(EMAIL_IN_TEXT, '$1•••@$2');
+/** "Dana Example" as "Dana E.". */
+const shortName = (name: string | null): string | null => {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]![0]}.` : (parts[0] ?? null);
+};
+
+/**
+ * A test as a visitor to the public showcase sees it: everything, with the people Pivot found shown by
+ * first name and initial and without their profile address. Their email addresses are masked for every
+ * answer a visitor gets (the middleware in createApi), so a public link is never a list of people to write to.
+ */
+function forViewer<T extends Awaited<ReturnType<typeof testDetail>>>(d: T): T {
+  return {
+    ...d,
+    prospects: d.prospects.map((p) => ({ ...p, name: shortName(p.name), linkedin_url: null })),
+    messages: d.messages.map((m) => ({ ...m, prospect: m.prospect ? { ...m.prospect, name: shortName(m.prospect.name) } : null })),
+  };
+}
+
 function createApi(): Hono<Env> {
   const api = new Hono<Env>();
 
@@ -1705,6 +1734,11 @@ function createApi(): Hono<Env> {
     c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
     await next();
+    // A visitor to the public showcase sees everything except whole email addresses.
+    if (result.principal.readOnly && (c.res.headers.get('content-type') ?? '').includes('application/json')) {
+      const masked = maskEmails(await c.res.text());
+      c.res = new Response(masked, { status: c.res.status, headers: c.res.headers });
+    }
   });
   // A bulk create carries up to MAX_BULK_IDEAS ideas; everything else is small.
   const small = tooLarge(64 * 1024);
@@ -1840,7 +1874,10 @@ function createApi(): Hono<Env> {
 
   // ----- one test
 
-  api.get('/tests/:id', async (c) => c.json(await testDetail(who(c), await theTest(c))));
+  api.get('/tests/:id', async (c) => {
+    const detail = await testDetail(who(c), await theTest(c));
+    return c.json(who(c).readOnly ? forViewer(detail) : detail);
+  });
 
   /** The landing page's HTML, for the sandboxed preview. Fetched once per page, not on every poll. */
   api.get('/tests/:id/page', async (c) => {
@@ -1913,6 +1950,25 @@ function createApi(): Hono<Env> {
   // ----- desk checks and the synthetic panel
 
   /** Send a finished desk check on to the market: it joins the queue for a place. Nothing is sent without an approval later. */
+  /** Write the decision memo for a test that was scored without one. Costs a model call, charged to the test. */
+  api.post('/tests/:id/memo', async (c) => {
+    const test = await theTest(c);
+    const made = await memoNow(test.id, { generateJson });
+    if (!made) throw new ApiError(409, 'There is nothing to write a memo from yet: the test needs a hypothesis and a desk score first.');
+    return c.json({ memo: made.memo, written: made.written }, made.written ? 201 : 200);
+  });
+
+  /** Take the memo's advice to reshape: retire the hypothesis in force and write the one the memo describes. */
+  api.post('/tests/:id/reshape', async (c) => {
+    const test = await theTest(c);
+    try {
+      await reshapeTest(test.id);
+    } catch (e) {
+      throw new ApiError(409, `${(e as Error).message}.`);
+    }
+    return fresh(c, test.id);
+  });
+
   api.post('/tests/:id/promote', async (c) => {
     const test = await theTest(c);
     await promoteByPerson(test);

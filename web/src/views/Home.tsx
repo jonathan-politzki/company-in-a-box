@@ -11,6 +11,9 @@ import { Spend, stageName, StageStrip, StateTag, TakeoffTag, timeAgo, useAction 
 
 // ---------- the idea box ----------
 
+/** The most one idea may hold when it is dropped in as a note (MAX_DROP_CHARS in src/intake.ts). */
+const MAX_DROP = 12_000;
+
 const linesOf = (text: string) =>
   text
     .split(/\r?\n/)
@@ -20,7 +23,8 @@ const linesOf = (text: string) =>
 function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () => void }) {
   const [text, setText] = useState('');
   const [budget, setBudget] = useState('');
-  const [asOne, setAsOne] = useState(false);
+  // null: Pivot's guess. A person's choice, once made, stands.
+  const [oneChoice, setAsOne] = useState<boolean | null>(null);
   const [deskOnly, setDeskOnly] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const action = useAction();
@@ -33,10 +37,14 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
     const seen = new Set<string>();
     return lines.filter((l) => (seen.has(l.toLowerCase()) ? false : (seen.add(l.toLowerCase()), true)));
   }, [lines]);
+  // A note reads as one idea: it has a link, or a line too long to be an item in a list.
+  const looksLikeNote = /https?:\/\//i.test(text) || lines.some((l) => l.length > 300);
+  const asOne = oneChoice ?? looksLikeNote;
   const many = lines.length > 1 && !asOne;
+  const hasLinks = /https?:\/\//i.test(text);
   const n = many ? unique.length : text.trim() ? 1 : 0;
   const tooMany = many && unique.length > cap;
-  const tooLong = many ? unique.findIndex((l) => l.length > 4000) : text.trim().length > 4000 ? 0 : -1;
+  const tooLong = many ? unique.findIndex((l) => l.length > 4000) : text.trim().length > MAX_DROP ? 0 : -1;
   const budgetUsd = budget.trim() === '' ? undefined : Number(budget);
 
   const submit = () =>
@@ -56,7 +64,8 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
         const idea = text.trim();
         const made = await post<{ test: TestSummary }>('/tests', { idea, budgetUsd, deskOnly });
         onCreated();
-        openTest({ slug: made.test.slug, idea }, true);
+        // A note is renamed once Pivot has read it, so its page is opened by id, which never changes.
+        openTest({ slug: made.test.dropped ? made.test.id : made.test.slug, idea: idea.slice(0, 280) }, true);
       }
     });
 
@@ -75,14 +84,16 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
           setSaid(null);
         }}
         onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && void submit()}
-        placeholder="Describe an idea: who it is for and what it does for them."
+        placeholder="Drop in an idea: a sentence, a rough note, links to things you saw, or all of it."
         autoFocus
         rows={many ? Math.min(12, Math.max(4, lines.length + 1)) : 3}
         aria-describedby="idea-count"
       />
       <p id="idea-count" className="idea-count" aria-live="polite">
         {lines.length <= 1 ? (
-          <span className="muted">To start many at once, paste a list with one idea on each line.</span>
+          <span className="muted">
+            {hasLinks ? 'Pivot reads the links first and restates the idea before researching it.' : 'To start many at once, paste a list with one idea on each line.'}
+          </span>
         ) : many ? (
           <>
             <b>{plural(unique.length, 'idea')}</b>, one per line
@@ -91,7 +102,7 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
           </>
         ) : (
           <>
-            <b>1 idea</b> written over {lines.length} lines.{' '}
+            <b>1 idea</b> written over {lines.length} lines. Pivot reads it{hasLinks ? ' and its links' : ''} first and restates the idea in a few sentences.{' '}
             <button type="button" className="linklike" onClick={() => setAsOne(false)}>Make it {unique.length} ideas, one per line</button>
           </>
         )}
@@ -101,7 +112,7 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
           That is {count(unique.length)} ideas. Start at most {count(cap)} at a time here, or use <code>pivot import &lt;file&gt;</code> for a longer list.
         </p>
       )}
-      {tooLong >= 0 && <p className="problem">{many ? `Idea ${tooLong + 1} is longer than 4,000 characters.` : 'The idea is longer than 4,000 characters.'}</p>}
+      {tooLong >= 0 && <p className="problem">{many ? `Idea ${tooLong + 1} is longer than 4,000 characters.` : 'That is longer than 12,000 characters.'}</p>}
       <DeskOnlyToggle on={deskOnly} set={setDeskOnly} id="idea-desk-only" />
       <div className="idea-foot">
         <MoneyField

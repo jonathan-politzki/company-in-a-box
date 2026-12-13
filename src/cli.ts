@@ -2,6 +2,9 @@
 // Processes that stay up (api, public, worker, serve) and one-shot commands that read or change the database and exit.
 // A one-shot command never runs a stage itself: `pivot run` queues the job; a worker does the work.
 
+import { generateJson } from './llm';
+import { memoNow, QUESTIONS, recommendationName } from './memo';
+import { intakeOf, linksIn } from './intake';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +37,9 @@ import type { Approval, Learning, Stage, Test, TestKind, TestStatus, Verdict } f
 export const HELP = `pivot: test business ideas against real people
 
 Four ways in  (docs/PATHS.md)
-  pivot new "<idea>" [--budget N]           an idea, taken to market: research, score, page, people, outreach you approve
+  pivot new "<idea>" [--budget N]           an idea, taken to market: research, score, page, people, outreach you approve.
+                                            The idea can be a sentence, a rough note, links you saw, or all of it:
+                                            Pivot reads the links and restates the idea first
   pivot check "<idea>" [--budget N]         a desk check only: research, hypothesis, synthetic panel, score.
                                             Costs cents, sends nothing, and stops for you to read the report
   pivot discover "<who to ask>" [--budget N]
@@ -47,6 +52,8 @@ Ideas and tests
   pivot import <file> [--budget N] [--desk] start a test for every line of a file (one idea per line)
   pivot list [--needs] [--takeoff] [--status S] [--stage S] [--kind idea|discovery|repo] [--q text] [--sort S] [--page N]
                                             the scoreboard: takeoffs first, then what waits on you
+  pivot memo <test>                         the decision memo: go, reshape or kill, the seven questions answered with
+                                            their sources, the strongest version of the idea, and the next step
   pivot report <test>                       the desk report: verdict, reasons, competitors, the buyer, the synthetic panel
   pivot promote <test>                      send a finished desk check on to the market
   pivot status <test>                       one test in detail
@@ -196,6 +203,19 @@ const padL = (s: unknown, w: number) => String(s).padStart(w);
 const clip = (s: string, w: number) => (s.length > w ? `${s.slice(0, w - 1)}…` : s);
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 const indent = (s: string, by = '    ') => s.split('\n').map((l) => by + l).join('\n');
+/** Break a paragraph into lines of at most `width` characters, at spaces. */
+const wrap = (s: string, width = 100): string => {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines.join('\n');
+};
 const when = (iso: string | null) => (iso ? iso.replace('T', ' ').slice(0, 16) + ' UTC' : '-');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const percent = (x: number | null) => (x == null ? '-' : `${x * 100 < 9.95 ? Number((x * 100).toFixed(1)) : Math.round(x * 100)}%`);
@@ -203,6 +223,11 @@ const round = (x: number | null | undefined) => (x == null ? '-' : Math.round(x)
 const of100 = (x: number | null | undefined, none: string) => (x == null ? none : `${Math.round(x)} of 100`);
 const licence = (r: { license_spdx: string | null; license_class: string }) => `${r.license_spdx ?? 'none'} (${r.license_class})`;
 const named = (t: { slug: string; id: string }) => `${t.slug}  (${t.id})`;
+/** Said when a test starts from a long note or links: what happens to it, and that its name will change. */
+const DROP_NOTE = (t: { id: string; dropped: string | null }) => {
+  const n = linksIn(t.dropped ?? '').length;
+  return `That is more than a short idea${n ? ` (${n} link${n === 1 ? '' : 's'})` : ''}, so Pivot first reads it${n ? ' and the links' : ''} and restates the idea in a few sentences. The test is then renamed after the idea; its id, ${t.id}, stays the same.`;
+};
 const words = (verdict: string) => verdict.replace('_', ' ');
 /** One table row: a positive width pads the end, a negative one the start, none leaves the cell as is. A tail follows two spaces. */
 const cols = (widths: number[], cells: unknown[], tail?: string) =>
@@ -383,6 +408,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
       if (!idea) throw new UsageError('Describe the idea:  pivot new "<idea>" [--budget N]');
       const t = await createTest(idea, { budgetUsd: budget(), workspaceId });
       out(`Started test ${named(t)}, budget ${money(t.budget_usd)}. Its first stage is queued.`, WORKER_NOTE);
+      if (t.dropped) out(DROP_NOTE(t));
     },
 
     check: async () => {
@@ -391,6 +417,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
       const t = await startTest(workspaceId, { idea, deskOnly: true, budgetUsd: budget() });
       out(`Started a desk check: ${named(t)}, budget ${money(t.budget_usd)}. Its first stage is queued.`);
       out('It researches the space, writes a hypothesis, asks a synthetic panel and scores the idea. It costs cents and sends nothing to anyone.');
+      if (t.dropped) out(DROP_NOTE(t));
       out(WORKER_NOTE, `When it is done, read it:  pivot report ${t.slug}   then, if you want real evidence:  pivot promote ${t.slug}`);
     },
 
@@ -412,6 +439,29 @@ async function command(name: string, args: string[], flags: Record<string, strin
     report: async () => {
       const t = await needTest(args[0]);
       printDeskReport(out, t, await deskReportFor(t));
+    },
+
+    memo: async () => {
+      const t = await needTest(args[0]);
+      const made = await memoNow(t.id, { generateJson });
+      if (!made) throw new UsageError('There is nothing to write a memo from yet: the test needs a hypothesis and a desk score first.');
+      const m = made.memo;
+      out(`Memo: ${named(t)}`, indent(t.idea, '  '), '');
+      out(`${recommendationName(m.recommendation).toUpperCase()}: ${m.headline}`, '', wrap(m.why), '');
+      out(`Of ${QUESTIONS.length} questions: ${m.ledger.answered} answered, ${m.ledger.partly} partly, ${m.ledger.open} open.`, '');
+      for (const [i, a] of m.answers.entries()) {
+        out(`${i + 1}. ${a.question}  [${a.state}${a.sourced || a.state === 'open' ? '' : ', rests on guesses'}]`);
+        out(indent(wrap(`${a.answer}${a.notes.length ? ` [${a.notes.join(', ')}]` : ''}`, 96), '   '));
+        if (a.still_open) out(indent(wrap(`Still open: ${a.still_open}`, 96), '   '));
+        out('');
+      }
+      const s = m.strongest_version;
+      out(`The strongest version${s.differs_from_hypothesis ? ' (differs from the hypothesis in force)' : ''}`);
+      out(indent(wrap(`For: ${s.customer}`, 96), '  '), indent(wrap(`Offer: ${s.offer}`, 96), '  '), indent(wrap(`Why: ${s.why_this_one}`, 96), '  '), '');
+      out('The next step', indent(wrap(m.next_step.do, 96), '  '), indent(wrap(`Proves it: ${m.next_step.proves_it}`, 96), '  '), indent(wrap(`Kills it: ${m.next_step.kills_it}`, 96), '  '), '');
+      if (m.risks.length) out('Risks', ...m.risks.map((r, i) => indent(wrap(`${i + 1}. ${r.risk}`, 96), '  ')), '');
+      if (m.sources.length) out('Sources', ...m.sources.map((x) => `  ${x.id}  ${x.guess || !x.url ? '(guess)' : x.url}`), '');
+      out(wrap(m.standing));
     },
 
     promote: async () => {
@@ -599,6 +649,13 @@ async function command(name: string, args: string[], flags: Record<string, strin
       const repoKind = `open-source project${o.repo ? ` ${o.repo.full_name}, licence ${licence(o.repo)}` : ''}`;
       const kind = t.kind === 'discovery' ? 'discovery: asks people what their problems are' : t.kind === 'repo' ? repoKind : 'idea';
       out(`Kind      ${kind}${t.desk_only ? ', desk check only' : ''}`);
+      if (t.dropped) {
+        const intake = intakeOf(t);
+        const links = linksIn(t.dropped).length;
+        out(`Dropped   ${t.dropped.length} characters${links ? `, ${links} link${links === 1 ? '' : 's'}` : ''}. ${intake ? 'The idea above is Pivot\'s restatement of it.' : 'Not read yet: the idea above is the start of what was dropped.'}`);
+        for (const l of intake?.links ?? []) out(`          ${l.read ? 'read    ' : 'NOT READ'}  ${flat(l.url)}${l.what_it_is ? `: ${clip(flat(l.what_it_is), 200)}` : ''}`);
+        for (const a of intake?.assumptions ?? []) out(`          assumed, to be checked: ${clip(flat(a), 200)}`);
+      }
       if (o.parent) out(`From      the discovery test ${o.parent.slug}${o.candidate ? `, idea "${clip(flat(o.candidate.title), 80)}"` : ''}`);
       out(`State     ${t.status}${t.takeoff_at ? `, TOOK OFF ${when(t.takeoff_at)}` : ''}${t.pause_reason ? `  (${t.pause_reason})` : ''}`);
       out(`Stage     ${t.stage}, cycle ${t.cycle}`);

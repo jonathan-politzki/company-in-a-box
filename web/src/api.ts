@@ -1,5 +1,6 @@
 // The dashboard's view of the API: the fields it reads. Row types come from the server's own types.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Memo } from '../../src/memo';
 import type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant } from '../../src/types';
 
 export type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant };
@@ -236,6 +237,8 @@ export interface MailboxesAnswer {
 
 export interface TestDetail {
   test: Test & TestFlags;
+  /** The decision memo for the active hypothesis, or null when none was written. */
+  memo: Memo | null;
   portfolio: {
     deskScore: number | null;
     deskScoreReason: string | null;
@@ -323,7 +326,8 @@ export interface Status {
   sentToday: number;
   keys: { anthropic: boolean; exa: boolean; apollo: boolean; instantly: boolean };
   sending: { missing: string[] };
-  auth: 'token' | 'loopback';
+  /** viewer: a public dashboard, read without signing in. Nothing can be changed. */
+  auth: 'token' | 'loopback' | 'viewer';
   workspace: string;
   /** True when this session may change what every workspace shares: the queue, circuit breakers, the stop switch. */
   operator: boolean;

@@ -130,11 +130,11 @@ const shown = (topics: LearningTopic[], playbooks: string[]) => playbooks.map((p
 /** Which global learnings each playbook is shown; one not listed sees all. Checks and role-play get none: they judge only what they are handed. */
 const PLAYBOOK_TOPICS: Record<string, LearningTopic[]> = Object.fromEntries([
   ...shown(ALL_TOPICS, ['learn']),
-  ...shown([], ['panel-interview', 'sender-check', 'reply-triage', 'discovery-triage', 'brain', 'capability-card']),
+  ...shown([], ['intake', 'prospect-fit', 'panel-interview', 'sender-check', 'reply-triage', 'discovery-triage', 'brain', 'capability-card']),
   ...shown(['market', 'icp', 'process'], ['research', 'research-market-map', 'research-buyers', 'research-changes', 'research-building-blocks']),
   ...shown(['icp', 'market', 'messaging'], ['hypothesize', 'hypothesize-repo']),
   ...shown(['icp', 'market', 'sourcing'], ['screen']),
-  ...shown(['market', 'icp'], ['research-brief', 'research-repo', 'panel-personas']),
+  ...shown(['market', 'icp'], ['memo', 'research-brief', 'research-repo', 'panel-personas']),
   ...shown(['icp', 'sourcing'], ['prospects', 'discovery-segment']),
   ...shown(['icp', 'messaging'], ['outreach', 'study-design']),
   ...shown(['page', 'messaging'], ['page']),

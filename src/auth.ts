@@ -7,6 +7,10 @@
 //      of the whole system (queue, circuit breakers, the stop switch).
 //   3. No token set and no token sent: only a direct request from this
 //      machine, addressed to this machine. Also the owner.
+//   4. PIVOT_PUBLIC_VIEW=1 and no token sent: a visitor to a public showcase.
+//      They read everything the owner reads. They can change nothing: every
+//      write still needs a token. The people Pivot found are shown by first
+//      name and initial, and email addresses are masked (src/server.ts).
 //
 // A token is shown once, when it is made. Only its sha256 is stored. Secrets
 // are compared in constant time.
@@ -19,7 +23,9 @@ export const DEFAULT_WORKSPACE = 'ws_default';
 
 export interface Principal {
   workspaceId: string;
-  via: 'loopback' | 'dashboard_token' | 'api_token';
+  via: 'loopback' | 'dashboard_token' | 'api_token' | 'viewer';
+  /** A visitor to a public dashboard: may read what is shown to anyone, and change nothing. */
+  readOnly?: boolean;
   /** May see and change what is shared by every workspace: the queue, circuit breakers, the stop switch, playbooks. */
   operator: boolean;
   tokenId?: string;
@@ -126,6 +132,8 @@ function crossOriginRefusal(c: Context): Refusal | null {
 type Answer = { principal: Principal } | { refusal: Refusal };
 const refuse = (status: Refusal['status'], error: string): Answer => ({ refusal: { status, error } });
 const NEED_TOKEN = 'A valid token is required.';
+/** PIVOT_PUBLIC_VIEW=1: anyone may read the dashboard without a token. Only together with a dashboard token, so there is an owner. */
+export const publicView = (): boolean => process.env.PIVOT_PUBLIC_VIEW === '1' && !!dashboardToken();
 
 /** Who is asking, or why they are refused. */
 export async function authenticate(c: Context): Promise<Answer> {
@@ -143,8 +151,11 @@ export async function authenticate(c: Context): Promise<Answer> {
     }
     // A token that was sent and is wrong is never excused by where the request came from.
     if (!principal) return refuse(401, NEED_TOKEN);
+  } else if (!header.trim() && publicView() && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
+    // A public showcase: anyone may look at all of it, the system pages included. Only GET and HEAD reach here.
+    principal = { workspaceId: DEFAULT_WORKSPACE, via: 'viewer', operator: true, readOnly: true };
   } else if (header.trim() || owner) {
-    return refuse(401, NEED_TOKEN);
+    return refuse(401, publicView() ? 'This dashboard is view only. Sign in with the owner\'s token to change anything.' : NEED_TOKEN);
   } else {
     // No token configured and none sent: only a direct request from this machine, addressed to this machine.
     const addr = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;

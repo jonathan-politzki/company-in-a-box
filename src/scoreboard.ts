@@ -231,6 +231,9 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
     (page - 1) * pageSize,
   );
 
+  // The board shows the idea, not what was dropped in: a row does not carry up to 12,000 characters it never shows.
+  for (const r of rows) Object.assign(r, { dropped: null, intake_json: null });
+
   // ---- 4. the numbers for the tests on this page, grouped, in one statement
   const metrics = new Map<string, Counts & { prospects: number }>(rows.map((r) => [r.id, { ...zeroCounts(), prospects: 0 }]));
   if (rows.length) {

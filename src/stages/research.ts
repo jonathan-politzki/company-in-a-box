@@ -9,6 +9,7 @@
 
 import { config } from '../config';
 import { tx } from '../db';
+import { makeIntake, type IntakeFn } from '../intake';
 import { generateJson, runAgent, type AgentTool } from '../llm';
 import { classifyLicense } from '../repos/license';
 import { capabilityTool } from '../research/capability';
@@ -65,6 +66,8 @@ export async function writePass(opts: {
 export interface ResearchDeps extends TeamDeps {
   /** The Exa key. Empty: no web tools, and the run says so. */
   exaApiKey: string;
+  /** Reads what a person dropped in (a long note, links) before the first pass. */
+  intake: IntakeFn;
 }
 
 export function makeResearch(overrides: Partial<ResearchDeps> = {}): StageFn {
@@ -76,6 +79,7 @@ export function makeResearch(overrides: Partial<ResearchDeps> = {}): StageFn {
     capability: capabilityTool,
     ...overrides,
     webTools: overrides.webTools ?? ((ctx, log) => webToolsFor(ctx, log, deps.exaApiKey)),
+    intake: overrides.intake ?? ((ctx) => makeIntake({ generateJson: deps.generateJson, exaApiKey: deps.exaApiKey })(ctx)),
   };
 
   return async (ctx) => {
@@ -84,10 +88,15 @@ export function makeResearch(overrides: Partial<ResearchDeps> = {}): StageFn {
     const pass = hypothesis ? `hypothesis v${hypothesis.version}` : 'this idea';
     if (!overrides.webTools && !deps.exaApiKey) ctx.log(NO_EXA);
 
+    // Before the first pass: read what was dropped in, so the team researches the idea and not a note.
+    const read = hypothesis ? null : await deps.intake(ctx);
+    if (read?.pause) return { next: 'research', summary: read.summary, pause: read.pause };
+    const intro = read ? `${read.summary} ` : '';
+
     const r = await runTeam(ctx, deps);
     if (!r.ran.length && r.briefExisted) {
       ctx.log('every line and the brief of this pass were already written; not researching again');
-      return { next, summary: `Research for ${pass} was already written (${r.lines.length} lines and the brief); nothing was repeated.` };
+      return { next, summary: `${intro}Research for ${pass} was already written (${r.lines.length} lines and the brief); nothing was repeated.` };
     }
 
     const { brief } = r;
@@ -101,7 +110,7 @@ export function makeResearch(overrides: Partial<ResearchDeps> = {}): StageFn {
       r.mode === 'legacy'
         ? 'Notes were already written; wrote the brief from them.'
         : `Research ${r.mode === 'team' ? 'team' : 'in one pass'}: ${lineParts.join('; ')} (${total} notes, ${sourced} sourced).`;
-    return { next, summary: `${how} Brief: ${facts}. Candidate segments: ${segments}. Spent $${r.costUsd.toFixed(2)} in this attempt.${built}` };
+    return { next, summary: `${intro}${how} Brief: ${facts}. Candidate segments: ${segments}. Spent $${r.costUsd.toFixed(2)} in this attempt.${built}` };
   };
 }
 

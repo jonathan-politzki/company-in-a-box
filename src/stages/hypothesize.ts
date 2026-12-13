@@ -13,6 +13,7 @@
 // Safe to repeat: with an active hypothesis, an earlier attempt committed it and nothing is
 // written. The database allows one active hypothesis per test.
 
+import { fromTheOwner } from '../intake';
 import { z } from 'zod';
 import { all, getActiveHypothesis, getTest, insert, newId, now, one, tx } from '../db';
 import { generateJson } from '../llm';
@@ -202,6 +203,20 @@ export function segmentRationale(choice: SegmentChoice, brief: Pick<ResearchBrie
   return `Customer chosen from the research brief: "${chosen.name}" (${chosen.strength}, ${chosen.sourced_evidence} sourced notes), because ${squash(choice.why_this_one)}.${others.length ? ` Not chosen: ${others.join('; ')}.` : ''}`;
 }
 
+/** The memo to reshape to: that of the hypothesis just retired, when it said reshape. Read from the table, since the memo module reads this one. */
+async function reshapeFor(testId: string, earlier: Pick<HypothesisRow, 'id' | 'status'>[]) {
+  const last = earlier[earlier.length - 1];
+  if (!last || last.status !== 'pivoted') return null;
+  const row = await one<{ memo_json: string }>("SELECT memo_json FROM memos WHERE test_id = ? AND hypothesis_id = ? AND kind = 'desk'", testId, last.id);
+  if (!row) return null;
+  try {
+    const m = JSON.parse(row.memo_json);
+    return m?.recommendation === 'reshape' ? { headline: m.headline, why: m.why, strongest_version: m.strongest_version, next_step: m.next_step } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the hypothesize playbook is given. Also used by the evals, so they judge what production sends. */
 export function hypothesizeInput(opts: {
   idea: string;
@@ -215,10 +230,28 @@ export function hypothesizeInput(opts: {
   brief?: BriefLike | null;
   /** What the portfolio brain found that matters to this test. */
   insights?: InsightForModel[];
+  /** Set when the idea came with a long note or links (fromTheOwner in src/intake.ts). */
+  fromOwner?: ReturnType<typeof fromTheOwner>;
+  /** Set when a person took the memo's advice to reshape: what the memo of the hypothesis before said. */
+  reshape?: { headline: string; why: string; strongest_version: { customer: string; offer: string; why_this_one: string }; next_step: { do: string } } | null;
 }) {
   const p = opts.project;
   return {
     idea: opts.idea,
+    ...(opts.fromOwner ? { from_the_owner: opts.fromOwner } : {}),
+    ...(opts.reshape
+      ? {
+          reshape_to: {
+            what_this_is: 'The decision memo on the last hypothesis recommended reshaping the idea, and the owner agreed. Write the hypothesis for this version.',
+            the_memo_said: opts.reshape.headline,
+            why: opts.reshape.why,
+            customer: opts.reshape.strongest_version.customer,
+            offer: opts.reshape.strongest_version.offer,
+            why_this_version: opts.reshape.strongest_version.why_this_one,
+            the_next_step_it_proposed: opts.reshape.next_step.do,
+          },
+        }
+      : {}),
     ...(opts.brief ? { research_brief: briefForModel(opts.brief, opts.notes) } : {}),
     ...(p && {
       project: {
@@ -272,7 +305,7 @@ export function makeHypothesize(overrides: Partial<HypothesizeDeps> = {}): Stage
     const out = (await deps.generateJson({
       ctx,
       playbook: project ? 'hypothesize-repo' : 'hypothesize',
-      input: hypothesizeInput({ idea: test.idea, notes, learnings: await learningsOfTest(test.id), earlier, project, brief, insights }),
+      input: hypothesizeInput({ idea: test.idea, notes, learnings: await learningsOfTest(test.id), earlier, project, brief, insights, fromOwner: fromTheOwner(test), reshape: await reshapeFor(test.id, earlier) }),
       schema: hypothesizeSchemaFor(brief?.segments.map((_, i) => `s${i + 1}`) ?? []) as typeof hypothesisDraftSchema,
       effort: 'high',
     })) as HypothesisDraft & { segment_choice?: SegmentChoice };

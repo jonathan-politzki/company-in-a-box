@@ -39,6 +39,18 @@ function useRoute(): Route {
   return route;
 }
 
+/** On a public dashboard, the owner signs in here to act. */
+function OwnerSignIn() {
+  const [value, setValue] = useState('');
+  return (
+    <Form className="stack" onSubmit={() => value.trim() && setToken(value.trim())}>
+      <label htmlFor="owner-token" className="status-note">Owner: sign in with your token</label>
+      <input id="owner-token" type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />
+      <button className="btn btn-small" type="submit" disabled={!value.trim()}>Sign in</button>
+    </Form>
+  );
+}
+
 function TokenGate({ error }: { error: ApiError }) {
   const [value, setValue] = useState('');
   if (error.status === 401) {
@@ -135,8 +147,13 @@ function StatusArea({ status }: { status: Status }) {
             </p>
           )}
           <p className="status-note">
-            {status.auth === 'token' ? `This dashboard is protected by a token. Workspace: ${status.workspace}.` : 'This dashboard only answers this computer.'}
+            {status.auth === 'token'
+              ? `This dashboard is protected by a token. Workspace: ${status.workspace}.`
+              : status.auth === 'viewer'
+                ? 'You are viewing the public showcase: everything is shown, nothing can be changed, and email addresses are masked.'
+                : 'This dashboard only answers this computer.'}
           </p>
+          {status.auth === 'viewer' && <OwnerSignIn />}
           {status.auth === 'token' && (
             <button className="btn btn-small" onClick={() => setToken('')}>Forget the token in this browser</button>
           )}
@@ -167,6 +184,7 @@ export function App() {
     document.title = pending > 0 ? `(${pending}) Pivot` : 'Pivot';
   }, [pending]);
 
+  const viewer = status?.auth === 'viewer';
   const blocked = error && (error.status === 401 || error.status === 403 || (!status && error.status === 0));
   const current = route.view === 'test' ? 'board' : route.view;
   const views: Record<View, () => JSX.Element> = {
@@ -217,6 +235,11 @@ export function App() {
             <span className="stopped-reason">{status.sendingStopped}</span>
             {route.view !== 'system' && <a href="#/system">Open System to allow it again</a>}
           </div>
+        )}
+        {viewer && !blocked && (
+          <p className="showcase-note" role="note">
+            Public showcase. Everything here is real and can be read; nothing can be changed without the owner&apos;s sign-in, and email addresses are masked.
+          </p>
         )}
         {blocked ? (
           <TokenGate error={error} />

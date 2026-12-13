@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { all, count, insertIfAbsent, newId, now, tx } from '../db';
+import { fromTheOwner } from '../intake';
 import type { AgentTool, generateJson, runAgent } from '../llm';
 import { classifyLicense } from '../repos/license';
 import type { ReadLog } from '../tools/exa';
@@ -157,6 +158,8 @@ async function runLine(ctx: StageContext, plan: LinePlan, deps: TeamDeps, policy
     playbook: spec.playbook,
     input: {
       idea: test.idea,
+      // Set when the idea came with a long note or links: the owner's claims to check and the pages they pointed at.
+      ...(fromTheOwner(test) ? { from_the_owner: fromTheOwner(test) } : {}),
       your_question: spec.question,
       // Set after a pivot: research this customer and pain, not the idea at large.
       active_hypothesis: hypothesis ? { icp: hypothesis.icp, pain: hypothesis.pain, offer: hypothesis.offer, rationale: hypothesis.rationale } : null,

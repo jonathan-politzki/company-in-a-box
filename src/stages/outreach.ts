@@ -350,7 +350,7 @@ export function makeOutreach(over: Partial<OutreachDeps> & { /** An Apollo clien
         // Reveal only what the batch still needs. People chosen in this run stay "found" until the batch is written, so they are left out by id.
         const candidates = await all<Prospect>(
           `SELECT * FROM prospects WHERE test_id = ? AND hypothesis_id = ? AND status = 'found'
-             ${chosen.length ? `AND id NOT IN (${qs(chosen)})` : ''} ORDER BY created_at, id LIMIT ?`,
+             ${chosen.length ? `AND id NOT IN (${qs(chosen)})` : ''} ORDER BY (fit = 'yes') DESC NULLS LAST, created_at, id LIMIT ?`,
           test.id,
           hypothesis.id,
           ...chosen.map((c) => c.id),

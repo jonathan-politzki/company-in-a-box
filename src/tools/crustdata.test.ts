@@ -29,7 +29,7 @@ const conditions = (f: any): any[] => f.conditions;
 const fieldsOf = (f: any): string[] => (f.conditions ? f.conditions.flatMap(fieldsOf) : [f.field]);
 const enrichAnswer = (emails: unknown, id = 77) => [{ matched_on: String(id), match_type: 'crustdata_person_id', match_status: 'found', matches: [{ confidence_score: 1, person_data: { contact: { business_emails: emails }, crustdata_person_id: id } }] }];
 
-test('an ICP becomes a Crustdata filter, relaxing drops tags first, then seniorities, and known people are left out by id', () => {
+test('an ICP becomes a Crustdata filter: the employer industry first, then tags anywhere, then neither, and known people are left out by id', () => {
   const full = conditions(icpToFilter(ICP, 0));
   assert.deepEqual(full[0], { op: 'or', conditions: [{ field: `${CUR}.title`, type: '[.]', value: 'head of support' }, { field: `${CUR}.title`, type: '[.]', value: 'director of customer support' }] });
   // "51,200" and "201,500" are ranges on the same role; "big" is not a range and is dropped.
@@ -37,14 +37,17 @@ test('an ICP becomes a Crustdata filter, relaxing drops tags first, then seniori
   assert.deepEqual(full[2], { field: 'basic_profile.location.country', type: 'in', value: ['United States'] }, 'the person location wants the full country name');
   // The seniority list is closed: known words are mapped onto it, unknown ones are dropped, never sent.
   assert.deepEqual(full[3], { field: `${CUR}.seniority_level`, type: 'in', value: ['Director', 'Vice President', 'CXO'] });
-  // The tags are words looked for in the employer's industries, the role and the headline.
-  assert.deepEqual([...new Set(full[4].conditions.map((c: any) => c.value))], ['software', 'customer support']);
-  assert.ok(full[4].conditions.every((c: any) => c.type === '(.)'));
+  // The kind of company is asked of the employer's industries only: a keyword in a headline is no way in.
+  assert.deepEqual(full[4], { field: `${CUR}.company_industries`, type: '(.)', value: 'software' });
   assert.deepEqual(full[5], { field: 'contact.has_business_email', type: '=', value: true });
   assert.equal(full.length, 6);
 
   const one = fieldsOf(icpToFilter(ICP, 1));
-  assert.ok(!one.includes(`${CUR}.company_industries`) && !one.includes('basic_profile.headline') && one.includes(`${CUR}.seniority_level`));
+  // Looser: an industry or a keyword anywhere on the profile.
+  const loose = conditions(icpToFilter(ICP, 1))[4];
+  assert.deepEqual([...new Set(loose.conditions.map((c: any) => c.value))], ['software', 'customer support']);
+  assert.ok(one.includes(`${CUR}.company_industries`) && one.includes('basic_profile.headline') && one.includes(`${CUR}.seniority_level`));
+  assert.deepEqual(conditions(icpToFilter({ ...ICP, industries: [] }, 0))[4].conditions.map((c: any) => c.value), ['customer support', 'customer support', 'customer support'], 'with no industry named, the keywords are all there is');
   const two = fieldsOf(icpToFilter(ICP, 2));
   assert.deepEqual([...new Set(two)], [`${CUR}.title`, `${CUR}.company_headcount_latest`, 'basic_profile.location.country', 'contact.has_business_email']);
   // Every level only finds people there is a business email on file for.
