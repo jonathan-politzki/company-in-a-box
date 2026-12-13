@@ -197,3 +197,12 @@ ol.wu-list { list-style: decimal; }
   .wu-to { font-size: 26px; }
   .wu-deck { font-size: 20px; }
 }
+
+/* Smaller text throughout: it is a long, dense read. */
+.wu-body { font-size: 17.5px; line-height: 1.62; }
+.wu-body > h2 { font-size: 29px; margin-top: 60px; }
+.wu-head h1 { font-size: clamp(30px, 4.4vw, 52px); }
+.wu-deck { font-size: 20px; }
+.wu-pull p { font-size: 1.35em; }
+.wu-arm-brain p { font-size: 17.5px; }
+@media (max-width: 860px) { .wu-body { font-size: 16px; } .wu-body > h2 { font-size: 24px; margin-top: 46px; } .wu-deck { font-size: 17.5px; } }
