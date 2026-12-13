@@ -3,7 +3,7 @@
 Why pure stdlib?
 - `pip install .` and `pip install -e .` succeed in <0.4s on Python 3.9–3.14+ with zero external
   build-isolation downloads (even offline or inside minimal containers / uv / pipx environments).
-- Bundles the clean CompanyOS runtime (`src/`, `migrations/`, `playbooks/`, `examples/`, `web/`,
+- Bundles the clean Company in a Box runtime (`src/`, `migrations/`, `playbooks/`, `examples/`, `web/`,
   `Dockerfile`, `docker-compose.yml`, `package.json`) directly into `companyos/_app/` inside the
   wheel while strictly excluding `node_modules/`, `.env*`, `data/`, `companies/`, and `.git/`.
 """
@@ -23,7 +23,7 @@ DIST_NAME = "company-in-a-box"
 NORM_NAME = "company_in_a_box"
 VERSION = "0.2.0"
 SUMMARY = (
-    "Company-in-a-Box (CompanyOS / Pivot): pip-installable self-bootstrapping autonomous "
+    "Company in a Box: pip-installable self-bootstrapping autonomous "
     "Mini-Company studio, CLI, MCP server, and Python SDK."
 )
 

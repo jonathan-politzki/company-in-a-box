@@ -104,7 +104,7 @@ export function makeSignal(over: Partial<SignalDeps> = {}): StageFn {
           summary: `${GOVERNOR_SUMMARY}: ${trips.join('; ')}.`,
           pause:
             `Outreach for this test was stopped: ${trips.join('; ')}. ${paused} of ${campaigns.length} Instantly campaigns were paused, and the addresses are suppressed. ` +
-            (mailbox ? `Its mailbox ${mailbox.email} is paused in CompanyOS, and no other test will be given ${mailbox.domain}. ` : '') +
+            (mailbox ? `Its mailbox ${mailbox.email} is paused in Company in a Box, and no other test will be given ${mailbox.domain}. ` : '') +
             'Look at the list and the emails before resuming.' +
             (mailbox ? ` If the domain is healthy, lift the pause with pivot senders resume ${mailbox.email}; if it is burned, retire it with pivot senders retire ${mailbox.email}.` : ''),
         };

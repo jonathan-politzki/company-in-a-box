@@ -92,7 +92,7 @@ export async function flushDropped(): Promise<number> {
   log.warn('notifications dropped by the rate limit', { count: total, byKind: dropped });
   if (deps.webhookUrl()) {
     await deliver(
-      `*CompanyOS*: ${total} more notification${total === 1 ? ' was' : 's were'} not sent one by one in the last minute (${parts.join(', ')}). ` +
+      `*Company in a Box*: ${total} more notification${total === 1 ? ' was' : 's were'} not sent one by one in the last minute (${parts.join(', ')}). ` +
         `Many tests stopping at once usually has one cause.\n<${dashboardLink()}|Open the dashboard>`,
     );
   }
@@ -124,7 +124,7 @@ export async function notify(event: NotifyEvent): Promise<void> {
     const slug = event.testId ? (await getTest(event.testId).catch(() => undefined))?.slug : undefined;
     const link = event.kind === 'approval' ? `${config.dashboardUrl}/#/approvals` : dashboardLink(slug ?? event.testId);
     const detail = event.detail ? `${safeText(event.detail)}\n` : '';
-    await deliver(`*${LABEL[event.kind] ?? 'CompanyOS'}*: ${safeText(event.title, 300)}\n${detail}<${link}|Open in the dashboard>`);
+    await deliver(`*${LABEL[event.kind] ?? 'Company in a Box'}*: ${safeText(event.title, 300)}\n${detail}<${link}|Open in the dashboard>`);
   } catch (e) {
     log.warn('notify failed', { kind: event?.kind, error: e instanceof Error ? e.name : 'unknown' });
   }

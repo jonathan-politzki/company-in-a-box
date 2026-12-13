@@ -54,7 +54,7 @@ export interface CrustdataClient {
 export class CrustdataAuthError extends ProviderAuthError {}
 
 export const CRUSTDATA_NO_KEY =
-  'CRUSTDATA_API_KEY is not set, so CompanyOS cannot search for people or look up work emails on Crustdata. Put a Crustdata API key in .env (app.crustdata.com, API keys) and resume.';
+  'CRUSTDATA_API_KEY is not set, so Company in a Box cannot search for people or look up work emails on Crustdata. Put a Crustdata API key in .env (app.crustdata.com, API keys) and resume.';
 
 // ---------- the filter ----------
 
@@ -236,7 +236,7 @@ export function makeCrustdata(opts: { apiKey?: string; log?: (line: string) => v
       const json = await post('/person/contact/enrich', { ...who, fields: ['contact.business_emails'], verified: true }, false, 90_000);
       const emails = arr(json)[0]?.matches?.[0]?.person_data?.contact?.business_emails;
       const picked = pickEmail(emails, person.domain ?? null);
-      // Billed when any verified business email comes back, whether or not it is one CompanyOS will use.
+      // Billed when any verified business email comes back, whether or not it is one Company in a Box will use.
       const creditsUsed = arr(emails).length ? CRUSTDATA_PRICE.verifiedEmail : 0;
       log(`Crustdata email lookup: ${picked.email ? 'a verified business email' : picked.status}, about ${creditsUsed} credits`);
       return { ...picked, creditsUsed };

@@ -120,8 +120,8 @@ export function Repos({ status }: { status: Status | null }) {
         )}
       </div>
       <p className="lede">
-        Projects people already want, where nobody is doing the selling. Any of them can be run as its own small company: CompanyOS studies who uses it and who
-        would pay, then tests that like any idea. CompanyOS is independent of every project here, and outreach says so.
+        Projects people already want, where nobody is doing the selling. Any of them can be run as its own small company: Company in a Box studies who uses it and who
+        would pay, then tests that like any idea. Company in a Box is independent of every project here, and outreach says so.
       </p>
 
       <div className="repo-tools">

@@ -1,6 +1,6 @@
 # The four ways in
 
-CompanyOS automates the go-to-market motion for any product. So anything that could
+Company in a Box automates the go-to-market motion for any product. So anything that could
 be sold can be run as its own small company: an idea you have, a problem heard
 from the market, or an open-source project people already use. Your attention
 goes to whichever one sells.
@@ -27,7 +27,7 @@ The original path. `tests.kind = 'idea'`.
 The idea does not have to be tidy. Drop in a sentence, or a long unordered note,
 or links to things you saw, or all of it (up to 12,000 characters; in the CLI,
 quote it or use `pivot import`). When it is more than a short idea on one line,
-the first stage starts with **intake**: CompanyOS reads up to five of the links,
+the first stage starts with **intake**: Company in a Box reads up to five of the links,
 restates the idea in one to three sentences, and renames the test after it (the
 id does not change). What you dropped is kept as given. What you asserted is
 listed as assumptions and handed to research as claims to check, never as
@@ -70,7 +70,7 @@ Then you choose: **promote** it (`pivot promote <test>`, or "Promote to
 market"), and it joins the line for a place in the market and continues from
 step 5; or **conclude** it.
 
-**Costs**: cents. **Risks**: none outside CompanyOS. The risk is in reading too
+**Costs**: cents. **Risks**: none outside Company in a Box. The risk is in reading too
 much into it: a desk check has asked no real person anything.
 
 ## 3. Discovery
@@ -138,11 +138,11 @@ it is fenced between two lines that say so.
 
 **Licence classes.** Every indexed project has one:
 
-| Class | Examples | What CompanyOS does |
+| Class | Examples | What Company in a Box does |
 | --- | --- | --- |
 | Permissive | MIT, Apache-2.0, BSD, ISC, MPL-2.0 | May be sold as a product or a service. A test can start. Keep the licence and copyright notices. |
 | Restricted | GPL, AGPL, LGPL, BUSL, SSPL, a custom or unknown licence | Selling may be limited or carry obligations. A test starts only after a person says they have read the licence (`--license-reviewed`, or the tick box). |
-| None | No licence file | Nobody has the right to use, change or sell the code. CompanyOS will not start a test on it. |
+| None | No licence file | Nobody has the right to use, change or sell the code. Company in a Box will not start a test on it. |
 
 This is a sorting rule, not legal advice. An unknown licence is never treated
 as permissive.
@@ -150,7 +150,7 @@ as permissive.
 **Independence from open-source projects.** A repo test is not the project and
 does not speak for it. Outreach and pages never imply affiliation with, or
 endorsement by, a project or its maintainers, and say plainly that the offer is
-independent. CompanyOS only reads from GitHub: it never opens issues, comments,
+independent. Company in a Box only reads from GitHub: it never opens issues, comments,
 stars or contacts maintainers through the project.
 
 **Text from outside is data.** Replies, web pages, READMEs and project

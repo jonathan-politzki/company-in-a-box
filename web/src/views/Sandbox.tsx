@@ -1,5 +1,5 @@
 // The test drawn as a small shop going up on a street. Every part of the
-// picture stands for something CompanyOS really has: the plot is the research, the
+// picture stands for something Company in a Box really has: the plot is the research, the
 // plans are the hypothesis, the shopfront is the landing page, the people on
 // the pavement are the prospects, the posters are the pitches. Nothing is drawn
 // that the test does not have yet, except as a dashed outline of what is being

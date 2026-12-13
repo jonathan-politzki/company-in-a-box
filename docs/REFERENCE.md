@@ -6,7 +6,7 @@ The detail behind the [README](../README.md): the entry paths, the guarantees th
 
 Most "AI company" demos fail for predictable systems reasons: they confuse LLM sycophancy with buyer demand, blast static job-title lists from a shared domain, retry non-idempotent API calls after a crash, and stop at generating a landing page.
 
-CompanyOS combines two tightly coupled engines over a single PostgreSQL database (embedded PGlite locally; standard Postgres 16+ with `pgvector` in production):
+Company in a Box combines two tightly coupled engines over a single PostgreSQL database (embedded PGlite locally; standard Postgres 16+ with `pgvector` in production):
 
 ```text
   [ENTRY PATHS: 0 -> 1 SEARCH]                 [MINI-COMPANY RUNTIME: 1 -> N EXECUTION]
@@ -27,7 +27,7 @@ CompanyOS combines two tightly coupled engines over a single PostgreSQL database
 
 ### Core Systems Invariants
 
-1. **Idempotent Effects Ledger (`src/effects.ts`).** Every state-changing call to the outside world (sending an email, creating a calendar event, provisioning a Stripe Connect sub-account or Payment Link, creating a GitHub repo, writing Cloudflare DNS records) is recorded in `effects` under a deterministic idempotency key *before* execution. If a worker crashes mid-flight on a non-repeatable call (`repeatable: false`), CompanyOS marks the effect **`uncertain`**, halts that company, and surfaces what to verify—never guessing and never double-sending or double-charging.
+1. **Idempotent Effects Ledger (`src/effects.ts`).** Every state-changing call to the outside world (sending an email, creating a calendar event, provisioning a Stripe Connect sub-account or Payment Link, creating a GitHub repo, writing Cloudflare DNS records) is recorded in `effects` under a deterministic idempotency key *before* execution. If a worker crashes mid-flight on a non-repeatable call (`repeatable: false`), Company in a Box marks the effect **`uncertain`**, halts that company, and surfaces what to verify—never guessing and never double-sending or double-charging.
 2. **Strict Fence Around Synthetic Evidence (`src/studies.ts`).** You can pressure-test offers against synthetic personas and **Jean** digital twins (`JEAN_API_KEY`) for cents before going live, or run recruited human studies. Synthetic responses are labeled synthetic everywhere in the schema and UI and are **mathematically excluded** from `signal_score`, Wilson lower-bound pull metrics, and takeoff verdicts.
 3. **"Fit Is Not Intent" & Preemptive Free Work (`src/os/population.ts`, `src/os/free-work.ts`, `src/os/gtm.ts`).**
    - In the Population-Backwards funnel, Stage 1 triages candidate bottlenecks cheaply; Stage 2 fetches live public pages via Exa; code strips any model-claimed needle whose URL was not actually fetched.
@@ -38,7 +38,7 @@ CompanyOS combines two tightly coupled engines over a single PostgreSQL database
    - **Day 0–7 (Validation, \$0 legal overhead):** Programmatically spin up an isolated **Stripe Connect Express** merchant sub-account (`POST /v1/accounts` + `account_links`) and hosted Payment Link (`POST /v1/products` -> `/v1/prices` -> `/v1/payment_links`) via API.
    - **Post-Pull (Graduation):** Once booked calls or paid pilots clear the bar, generate a Delaware C-Corp or LLC Formation Packet (cleared legal name options, NAICS, IRS Form SS-4 preview, 83(b) checklist) and queue a structured **Computer-Use browser trajectory** for **Stripe Atlas**, **Firstbase**, or **Clerky** that pre-fills the application and hard-stops at the officer KYC and signature screen, alongside programmatic GitHub repo creation, Porkbun registrar checks, Cloudflare DNS automation, and a standalone Dockerized export.
 6. **Train-by-Doing Apprentices, Peer `@agent` Bus & Zero-Secret Tool Forge (`src/os/runtime-primitives.ts`).**
-   - **Apprentice Onboarding (`daily -> weekly -> monthly`):** Paste a raw Claude Computer-Use or chat session where you coached a workflow; CompanyOS distills `Objective`, `Groove Steps`, `Do Rules`, and `Never-Do Rules` into a specialist agent starting on daily check-in (`approval_required`). Clean runs graduate it to `weekly` (5 clean runs) and `monthly` (20 clean runs); repeated errors or blocks auto-demote it one rung.
+   - **Apprentice Onboarding (`daily -> weekly -> monthly`):** Paste a raw Claude Computer-Use or chat session where you coached a workflow; Company in a Box distills `Objective`, `Groove Steps`, `Do Rules`, and `Never-Do Rules` into a specialist agent starting on daily check-in (`approval_required`). Clean runs graduate it to `weekly` (5 clean runs) and `monthly` (20 clean runs); repeated errors or blocks auto-demote it one rung.
    - **Peer-to-Peer `@agent` Mailbox:** Specialist seats own a single account surface (`@linkedin`, `@x`, `@instagram`, `@outbound`) so browser/API sessions never collide; teammates coordinate via `company_agent_messages` injected into each agent's prompt.
    - **Zero-Secret Runtime Tool Forge:** Agents can create, self-test, and execute new ES-module tools (`data/forged/<companyId>/<tool>.mjs`) inside an isolated child Node process with a scrubbed environment (zero API keys, database URLs, or dashboard tokens).
    - **Signed Phone / SMS Operator Line:** Optional Twilio webhooks (`POST /webhooks/twilio/sms` and `/webhooks/twilio/voice`) with constant-time `X-Twilio-Signature` HMAC-SHA1, caller allowlist, and mandatory `PHONE_PIN` DTMF check let you call or text your portfolio to hear booked calls or approve the top swipe card.
@@ -47,7 +47,7 @@ CompanyOS combines two tightly coupled engines over a single PostgreSQL database
 
 ## Run From Your Phone + Claude MCP & Computer Use
 
-CompanyOS is built to be operated in 5 minutes from a phone or driven by an external agent over MCP:
+Company in a Box is built to be operated in 5 minutes from a phone or driven by an external agent over MCP:
 
 ```sh
 # Bind for LAN / Tailscale with token auth & print your phone links

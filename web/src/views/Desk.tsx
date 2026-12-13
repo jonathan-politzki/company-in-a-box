@@ -285,7 +285,7 @@ export function DiscoveryView({ d, current, reload }: { d: TestDetail; current: 
           </p>
         )}
         {questions.length === 0 ? (
-          <Empty title="No questions yet">CompanyOS first turns who to ask into a searchable set of people and two or three questions.</Empty>
+          <Empty title="No questions yet">Company in a Box first turns who to ask into a searchable set of people and two or three questions.</Empty>
         ) : (
           <ol className="questions">
             {questions.map((q, i) => (

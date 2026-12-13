@@ -1,4 +1,4 @@
-// CompanyOS on a serverless host (Vercel). With no long-running worker, the queue is drained by requests to
+// Company in a Box on a serverless host (Vercel). With no long-running worker, the queue is drained by requests to
 // /internal/tick, each running a worker for a bounded time. A tick is started by the platform's schedule,
 // by any change through the API, and by the previous tick while work is due. The queue's leases make this
 // safe: a job cut off by the time limit is taken up again later, and the effects ledger keeps it from acting twice.

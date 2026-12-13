@@ -454,7 +454,7 @@ interface CallOptions<T> {
   modelOverride?: string;
   vendorOverride?: string;
   baseUrlOverride?: string;
-  /** Optional inline system prompt (for custom user-designed CompanyOS agents that are not static playbooks/ files). */
+  /** Optional inline system prompt (for custom user-designed Company in a Box agents that are not static playbooks/ files). */
   systemPromptOverride?: string;
   /** How hard the model works on it. Default 'medium'; use 'high' where a wrong answer is expensive. */
   effort?: Effort;

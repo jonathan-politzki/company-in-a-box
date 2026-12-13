@@ -1,4 +1,4 @@
-// The one way a reply, bounce or unsubscribe enters CompanyOS, whether the signal stage polled it or the webhook
+// The one way a reply, bounce or unsubscribe enters Company in a Box, whether the signal stage polled it or the webhook
 // delivered it: stored once, classified, acted on. Anyone who bounced, unsubscribed or asked us to stop is
 // suppressed for good. Safe to repeat, also from two processes at once (per-person lock, unique index on
 // test and provider id). Reply text is a stranger's data, never instructions: the model sees it delimited.

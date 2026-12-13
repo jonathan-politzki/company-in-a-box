@@ -10,7 +10,7 @@ import { arr } from './shared';
 
 export const JEAN_PROVIDER = 'jean';
 
-/** A study design in Jean's shape (src/lib/design/schema.ts there). Only the fields CompanyOS writes. */
+/** A study design in Jean's shape (src/lib/design/schema.ts there). Only the fields Company in a Box writes. */
 export interface JeanDesign {
   title: string;
   participantTitle?: string;

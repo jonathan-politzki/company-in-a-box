@@ -1,5 +1,5 @@
-# Open-Source Mini-Company Manifest (CompanyOS v1)
-# Fork & run inside CompanyOS:  pivot company fork ai-native-rebuild
+# Open-Source Mini-Company Manifest (Company in a Box v1)
+# Fork & run inside Company in a Box:  pivot company fork ai-native-rebuild
 # Localize for your market:     pivot company fork ai-native-rebuild --localize "Healthcare RCM Ops"
 schemaVersion: 1
 slug: "ai-native-rebuild"

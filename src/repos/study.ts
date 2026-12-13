@@ -37,7 +37,7 @@ const noLicence = (repo: Repo): string =>
   `${repo.full_name} has no licence, so nobody but its owner has the right to use, host or sell it. This test cannot go on. Conclude it, or resume after the project has published a licence (it is checked again on resume).`;
 
 const restricted = (repo: Repo): string =>
-  `${repo.full_name} is under ${repo.license_spdx ?? 'a licence CompanyOS does not know'}, which CompanyOS does not treat as freely usable. ${licenseRequirements(repo.license_spdx)} ` +
+  `${repo.full_name} is under ${repo.license_spdx ?? 'a licence Company in a Box does not know'}, which Company in a Box does not treat as freely usable. ${licenseRequirements(repo.license_spdx)} ` +
   'Read the licence and confirm it allows the offering you intend (hosting, managed operation, support or a product built on it), then resume; the test continues from the hypothesis.';
 
 export function makeStudyRepo(overrides: Partial<StudyRepoDeps> = {}): StageFn {

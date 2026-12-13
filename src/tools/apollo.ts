@@ -37,7 +37,7 @@ export interface RevealRequest {
 export class ApolloAuthError extends ProviderAuthError {}
 
 export const APOLLO_NO_KEY =
-  'APOLLO_API_KEY is not set, so CompanyOS cannot search for people or look up work emails. Put an Apollo API key in .env (Apollo: Settings, Integrations, API keys; the people search needs a master key) and resume.';
+  'APOLLO_API_KEY is not set, so Company in a Box cannot search for people or look up work emails. Put an Apollo API key in .env (Apollo: Settings, Integrations, API keys; the people search needs a master key) and resume.';
 
 export interface ApolloClient {
   /** False when there is no API key. */

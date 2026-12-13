@@ -1,4 +1,4 @@
-// CompanyOS Catalog & Mini-Company Graph Primitives.
+// Company in a Box Catalog & Mini-Company Graph Primitives.
 // Defines the opinionated drag-and-drop building blocks (Senses, Signal Filters, Agents, Gates, Hands,
 // External MCPs, and Computer-Use Seats), the zero-trust connector secret_ref registry, the atomic
 // Mini-Company initializer, live drag-and-drop canvas graph mutations, and MIT Project NANDA AgentFacts.

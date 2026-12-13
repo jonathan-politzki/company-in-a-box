@@ -94,9 +94,9 @@ function TokenGate({ error }: { error: ApiError }) {
   if (error.status === 401) {
     return (
       <main className="page page-narrow">
-        <h1>Sign in to CompanyOS</h1>
+        <h1>Sign in to Company in a Box</h1>
         <p className="lede">
-          Sign in with your operator token or your CompanyOS workspace account. Credentials stay in this browser only.
+          Sign in with your operator token or your Company in a Box workspace account. Credentials stay in this browser only.
           {getToken() ? ' The saved token was not accepted.' : ''}
         </p>
         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
@@ -147,7 +147,7 @@ function TokenGate({ error }: { error: ApiError }) {
   }
   return (
     <main className="page page-narrow">
-      <h1>{error.status === 403 ? 'This dashboard is not open to you' : 'CompanyOS is not answering'}</h1>
+      <h1>{error.status === 403 ? 'This dashboard is not open to you' : 'Company in a Box is not answering'}</h1>
       <p className="lede">{error.message}</p>
     </main>
   );
@@ -197,7 +197,7 @@ function StatusArea({ status }: { status: Status }) {
       {open && (
         <div className="status-panel" role="dialog" aria-label="Sending status">
           <p className={`mode-line ${status.live ? 'is-live' : 'is-dry'}`}>
-            {status.live ? 'Live sending. Approving a batch sends real email to real people.' : 'Dry run. CompanyOS drafts everything and sends nothing, even after you approve.'}
+            {status.live ? 'Live sending. Approving a batch sends real email to real people.' : 'Dry run. Company in a Box drafts everything and sends nothing, even after you approve.'}
           </p>
           {rows.map(([label, value]) => (
             <div key={label} className="status-row">
@@ -237,7 +237,7 @@ function StatusArea({ status }: { status: Status }) {
   );
 }
 
-/** The main navigation: unified CompanyOS operator views. */
+/** The main navigation: unified Company in a Box operator views. */
 const NAV: [string, string, View][] = [
   ['#/', 'Studio', 'studio'],
   ['#/review', 'Morning Swipe', 'review'],
@@ -253,7 +253,7 @@ export function App() {
   const pending = status?.pendingApprovals ?? 0;
 
   useEffect(() => {
-    document.title = pending > 0 ? `(${pending}) CompanyOS` : 'CompanyOS · Company-in-a-Box';
+    document.title = pending > 0 ? `(${pending}) Company in a Box` : 'Company in a Box';
   }, [pending]);
 
   const viewer = status?.auth === 'viewer';
@@ -275,12 +275,12 @@ export function App() {
   return (
     <div className="shell">
       <header className="rail">
-        <a className="mark" href="#/" aria-label="CompanyOS, Company-in-a-Box Studio">
+        <a className="mark" href="#/" aria-label="Company in a Box Studio">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="currentColor" className="mark-tile" />
             <path d="M8 21h7V11h9" fill="none" className="mark-stroke" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span>CompanyOS</span>
+          <span>Company in a Box</span>
         </a>
         {!blocked && (
           <nav className="nav" aria-label="Main">
@@ -301,7 +301,7 @@ export function App() {
       </header>
       <div className="main">
         {error && !blocked && status && (
-          <p className="offline" role="status">Lost contact with CompanyOS. Showing the last numbers received.</p>
+          <p className="offline" role="status">Lost contact with Company in a Box. Showing the last numbers received.</p>
         )}
         {status && !blocked && status.sendingStopped !== null && (
           <div className="stopped-banner" role="alert">

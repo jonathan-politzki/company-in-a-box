@@ -1,11 +1,11 @@
 {
-  "name": "CompanyOS · Company-in-a-Box",
-  "short_name": "CompanyOS",
+  "name": "Company in a Box",
+  "short_name": "Company in a Box",
   "start_url": "/#/",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#4a35e8",
   "background_color": "#ffffff",
   "icons": [{"src":"/pivot.svg","sizes":"any","type":"image/svg+xml"}],
-  "shortcuts": [{"name":"Company-in-a-Box","url":"/#/studio"},{"name":"Companies","url":"/#/companies"},{"name":"Approvals","url":"/#/approvals"}]
+  "shortcuts": [{"name":"Company in a Box","url":"/#/studio"},{"name":"Companies","url":"/#/companies"},{"name":"Approvals","url":"/#/approvals"}]
 }

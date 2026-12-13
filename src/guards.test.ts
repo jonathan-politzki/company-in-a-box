@@ -45,12 +45,12 @@ test('messageProblems: what a clean email passes, and each rule it refuses', () 
     [msg(body(), 'for {{company}}'), /merge tag/],
     // At most about 120 words, not counting the footer.
     [msg(body(words(MAX_WORDS + 5))), /over the limit of 120/],
-    // The only link allowed is a CompanyOS link; a host that only starts with ours is not ours.
-    [msg(body('See https://evil.example.com/x for more?')), /not a CompanyOS link/],
-    [msg(body('See www.other-site.org for more?')), /not a CompanyOS link/],
-    [msg(body('See acme.io/pricing for more?')), /not a CompanyOS link/],
-    [msg(body(`See ${S.publicBaseUrl}.evil.com/r/x ok?`)), /not a CompanyOS link/],
-    [msg(body(), 'see bit.ly/abc'), /not a CompanyOS link/],
+    // The only link allowed is a Company in a Box link; a host that only starts with ours is not ours.
+    [msg(body('See https://evil.example.com/x for more?')), /not a Company in a Box link/],
+    [msg(body('See www.other-site.org for more?')), /not a Company in a Box link/],
+    [msg(body('See acme.io/pricing for more?')), /not a Company in a Box link/],
+    [msg(body(`See ${S.publicBaseUrl}.evil.com/r/x ok?`)), /not a Company in a Box link/],
+    [msg(body(), 'see bit.ly/abc'), /not a Company in a Box link/],
   ];
   for (const [m, re, over] of refused) has(messageProblems(m, { ...S, ...over }), re);
   // Only the outreach stage may draft without an address, and such a draft still cannot be sent.

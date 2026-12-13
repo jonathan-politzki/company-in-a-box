@@ -269,7 +269,7 @@ export const COMPANY_OS_MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: 'harvest_signals_to_ideas',
-    description: 'Pipe sourced public Buy mandates, RFPs, or complaint signals into CompanyOS idea_candidates so new companies start from observed market pull.',
+    description: 'Pipe sourced public Buy mandates, RFPs, or complaint signals into Company in a Box idea_candidates so new companies start from observed market pull.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -1,4 +1,4 @@
-# CompanyOS on one machine: Postgres, a one-shot migration, the API, the public
+# Company in a Box on one machine: Postgres, a one-shot migration, the API, the public
 # edge and workers. See docs/DEPLOY.md.
 #
 #   docker compose up -d --build                  start everything

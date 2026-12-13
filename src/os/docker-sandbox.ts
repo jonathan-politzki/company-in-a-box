@@ -49,7 +49,7 @@ CMD ["node", "product/server.mjs"]
 #   1. cp .env.example .env
 #   2. docker compose up -d --build
 #
-# To import & run inside the full multi-company CompanyOS orchestrator instead:
+# To import & run inside the full multi-company Company in a Box orchestrator instead:
 #   npx pivot company fork .
 name: ${safeName}
 
@@ -109,7 +109,7 @@ data
 *.log
 `;
 
-  const envExample = `# ${opts.displayName} — Standalone & CompanyOS Configuration
+  const envExample = `# ${opts.displayName} — Standalone & Company in a Box Configuration
 COMPANY_PORT=3000
 COMPANY_BIND_HOST=127.0.0.1
 

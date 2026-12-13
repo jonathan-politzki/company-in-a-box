@@ -6,7 +6,7 @@ backend-path = ["_build_backend"]
 [project]
 name = "company-in-a-box"
 version = "0.2.0"
-description = "Company-in-a-Box (CompanyOS): pip-installable self-bootstrapping autonomous Mini-Company studio, CLI, MCP server, and Python SDK."
+description = "Company in a Box: pip-installable self-bootstrapping autonomous Mini-Company studio, CLI, MCP server, and Python SDK."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"

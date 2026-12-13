@@ -1,10 +1,10 @@
 # North Star
 
-This document defines what **CompanyOS** (`company-in-a-box`) exists to achieve. Implementations, models, connectors, and playbooks are replaceable; these ends and invariants are not.
+This document defines what **Company in a Box** (`company-in-a-box`) exists to achieve. Implementations, models, connectors, and playbooks are replaceable; these ends and invariants are not.
 
 ## Core thesis
 
-The bottleneck in building companies has shifted from writing code to **running disciplined, honest go-to-market and operations loops at scale**. CompanyOS turns a company into a portable, forkable software artifact (`company.yaml` + `NORTH_STAR.md` + `STYLE.md` + agent org chart + Docker runtime) that anyone can spin up in two commands (`pip install . && companyos up`).
+The bottleneck in building companies has shifted from writing code to **running disciplined, honest go-to-market and operations loops at scale**. Company in a Box turns a company into a portable, forkable software artifact (`company.yaml` + `NORTH_STAR.md` + `STYLE.md` + agent org chart + Docker runtime) that anyone can spin up in two commands (`pip install . && companyos up`).
 
 ## What must stay true
 

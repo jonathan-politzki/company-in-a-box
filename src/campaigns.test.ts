@@ -14,7 +14,7 @@ after(() => closeDb());
 const LIVE: OutboundSettings = { ...SETTINGS, sendMode: 'instantly', dailySendCap: 100_000, publicBaseUrl: 'https://pivot.example-tests.dev' };
 const pauses = (i: ReturnType<typeof fakeInstantly>) => i.calls.filter((c) => c.method === 'pauseCampaign').map((c) => c.args[0] as string);
 
-test('every campaign CompanyOS switched on is paused, once each; a second call the same day asks Instantly nothing', async () => {
+test('every campaign Company in a Box switched on is paused, once each; a second call the same day asks Instantly nothing', async () => {
   const instantly = fakeInstantly();
   assert.deepEqual(await pauseActiveCampaigns({ instantly }), { paused: 0, failed: [] }, 'nothing was ever activated');
 
@@ -22,7 +22,7 @@ test('every campaign CompanyOS switched on is paused, once each; a second call t
   const b = await draftBatch(2, { settings: LIVE });
   const neverSent = await draftBatch(2, { settings: LIVE, decision: null });
   for (const x of [a, b]) await makeSend({ instantly, settings: LIVE })(await ctxFor(x.t, 'send'));
-  // A campaign someone else made in the same Instantly account is not CompanyOS's to touch.
+  // A campaign someone else made in the same Instantly account is not Company in a Box's to touch.
   const foreign = await instantly.createCampaign({ name: 'the sales team', subject: 's', body: 'b', sendingAccount: 'x@y.test', dailyLimit: 5 });
   await instantly.activateCampaign(foreign.id);
   const mine = [...instantly.campaigns.values()].filter((c) => c.id !== foreign.id);

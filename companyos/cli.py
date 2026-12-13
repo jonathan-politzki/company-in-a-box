@@ -87,7 +87,7 @@ def _wait_ready(url: str, timeout_sec: float = 35.0) -> bool:
 
 
 def _cmd_setup(args: argparse.Namespace) -> int:
-    print(f"CompanyOS v{PACKAGE_VERSION} — Self-Bootstrapping Setup")
+    print(f"Company in a Box v{PACKAGE_VERSION} — Self-Bootstrapping Setup")
     print("=" * 56)
 
     extra_env: dict[str, str] = {}
@@ -135,7 +135,7 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     if res.mcp_installed_targets:
         for t in res.mcp_installed_targets:
             print(f"  MCP Wired     : {t}")
-    print("\nNext: run `companyos up` to launch Company-in-a-Box Studio (#/studio).")
+    print("\nNext: run `companyos up` to launch Company in a Box Studio (#/studio).")
     return 0
 
 
@@ -164,7 +164,7 @@ def _cmd_up(args: argparse.Namespace) -> int:
         if args.local_ai:
             cmd.extend(["--profile", "local-ai"])
         cmd.extend(["up", "-d", "--build"])
-        print(f"-> Starting CompanyOS containers ({' '.join(cmd)})...")
+        print(f"-> Starting Company in a Box containers ({' '.join(cmd)})...")
         subprocess.run(cmd, cwd=str(app_dir), check=True)
         _wait_ready(local_url, timeout_sec=45.0)
         _print_launch_banner(studio_url, phone_base, swipe_url, env_map, host)
@@ -221,7 +221,7 @@ def _cmd_up(args: argparse.Namespace) -> int:
 
 def _print_launch_banner(studio_url: str, phone_base: str, swipe_url: str | None, env_map: dict[str, str], host: str) -> None:
     print("\n" + "=" * 64)
-    print("  CompanyOS · Company-in-a-Box is Ready")
+    print("  Company in a Box is Ready")
     print("=" * 64)
     print(f"  Studio Canvas : {studio_url}")
     print(f"  Phone PWA     : {phone_base}/#/review  (Add to Home Screen on iOS/Android)")
@@ -243,7 +243,7 @@ def _cmd_down(args: argparse.Namespace) -> int:
             pid = int(pid_file.read_text(encoding="utf-8").strip())
             os.kill(pid, signal.SIGTERM)
             stopped_any = True
-            print(f"Stopped background CompanyOS process (PID {pid}).")
+            print(f"Stopped background Company in a Box process (PID {pid}).")
         except ProcessLookupError:
             pass
         finally:
@@ -253,13 +253,13 @@ def _cmd_down(args: argparse.Namespace) -> int:
         subprocess.run(["docker", "compose", "down"], cwd=str(app_dir), check=False)
         stopped_any = True
     if not stopped_any:
-        print("No background CompanyOS daemon was running.")
+        print("No background Company in a Box daemon was running.")
     return 0
 
 
 def _cmd_doctor(_args: argparse.Namespace) -> int:
     rep = doctor()
-    print(f"CompanyOS Doctor (v{PACKAGE_VERSION})")
+    print(f"Company in a Box Doctor (v{PACKAGE_VERSION})")
     print("-" * 48)
     print(f"  App Directory : {rep.app_dir}")
     print(f"  Python        : {rep.python_version}")
@@ -285,7 +285,7 @@ def _cmd_mobile(_args: argparse.Namespace) -> int:
     if not base or "localhost" in base or "127.0.0.1" in base:
         base = f"http://{host}:{port}"
     swipe = _mobile_swipe_url(env_map, base)
-    print("Run CompanyOS From Your Phone (iPhone / Android):")
+    print("Run Company in a Box From Your Phone (iPhone / Android):")
     print(f"  1. Start with remote/LAN binding:  companyos up --remote --daemon")
     print(f"  2. Installable Studio & Review PWA: {base}/#/studio")
     if swipe:
@@ -297,7 +297,7 @@ def _cmd_mobile(_args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="companyos",
-        description="Company-in-a-Box (CompanyOS): self-bootstrapping autonomous Mini-Company studio, CLI & MCP server.",
+        description="Company in a Box: self-bootstrapping autonomous Mini-Company studio, CLI & MCP server.",
     )
     p.add_argument("--version", action="version", version=f"company-in-a-box {PACKAGE_VERSION}")
     sub = p.add_subparsers(dest="cmd")
@@ -308,9 +308,9 @@ def build_parser() -> argparse.ArgumentParser:
     s_setup.add_argument("--local-ai", action="store_true", help="Configure $0 local Ollama inference.")
     s_setup.add_argument("--remote", action="store_true", help="Generate PIVOT_DASHBOARD_TOKEN for phone/LAN/VPS access.")
     s_setup.add_argument("--borrow-keys", action="store_true", help="Copy API keys from the .env files of projects next to this one (off by default; prints the names it copied).")
-    s_setup.add_argument("--install-mcp", action="store_true", help="Auto-register CompanyOS MCP in Claude Desktop & Cursor.")
+    s_setup.add_argument("--install-mcp", action="store_true", help="Auto-register Company in a Box MCP in Claude Desktop & Cursor.")
 
-    s_up = sub.add_parser("up", help="Self-setup (if needed) and launch Company-in-a-Box Studio.")
+    s_up = sub.add_parser("up", help="Self-setup (if needed) and launch Company in a Box Studio.")
     s_up.add_argument("--docker", action="store_true", help="Run via `docker compose up -d --build`.")
     s_up.add_argument("--local-ai", action="store_true", help="Enable local Ollama AI profile.")
     s_up.add_argument("--daemon", "-d", action="store_true", help="Run in background and write ~/.companyos/companyos.pid.")
@@ -320,14 +320,14 @@ def build_parser() -> argparse.ArgumentParser:
     s_up.add_argument("--auto", action="store_true", help="Full-autonomy throwaway mode: run companies end-to-end without manual approval gates.")
     s_up.add_argument("--no-open", action="store_true", help="Do not open browser automatically.")
     s_up.add_argument("--borrow-keys", action="store_true", help="Copy API keys from the .env files of projects next to this one (off by default; prints the names it copied).")
-    s_up.add_argument("--install-mcp", action="store_true", help="Also wire CompanyOS MCP into Claude Desktop & Cursor.")
+    s_up.add_argument("--install-mcp", action="store_true", help="Also wire Company in a Box MCP into Claude Desktop & Cursor.")
 
-    s_down = sub.add_parser("down", help="Stop background CompanyOS daemon or Docker stack.")
+    s_down = sub.add_parser("down", help="Stop background Company in a Box daemon or Docker stack.")
     s_down.add_argument("--docker", action="store_true", help="Also run `docker compose down`.")
 
     sub.add_parser("doctor", help="Check runtime health, model keys, phone network & UI build.")
     sub.add_parser("mobile", help="Print installable Phone PWA, signed Swipe URL & remote MCP links.")
-    sub.add_parser("mcp", help="Run JSON-RPC 2.0 CompanyOS MCP server over stdio (for Claude / Cursor / Computer Use).")
+    sub.add_parser("mcp", help="Run JSON-RPC 2.0 Company in a Box MCP server over stdio (for Claude / Cursor / Computer Use).")
     sub.add_parser("mcp-install", help="Auto-register `companyos mcp` in Claude Desktop and Cursor.")
     sub.add_parser("templates", help="List built-in forkable Open-Source Companies (`examples/`).")
     sub.add_parser("digest", help="Print the 08:45 Above-the-Line multi-company scoreboard & swipe digest.")
@@ -363,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         # Running bare `companyos` runs non-destructive doctor / first-time setup guidance
         rep = doctor()
         if not rep.ok:
-            print("First run detected — bootstrapping CompanyOS automatically...\n")
+            print("First run detected — bootstrapping Company in a Box automatically...\n")
             ensure_setup()
         _cmd_doctor(args)
         print("\nQuick Commands:")

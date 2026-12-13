@@ -1,6 +1,6 @@
 // Sending identities: every test sends from its own mailbox, on a domain no other active test uses, so bounces
 // and complaints only hurt that test's domain. The rules:
-//   - CompanyOS never creates a mailbox; syncIdentities() reads Instantly (one read-only call).
+//   - Company in a Box never creates a mailbox; syncIdentities() reads Instantly (one read-only call).
 //   - Ready only when Instantly says active and the warm-up score is at least READY_WARMUP_SCORE.
 //   - A mailbox on a protected domain (PIVOT_PROTECTED_DOMAINS, and subdomains) is never ready or assigned, and the
 //     send guard refuses it (guards.senderAddressProblem).
@@ -35,7 +35,7 @@ export function addMailboxSteps(testRef: string): string {
   );
 }
 
-/** The status a provider's account earns, before CompanyOS's own holds (retired, paused by CompanyOS) are applied. */
+/** The status a provider's account earns, before Company in a Box's own holds (retired, paused by Company in a Box) are applied. */
 export function statusFromProvider(
   a: Pick<InstantlyAccount, 'email' | 'status' | 'statusText' | 'warmupScore' | 'warmupStatus'>,
   protectedDomains: string[],
@@ -51,12 +51,12 @@ export function statusFromProvider(
 export interface SyncResult {
   added: string[];
   updated: number;
-  /** Mailboxes CompanyOS knew of that Instantly no longer lists. They are paused. */
+  /** Mailboxes Company in a Box knew of that Instantly no longer lists. They are paused. */
   missing: string[];
   ready: number;
 }
 
-/** Read every mailbox from Instantly and record it. CompanyOS's own retire or pause wins over what Instantly says. */
+/** Read every mailbox from Instantly and record it. Company in a Box's own retire or pause wins over what Instantly says. */
 export async function syncIdentities(opts: { workspaceId?: string; instantly?: InstantlyClient; now?: Date; protectedDomains?: string[] } = {}): Promise<SyncResult> {
   const ws = opts.workspaceId ?? 'ws_default';
   const protectedDomains = opts.protectedDomains ?? config.protectedDomains;
@@ -164,7 +164,7 @@ async function domainBlocked(domain: string, at: string, protectedDomains: strin
   );
   if (cooling) return `${domain} is cooling down until ${cooling.until.slice(0, 10)} after a test sent from it (${cooling.reason})`;
   const burned = await one<{ email: string; pause_reason: string }>('SELECT email, pause_reason FROM sending_identities WHERE domain = ? AND pause_reason IS NOT NULL LIMIT 1', domain);
-  return burned ? `${domain} has a mailbox CompanyOS paused (${burned.email}: ${burned.pause_reason})` : null;
+  return burned ? `${domain} has a mailbox Company in a Box paused (${burned.email}: ${burned.pause_reason})` : null;
 }
 
 /** Why an identity cannot be assigned at all, apart from its domain, or null. */
@@ -172,7 +172,7 @@ function identityUnusable(i: SendingIdentity, protectedDomains: string[]): strin
   const hit = protectedDomainOf(i.domain, protectedDomains);
   if (hit) return `${i.email} is on the protected domain ${hit}`;
   if (i.status === 'retired') return `${i.email} is retired`;
-  if (i.pause_reason) return `${i.email} was paused by CompanyOS: ${i.pause_reason}`;
+  if (i.pause_reason) return `${i.email} was paused by Company in a Box: ${i.pause_reason}`;
   if (i.status !== 'ready') {
     return `${i.email} is ${i.status} (${i.provider_status ?? 'not synced yet'}); a mailbox is ready when Instantly says it is active and its warm-up score is at least ${READY_WARMUP_SCORE}`;
   }
@@ -243,7 +243,7 @@ export async function assignSender(testId: string, opts: { email?: string; by?: 
       if (!pick) {
         const known = await count("SELECT COUNT(*)::int AS n FROM sending_identities WHERE workspace_id = ? AND status <> 'retired'", test.workspace_id);
         const reason = !known
-          ? 'CompanyOS knows no sending mailbox yet'
+          ? 'Company in a Box knows no sending mailbox yet'
           : !ready.length
             ? `none of the ${known} known mailbox${known === 1 ? ' is' : 'es are'} both ready and on a free domain`
             : `no ready mailbox is on a free domain (${refusals.join('; ')})`;
@@ -276,7 +276,7 @@ export async function retireIdentity(email: string, reason: string, opts: { now?
 }
 
 /**
- * The governor tripped: the test's mailbox is paused in CompanyOS, and no test sends from it (or gets its domain) until
+ * The governor tripped: the test's mailbox is paused in Company in a Box, and no test sends from it (or gets its domain) until
  * a person runs `pivot senders resume`. Returns the mailbox, or null if it had none.
  */
 export async function pauseIdentityOfTest(testId: string, reason: string): Promise<SendingIdentity | null> {
@@ -288,7 +288,7 @@ export async function pauseIdentityOfTest(testId: string, reason: string): Promi
   return (await identityById(held.identity.id))!;
 }
 
-/** A person has looked: lift CompanyOS's own pause. Not ready until the next sync says Instantly agrees. */
+/** A person has looked: lift Company in a Box's own pause. Not ready until the next sync says Instantly agrees. */
 export async function resumeIdentity(email: string): Promise<SendingIdentity | null> {
   const i = await identityByEmail(email);
   if (!i) return null;

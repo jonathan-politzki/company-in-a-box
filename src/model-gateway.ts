@@ -260,7 +260,7 @@ export async function callCompatibleModel(
   } as Anthropic.Beta.BetaMessage;
 }
 
-/** Catalog of supported model providers for the CompanyOS setup wizard & blueprint selector. */
+/** Catalog of supported model providers for the Company in a Box setup wizard & blueprint selector. */
 export function availableModelProviders() {
   return [
     {

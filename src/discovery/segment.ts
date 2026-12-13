@@ -98,7 +98,7 @@ export function makeSegment(overrides: Partial<SegmentDeps> = {}): StageFn {
     if (!out.fit.ok) return stop(out.fit.reason.replace(/\s+/g, ' ').trim() || 'the segment is not a role at a kind of business that can be reached at work in the United States.');
     const named = out.icp.locations.map((l) => l.trim()).filter(Boolean);
     if (named.length && !named.some((l) => isUnitedStates(l))) {
-      return stop(`it is about people in ${named.slice(0, 3).join(', ')}, and CompanyOS writes only to people in the United States for now.`);
+      return stop(`it is about people in ${named.slice(0, 3).join(', ')}, and Company in a Box writes only to people in the United States for now.`);
     }
 
     // United States only, whatever came back: discovery adds no way around the limits on who is written to.

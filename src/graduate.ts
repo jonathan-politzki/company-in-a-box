@@ -51,7 +51,7 @@ ${fork}
   };
   return `# Foundation
 
-The open-source projects this company is built on, or could be. CompanyOS only read them; it did not fork, clone or change anything. The commands below are for you to run.
+The open-source projects this company is built on, or could be. Company in a Box only read them; it did not fork, clone or change anything. The commands below are for you to run.
 
 The licence notes are a plain-words summary of the common licences, not legal advice. Read the licence file in the repository; it is what binds you.
 
@@ -122,7 +122,7 @@ export async function graduate(testId: string, opts: { outDir?: string } = {}): 
     'README.md',
     `# ${test.slug}
 
-Graduated from a CompanyOS market test on ${new Date().toISOString().slice(0, 10)}.
+Graduated from a Company in a Box market test on ${new Date().toISOString().slice(0, 10)}.
 
 ## The idea
 
@@ -162,7 +162,7 @@ ${repos.length ? '- `foundation.md`: the open-source projects it is or could be 
 
 Each step costs money or is public, so each is yours to take.
 
-1. Buy a domain and deploy \`site/\` to it. The sign-up form posts back to CompanyOS, so either keep CompanyOS serving the page on that domain or point the form at your own endpoint.
+1. Buy a domain and deploy \`site/\` to it. The sign-up form posts back to Company in a Box, so either keep Company in a Box serving the page on that domain or point the form at your own endpoint.
 2. ${sending ? `Keep sending from ${sending.domain}, the domain this test used (its reputation is this company's), or move to a mailbox on the company's own domain and warm it up first.` : 'Give it its own sending mailbox on that domain and warm it up before any outreach.'}
 3. Hand \`cards/icp.md\`, \`outreach/\` and \`private/contacts.csv\` to a go-to-market engine.
 4. Reply to the people in \`private/replies.md\` who said yes.

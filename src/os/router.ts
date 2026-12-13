@@ -1,5 +1,5 @@
-// CompanyOS Hono API & Public Edge Sub-Routers.
-// Keeps all Company-in-a-Box HTTP endpoints modular in one file so src/server.ts and src/public.ts
+// Company in a Box Hono API & Public Edge Sub-Routers.
+// Keeps all Company in a Box HTTP endpoints modular in one file so src/server.ts and src/public.ts
 // mount them with two lines each. Every /api/os/* route inherits the dashboard's workspace authentication
 // and readOnly guards; the public routes here are the ones only a company has (see createCompanyOsPublicRoutes).
 
@@ -170,7 +170,7 @@ export function createAuthRoutes(): Hono {
   return auth;
 }
 
-/** Authenticated CompanyOS API sub-app mounted at `/api/os`. */
+/** Authenticated Company in a Box API sub-app mounted at `/api/os`. */
 export function createCompanyOsApi(): Hono<ApiEnv> {
   const os = new Hono<ApiEnv>();
   const ws = (c: Context<ApiEnv>) => c.get('who').workspaceId;
@@ -626,7 +626,7 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
   os.post('/swipe/:cardId/decide', handleSwipeDecide);
   os.get('/digest', async (c) => c.json(await buildExecutiveDigest(ws(c), Number(c.req.query('hours') || 24))));
 
-  // --- Built-in CompanyOS MCP Server over HTTP JSON-RPC (`POST /api/os/mcp`) ---
+  // --- Built-in Company in a Box MCP Server over HTTP JSON-RPC (`POST /api/os/mcp`) ---
   os.post('/mcp', async (c) => {
     const who = c.get('who');
     const payload = await c.req.json();

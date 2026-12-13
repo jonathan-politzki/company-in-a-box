@@ -1,6 +1,6 @@
-# Contributing to CompanyOS & CompanyOS
+# Contributing to Company in a Box
 
-Contributions are welcome—both to the core **CompanyOS / CompanyOS** framework and to open-source **Mini-Company templates** (`examples/<slug>/company.yaml`).
+Contributions are welcome—both to the core **Company in a Box** framework and to open-source **Mini-Company templates** (`examples/<slug>/company.yaml`).
 
 ## Two Ways to Contribute
 

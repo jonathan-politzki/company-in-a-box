@@ -67,7 +67,7 @@ const LABEL: Record<ProviderName, string> = { apollo: 'Apollo', apify: 'Apify', 
 const NO_KEY: Record<ProviderName, string> = { apollo: APOLLO_NO_KEY, apify: APIFY_NO_TOKEN, crustdata: CRUSTDATA_NO_KEY };
 
 export const PEOPLE_NO_PROVIDER =
-  'No people provider is configured, so CompanyOS cannot search for people or look up work emails. Put APIFY_TOKEN (console.apify.com, Settings, API & Integrations), CRUSTDATA_API_KEY (app.crustdata.com, API keys) or APOLLO_API_KEY (Apollo: Settings, Integrations, API keys) in .env and resume.';
+  'No people provider is configured, so Company in a Box cannot search for people or look up work emails. Put APIFY_TOKEN (console.apify.com, Settings, API & Integrations), CRUSTDATA_API_KEY (app.crustdata.com, API keys) or APOLLO_API_KEY (Apollo: Settings, Integrations, API keys) in .env and resume.';
 
 /** A key is missing, or a prospect came from a provider that is not configured. Nothing was called or spent. */
 export class PeopleAuthError extends ProviderAuthError {
@@ -206,7 +206,7 @@ export function makePeople(over: Partial<PeopleDeps> = {}): PeopleSource {
     async revealEmail(ctx, prospect) {
       const provider = PROVIDERS.find((p) => p === prospect.source);
       if (!provider) {
-        throw new PeopleAuthError(`Prospect ${prospect.id} came from "${prospect.source}", which is not a provider CompanyOS can look a work email up with (it knows apollo, apify and crustdata). Remove the prospect or find it again, and resume.`);
+        throw new PeopleAuthError(`Prospect ${prospect.id} came from "${prospect.source}", which is not a provider Company in a Box can look a work email up with (it knows apollo, apify and crustdata). Remove the prospect or find it again, and resume.`);
       }
       // Nothing to look up by: no call, no credit, no address.
       if (!prospect.source_id) return { email: null, country: prospect.country };

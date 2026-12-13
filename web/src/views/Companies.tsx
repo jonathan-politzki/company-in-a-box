@@ -33,7 +33,7 @@ function Studio({ initial, budget, done }: { initial: CompanyPlan; budget: numbe
     action.run(async () => {
       if (input.size > 100000) throw new Error('Plan files must be smaller than 100 KB.');
       const parsed = planSchema.safeParse(readPlan(await input.text()));
-      if (!parsed.success) throw new Error('Choose a version 1 CompanyOS plan. Check the example for the supported fields.');
+      if (!parsed.success) throw new Error('Choose a version 1 Company in a Box plan. Check the example for the supported fields.');
       add(parsed.data);
       desk(true);
     });

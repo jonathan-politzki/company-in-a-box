@@ -75,7 +75,7 @@ def companyos_home() -> Path:
 
 
 def resolve_app_dir() -> Path:
-    """Locate the live CompanyOS TypeScript workspace, extracting bundled wheel assets if needed."""
+    """Locate the live Company in a Box TypeScript workspace, extracting bundled wheel assets if needed."""
     env_dir = os.environ.get("COMPANYOS_APP_DIR", "").strip()
     if env_dir:
         p = Path(env_dir).expanduser().resolve()
@@ -87,7 +87,7 @@ def resolve_app_dir() -> Path:
     if (pkg_parent / "package.json").is_file() and (pkg_parent / "src" / "cli.ts").is_file():
         return pkg_parent
 
-    # 2. Current working directory is a CompanyOS checkout
+    # 2. Current working directory is a Company in a Box checkout
     cwd = Path.cwd().resolve()
     if (cwd / "package.json").is_file() and (cwd / "src" / "cli.ts").is_file():
         return cwd
@@ -106,7 +106,7 @@ def resolve_app_dir() -> Path:
         return target
 
     raise RuntimeError(
-        "Could not locate CompanyOS runtime files. Run inside the repository or reinstall via `pip install .`."
+        "Could not locate Company in a Box runtime files. Run inside the repository or reinstall via `pip install .`."
     )
 
 
@@ -332,7 +332,7 @@ def detect_lan_and_tailscale_ips() -> tuple[str | None, str | None]:
 
 
 def install_mcp_into_clients(command_bin: str | None = None) -> list[str]:
-    """Wire CompanyOS MCP server into Claude Desktop and Cursor config files safely."""
+    """Wire Company in a Box MCP server into Claude Desktop and Cursor config files safely."""
     cmd = command_bin or shutil.which("companyos") or sys.executable
     args = ["mcp"] if (cmd.endswith("companyos") or cmd.endswith("company-in-a-box")) else ["-m", "companyos.cli", "mcp"]
     entry = {"command": cmd, "args": args}
@@ -401,13 +401,13 @@ def ensure_setup(
     # 1. Install root & web npm dependencies if missing
     if not prefer_docker:
         if not (app_dir / "node_modules" / "tsx").exists():
-            log("-> Installing CompanyOS backend dependencies (npm install)...")
+            log("-> Installing Company in a Box backend dependencies (npm install)...")
             subprocess.run([npm_bin, "install", "--no-audit", "--no-fund"], cwd=str(app_dir), env=run_env, check=True)
         if build_web and not (app_dir / "web" / "dist" / "index.html").is_file():
             if not (app_dir / "web" / "node_modules").exists():
                 log("-> Installing Studio web dependencies...")
                 subprocess.run([npm_bin, "--prefix", "web", "install", "--no-audit", "--no-fund"], cwd=str(app_dir), env=run_env, check=True)
-            log("-> Building Company-in-a-Box Studio PWA (web/dist)...")
+            log("-> Building Company in a Box Studio PWA (web/dist)...")
             subprocess.run([npm_bin, "run", "web:build"], cwd=str(app_dir), env=run_env, check=True)
 
     # 2. Prepare `.env` with borrowed keys, environment keys, cryptographic secrets, and local Ollama fallback
@@ -511,7 +511,7 @@ def doctor() -> DoctorReport:
     if not node_bin and not docker_ok:
         notes.append("Run `companyos setup` to auto-install portable Node 22 LTS.")
     if not web_built:
-        notes.append("Run `companyos setup` to build the Company-in-a-Box Studio UI.")
+        notes.append("Run `companyos setup` to build the Company in a Box Studio UI.")
     if not llm_ready:
         notes.append("No LLM key detected yet; you can configure keys in `companyos setup` or inside #/studio.")
 

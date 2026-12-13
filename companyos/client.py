@@ -1,4 +1,4 @@
-"""Zero-dependency Python SDK for CompanyOS (`from companyos import CompanyOS`)."""
+"""Zero-dependency Python SDK for Company in a Box (`from companyos import CompanyOS`)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ class CompanyOSError(RuntimeError):
 
 
 class CompanyOS:
-    """Programmatic Python client for a local or remote CompanyOS server."""
+    """Programmatic Python client for a local or remote Company in a Box server."""
 
     def __init__(
         self,

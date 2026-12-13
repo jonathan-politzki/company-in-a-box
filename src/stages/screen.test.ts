@@ -168,7 +168,7 @@ test('with no hypothesis there is nothing to score', async () => {
   assert.equal((await getTest(ctx.test.id))!.desk_score, null);
 });
 
-test('screenInput tells the model the rules CompanyOS will apply, and without a panel has none', () => {
+test('screenInput tells the model the rules Company in a Box will apply, and without a panel has none', () => {
   const input = screenInput({ idea: 'x', hypothesis: { ...draft(), version: 1 }, notes: [] });
   assert.deepEqual(input.rules, { factor_max: 25, pain_cap_without_a_sourced_note: PAIN_CAP_UNSOURCED, testable_cap_outside_the_united_states: TESTABLE_CAP_ABROAD });
   assert.equal(input.note_counts.total, 0);

@@ -1,4 +1,4 @@
-// CompanyOS Brain-Dump Decomposer, Conversational Mini-Company Architect & Custom Agent Runner.
+// Company in a Box Brain-Dump Decomposer, Conversational Mini-Company Architect & Custom Agent Runner.
 //
 // 1. decomposeBrainDump(): turns a messy 5,000-word voice note or rant into 1..10 autonomous Mini-Companies,
 //    each initialized with its own North Star, Style Guide, Org Chart of Custom Agents, Connectors & Canvas.

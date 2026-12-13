@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="CompanyOS" width="72">
+  <img src="docs/assets/logo.svg" alt="Company in a Box" width="72">
 </p>
 
-<h1 align="center">CompanyOS</h1>
+<h1 align="center">Company in a Box</h1>
 
 <div align="center">
 
-**An open-source company-in-a-box. Spawn 10—or 100—autonomous mini-companies in parallel and let them run.**<br>
-Research, product prototype, buyer sourcing, outreach, calendar booking, and Stripe checkout—automated end to end.
+**Spawn 100 companies. Keep the ones that sell.**<br>
+Research, outreach, booking and checkout, run for you.
 
 [![license](https://img.shields.io/badge/license-MIT-4c1?style=flat-square)](./LICENSE)
 [![python](https://img.shields.io/badge/python-3.9%2B-3178c6?style=flat-square)](./pyproject.toml)
@@ -19,12 +19,12 @@ Research, product prototype, buyer sourcing, outreach, calendar booking, and Str
 </div>
 
 <p align="center">
-  <img src="docs/assets/experiments.png" alt="CompanyOS dashboard running autonomous mini-companies in parallel" width="100%">
+  <img src="docs/assets/experiments.png" alt="Company in a Box dashboard running autonomous mini-companies in parallel" width="100%">
 </p>
 
 Every new company idea requires the same slow ramp: figure out who buys, find them, build a page and prototype, write outreach, set up a calendar link and Stripe checkout, and wait weeks to see if anyone cares. Because the ramp is expensive, founders test one idea a year instead of a hundred a week.
 
-**CompanyOS turns a company into a disposable, forkable runtime.** Drop in a messy 5,000-word brain dump, a file of 100 ideas, a target population to work backwards from, or an under-sold open-source repo. CompanyOS spins up an autonomous mini-company for each one—with its own agent org chart, product prototype, booking link, checkout, and outbound engine—runs them in parallel, kills the 98 that don't get real pull, and wakes you up when calls land on your calendar or Stripe payments clear.
+**Company in a Box turns a company into a disposable, forkable runtime.** Drop in a messy 5,000-word brain dump, a file of 100 ideas, a target population to work backwards from, or an under-sold open-source repo. Company in a Box spins up an autonomous mini-company for each one—with its own agent org chart, product prototype, booking link, checkout, and outbound engine—runs them in parallel, kills the 98 that don't get real pull, and wakes you up when calls land on your calendar or Stripe payments clear.
 
 ## Quickstart
 
@@ -122,7 +122,7 @@ companyos fork chicago-smb-automation --localize "Austin, TX Commercial HVAC"
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | Full CLI, Python SDK, model providers, phone & MCP reference |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Database, queue, effects ledger & public edge internals |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Single-VM Docker + Caddy, Railway, and Postgres deployment |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing to CompanyOS or publishing `company.yaml` templates |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing to Company in a Box or publishing `company.yaml` templates |
 
 ## License
 

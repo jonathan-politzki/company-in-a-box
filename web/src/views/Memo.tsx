@@ -71,7 +71,7 @@ export function MemoView({ d, reload }: { d: TestDetail; reload: () => void }) {
         <h2>No memo yet</h2>
         <p className="lede">
           {can
-            ? 'This test was scored before CompanyOS wrote memos. Writing one reads the research again and costs a few cents.'
+            ? 'This test was scored before Company in a Box wrote memos. Writing one reads the research again and costs a few cents.'
             : 'The memo is written once the research is done, a hypothesis exists and the idea has been scored from the desk.'}
         </p>
         {can && (

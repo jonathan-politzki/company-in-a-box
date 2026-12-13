@@ -10,7 +10,7 @@ import { log } from './log';
 export type Role = 'api' | 'public' | 'worker' | 'serve' | 'migrate';
 
 /**
- * The most emails CompanyOS will ever send in a day, whatever PIVOT_DAILY_SEND_CAP says. One warmed mailbox
+ * The most emails Company in a Box will ever send in a day, whatever PIVOT_DAILY_SEND_CAP says. One warmed mailbox
  * carries about 20 cold emails a day; a cap far above that burns the domain. Raising this is a code
  * change on purpose, made together with adding mailboxes.
  */
@@ -23,7 +23,7 @@ export class PreflightError extends Error {
     public role: Role,
     public problems: string[],
   ) {
-    super(`CompanyOS (${role}) cannot start. ${problems.length === 1 ? 'Fix this' : `Fix these ${problems.length}`}:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    super(`Company in a Box (${role}) cannot start. ${problems.length === 1 ? 'Fix this' : `Fix these ${problems.length}`}:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     this.name = 'PreflightError';
   }
 }
@@ -260,7 +260,7 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
   if (production) {
     need(
       'DATABASE_URL',
-      'In production (NODE_ENV=production) CompanyOS needs a Postgres server: the embedded database can be opened by one process only, and the API, the public edge and the workers are separate processes.',
+      'In production (NODE_ENV=production) Company in a Box needs a Postgres server: the embedded database can be opened by one process only, and the API, the public edge and the workers are separate processes.',
     );
     if (servesApi) {
       const token = get('PIVOT_DASHBOARD_TOKEN');

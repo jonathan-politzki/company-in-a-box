@@ -1,4 +1,4 @@
--- CompanyOS: the open-source "Company-in-a-Box" runtime schema.
+-- Company in a Box: the open-source "Company in a Box" runtime schema.
 -- Synthesizes Pivot's durable state-machine & effects ledger with:
 --   * Drag-and-drop executable Mini-Company Canvas (nodes & wires: Senses -> Signals -> Agents -> Gates -> Hands)
 --   * Paperclip-inspired Agent Org Chart (reports_to_id, per-agent budget_usd/spent_usd, BYO-agent adapters, heartbeats)

@@ -88,8 +88,8 @@ const yamlScalar = (v: string | number | boolean | null): string =>
 /** Render a clean, human-readable YAML manifest (`company.yaml`) with an embedded canonical spec comment/JSON-compatible block. */
 export function renderCompanyYaml(g: CompanyGenome): string {
   return [
-    `# Open-Source Mini-Company Manifest (CompanyOS v1)`,
-    `# Fork & run inside CompanyOS:  pivot company fork <this-folder-or-file>`,
+    `# Open-Source Mini-Company Manifest (Company in a Box v1)`,
+    `# Fork & run inside Company in a Box:  pivot company fork <this-folder-or-file>`,
     `# Run standalone via Docker:    docker compose up -d --build`,
     `schemaVersion: 1`,
     `slug: ${yamlScalar(g.slug)}`,
@@ -324,11 +324,11 @@ export async function exportOpenSourceCompanyRepo(
   write(
     'README.md',
     [
-      `# ${genome.displayName} — Open-Source Company-in-a-Box`,
+      `# ${genome.displayName} — Open-Source Company in a Box`,
       '',
       `> ${genome.tagline}`,
       '',
-      'This repository is a **forkable Open-Source Mini-Company** built on CompanyOS. It contains the full declarative company genome (`company.yaml`), mission (`NORTH_STAR.md`), voice (`STYLE.md`), agent org chart (`agents/*.md`), live site & interactive product (`site/`, `product/`), anonymized conversion benchmarks (`benchmarks.json`), and a standalone Docker stack. **Zero customer PII or credentials are stored in Git.**',
+      'This repository is a **forkable Open-Source Mini-Company** built on Company in a Box. It contains the full declarative company genome (`company.yaml`), mission (`NORTH_STAR.md`), voice (`STYLE.md`), agent org chart (`agents/*.md`), live site & interactive product (`site/`, `product/`), anonymized conversion benchmarks (`benchmarks.json`), and a standalone Docker stack. **Zero customer PII or credentials are stored in Git.**',
       '',
       '## 1. Run Standalone on Any Server (Docker)',
       '',
@@ -338,7 +338,7 @@ export async function exportOpenSourceCompanyRepo(
       '# Live on http://127.0.0.1:3000 (/healthz ready)',
       '```',
       '',
-      '## 2. Fork & Run Inside CompanyOS (Full Multi-Agent GTM, Calendar, Stripe & Swipe Loop)',
+      '## 2. Fork & Run Inside Company in a Box (Full Multi-Agent GTM, Calendar, Stripe & Swipe Loop)',
       '',
       '```sh',
       'npm run pivot -- company fork ./company.yaml --localize "Your City or Niche"',

@@ -1,7 +1,7 @@
 // Sending mailboxes. Every test sends from its own mailbox, on a domain no
 // other active test uses, so what one idea's outreach earns (bounces,
 // complaints) stays on its own domain. The owner's own domains never send.
-// CompanyOS never creates a mailbox: a person adds one in Instantly, warms it,
+// Company in a Box never creates a mailbox: a person adds one in Instantly, warms it,
 // and syncs.
 import { useState } from 'react';
 import { del, post, usePoll } from '../api';
@@ -25,7 +25,7 @@ function MailboxRow({ m, reload }: { m: Mailbox; reload: () => void }) {
     <tr>
       <td>
         <b>{m.email}</b>
-        {m.pauseReason && <div className="cell-error">Paused by CompanyOS: {m.pauseReason}</div>}
+        {m.pauseReason && <div className="cell-error">Paused by Company in a Box: {m.pauseReason}</div>}
         {m.providerStatus && <div className="muted">{m.providerStatus}</div>}
       </td>
       <td>{m.domain}</td>

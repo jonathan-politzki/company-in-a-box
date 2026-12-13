@@ -41,7 +41,7 @@ export const harvestSchema = z.object({
       z.object({
         key: z.string().min(1).describe('A short slug for the problem, e.g. "carrier-check-calls". Reuse a key from already_filed when it is the same problem.'),
         title: z.string().min(1).describe('The problem in under ten words.'),
-        idea: z.string().min(20).describe('The idea as one would drop it into CompanyOS: who has the problem and what a product would do about it. Two or three sentences. No names of people or companies.'),
+        idea: z.string().min(20).describe('The idea as one would drop it into Company in a Box: who has the problem and what a product would do about it. Two or three sentences. No names of people or companies.'),
         mentions: z.array(
           z.object({
             reply: z.string().describe('The id of the reply, e.g. "r3".'),

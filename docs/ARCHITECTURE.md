@@ -1,11 +1,11 @@
-# CompanyOS: systems design
+# Company in a Box: systems design
 
 Read VISION.md for why. This document is how. The four ways a test can start
 are described for a person in [PATHS.md](PATHS.md).
 
 ## One company, many ideas
 
-CompanyOS is one thing: a company that is already running, which you point at an
+Company in a Box is one thing: a company that is already running, which you point at an
 idea. Everything else in this document is a part of that company.
 
 - **A company is a test.** One row in `tests` is one company working on one
@@ -30,7 +30,7 @@ idea. Everything else in this document is a part of that company.
   (`decide()` in `src/gate.ts`), one budget (`tests.spent_usd`, charged
   through `src/os/cost.ts` outside a stage).
 
-**Names.** The product is CompanyOS. `pivot` is the name of its engine's
+**Names.** The product is Company in a Box. `pivot` is the name of its engine's
 command line, and `PIVOT_` is the prefix of its settings; both are kept so
 nothing deployed breaks. `companyos` (the Python package) installs and starts
 it and passes anything else through to `pivot`.
@@ -128,7 +128,7 @@ left between stages.
 
 ## Paths: one machine, four ways in (src/engine.ts, docs/PATHS.md)
 
-CompanyOS automates the go-to-market motion for any product, so any idea, any
+Company in a Box automates the go-to-market motion for any product, so any idea, any
 problem heard from the market and any open-source project can be run as its
 own small company. Each is a test; `tests.kind` says how it started:
 
@@ -201,9 +201,9 @@ the outcome is **unknown** (timeout, or the worker died mid-call):
 - an action that is safe to repeat (a search, a read) is repeated;
 - an action that is not (creating a campaign, adding leads, sending, spending
   credits) is marked **uncertain**, the test stops, and a person checks the
-  provider and resolves it. CompanyOS never guesses about a send.
+  provider and resolves it. Company in a Box never guesses about a send.
 
-The ledger is also the audit log of everything CompanyOS did and the record of
+The ledger is also the audit log of everything Company in a Box did and the record of
 what it spent, per provider and per test.
 
 ## Authority (src/gate.ts)
@@ -234,15 +234,15 @@ One mailbox per test, one test per domain, so the bounces and complaints one
 idea earns land on its own domain and never on another idea's or on the
 owner's own email.
 
-- **Mailboxes come from Instantly.** CompanyOS never creates one. A person adds a
+- **Mailboxes come from Instantly.** Company in a Box never creates one. A person adds a
   mailbox there and warms it; `pivot senders sync` (one read-only call) records
   it in `sending_identities`. It is `ready` only when Instantly says it is
   active and its warm-up score is at least `READY_WARMUP_SCORE` (80);
   otherwise `warming` or `paused`. A sync never overrides `retired` or a pause
-  CompanyOS made itself (`pause_reason`).
+  Company in a Box made itself (`pause_reason`).
 - **Assignment.** `assignSender` gives a test the best ready mailbox whose
   domain is free: no other test holds it, it is not cooling down, it is not
-  protected, and CompanyOS has paused no mailbox on it. A domain no test ever sent
+  protected, and Company in a Box has paused no mailbox on it. A domain no test ever sent
   from is preferred. The outreach stage assigns one when sending is live and
   the send stage does so if the test still has none; a person can assign,
   release or choose one (`pivot senders assign <test> --email ..`).
@@ -268,7 +268,7 @@ owner's own email.
 - **Caps.** Each mailbox has its own daily limit (`daily_limit`, from
   Instantly), reserved under the same lock as the global cap. A slot under the
   cap carries the identity it went from.
-- **Governor.** A trip pauses the test's mailbox in CompanyOS; its whole domain is
+- **Governor.** A trip pauses the test's mailbox in Company in a Box; its whole domain is
   then withheld from every test until a person resumes or retires it.
 
 ## The portfolio (src/portfolio.ts)
@@ -343,7 +343,7 @@ not an outage, and does not count.
 - **Evals.** `npm run eval -- <stage>` runs a playbook over fixed cases with
   the real model and checks the outputs in code, so a playbook change can be
   judged before it ships.
-- **Change control.** CompanyOS proposes playbook changes as approvals; a person
+- **Change control.** Company in a Box proposes playbook changes as approvals; a person
   accepts them. Nothing rewrites its own instructions unreviewed.
 
 ## Operating it
@@ -383,6 +383,6 @@ Stated plainly so nobody assumes otherwise:
   was (`src/calibration.ts`); the correction is not yet applied to its score.
 - Per-workspace provider credentials (keys come from the environment).
 - Buying domains and creating mailboxes (a person adds each in Instantly;
-  CompanyOS assigns one per test from what is there).
+  Company in a Box assigns one per test from what is there).
 - Demo videos, and ads as a second channel.
 - Starting tests from idea candidates by policy (a person starts each one).

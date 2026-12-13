@@ -200,10 +200,10 @@ export function ApprovalItem({ a, live, onDecided, initialChoice='' }: { initial
       {a.playbookChange && (
         <>
           <div className="reason">
-            <span className="fact-label">Why CompanyOS wants this</span>
+            <span className="fact-label">Why Company in a Box wants this</span>
             <p>{a.playbookChange.reason || 'No reason was given.'}</p>
           </div>
-          <p className="muted">File: playbooks/{a.playbookChange.playbook}.md. This is the prompt CompanyOS follows for that stage in every test from now on.</p>
+          <p className="muted">File: playbooks/{a.playbookChange.playbook}.md. This is the prompt Company in a Box follows for that stage in every test from now on.</p>
           <PlaybookDiff before={a.playbookChange.before} after={a.playbookChange.after} />
         </>
       )}
@@ -217,7 +217,7 @@ export function ApprovalItem({ a, live, onDecided, initialChoice='' }: { initial
           </p>
         )}
         <label className="field">
-          <span>Note (optional). If you reject, CompanyOS reads this before redrafting.</span>
+          <span>Note (optional). If you reject, Company in a Box reads this before redrafting.</span>
           <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
         <div className="decide-buttons">
@@ -261,7 +261,7 @@ export function Approvals({ status }: { status: Status | null }) {
     <main className="page">
       <div className={`mode-banner ${live ? 'is-live' : 'is-dry'}`} role="status">
         <strong>{live ? 'Live sending is on' : 'Dry run'}</strong>
-        <span>{live ? 'Approving a batch here sends real email to real people.' : 'Approving a batch here sends nothing. CompanyOS records what it would have sent.'}</span>
+        <span>{live ? 'Approving a batch here sends real email to real people.' : 'Approving a batch here sends nothing. Company in a Box records what it would have sent.'}</span>
       </div>
 
       <div className="section-head">
@@ -269,7 +269,7 @@ export function Approvals({ status }: { status: Status | null }) {
         {data && count > 0 && <p className="tally"><span>{count} waiting</span></p>}
       </div>
       {!data && error && <Problem error={error} />}
-      {data && count === 0 && <Empty title="Nothing is waiting for you">CompanyOS asks here before it emails anyone or changes one of its own playbooks.</Empty>}
+      {data && count === 0 && <Empty title="Nothing is waiting for you">Company in a Box asks here before it emails anyone or changes one of its own playbooks.</Empty>}
       <div className="approvals">{data?.approvals.map((a) => <ApprovalItem key={a.id} a={a} live={live} onDecided={reload} />)}</div>
     </main>
   );

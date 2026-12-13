@@ -1,4 +1,4 @@
-// CompanyOS site. No dependencies. Three small things: copy the setup prompt,
+// Company in a Box site. No dependencies. Three small things: copy the setup prompt,
 // play the product demo in the hero, and type out the terminal transcript.
 (() => {
   'use strict';

@@ -185,7 +185,7 @@ export async function updateMaintainers(repoId: string, maintainers: CardMaintai
   await run('UPDATE capability_cards SET card_json = ?, updated_at = ? WHERE repo_id = ?', JSON.stringify({ ...card, maintainers }), now(), repoId);
 }
 
-/** The idea a candidate is filed with: the card's sell angle, as a sentence a person could drop into CompanyOS. */
+/** The idea a candidate is filed with: the card's sell angle, as a sentence a person could drop into Company in a Box. */
 export function sellAngleIdea(card: Pick<CapabilityCard, 'full_name' | 'sell_angle' | 'summary'>): string {
   const clean = (s: string) => unguess(s).replace(/[.\s]+$/, '');
   const s = card.sell_angle;

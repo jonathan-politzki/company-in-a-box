@@ -173,7 +173,7 @@ test('a run gates every project with reasons, cards and embeds the admitted, sco
   assert.ok(partner, 'the partner route is in the evidence');
   assert.match(partner!.text, /maintained by YC Software \(a GitHub organisation "yc-software"\)/);
   assert.match(partner!.text, /https:\/\/labs.ycombinator.com\//);
-  assert.match(partner!.text, /CompanyOS contacts nobody/);
+  assert.match(partner!.text, /Company in a Box contacts nobody/);
   assert.ok(ev.every((e) => e.url), 'every piece of evidence names its source');
   assert.deepEqual(calls.owners, ['yc-software'], 'the owner profile is read only for a candidate');
   const qmCard = JSON.parse((await one<{ card_json: string }>("SELECT card_json FROM capability_cards c JOIN repos r ON r.id = c.repo_id WHERE r.full_name = 'yc-software/qm'"))!.card_json);

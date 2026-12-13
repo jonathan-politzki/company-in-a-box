@@ -73,7 +73,7 @@ export class ApifySpendCapError extends ApifyAuthError {
 }
 
 export const APIFY_NO_TOKEN =
-  'APIFY_TOKEN is not set, so CompanyOS cannot search for people on Apify. Put an Apify API token in .env (console.apify.com, Settings, API & Integrations) and resume.';
+  'APIFY_TOKEN is not set, so Company in a Box cannot search for people on Apify. Put an Apify API token in .env (console.apify.com, Settings, API & Integrations) and resume.';
 
 // ---------- the day's spend ceiling ----------
 

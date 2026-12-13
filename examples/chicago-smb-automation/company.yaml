@@ -1,5 +1,5 @@
-# Open-Source Mini-Company Manifest (CompanyOS v1)
-# Fork & run inside CompanyOS:  pivot company fork chicago-smb-automation
+# Open-Source Mini-Company Manifest (Company in a Box v1)
+# Fork & run inside Company in a Box:  pivot company fork chicago-smb-automation
 # Localize for another city:    pivot company fork chicago-smb-automation --localize "Austin, TX"
 schemaVersion: 1
 slug: "chicago-smb-automation"

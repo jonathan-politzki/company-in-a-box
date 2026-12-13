@@ -85,7 +85,7 @@ test('a mailbox is ready only when Instantly says active and the warm-up score i
   assert.match(p.providerStatus, /protected/);
 });
 
-test('sync records every mailbox, keeps what CompanyOS decided, and pauses one Instantly no longer lists', async () => {
+test('sync records every mailbox, keeps what Company in a Box decided, and pauses one Instantly no longer lists', async () => {
   const ws = await workspace();
   const d = uniq();
   const list = [account(`a@ready-${d}.test`), account(`b@warm-${d}.test`, { warmupScore: 40 }), account(`C@Off-${d}.test`, { status: 2, statusText: 'paused' }), account(`me@owner-${d}.test`)];
@@ -100,7 +100,7 @@ test('sync records every mailbox, keeps what CompanyOS decided, and pauses one I
   assert.equal(m.get(`me@owner-${d}.test`)!.protected, true);
   assert.deepEqual(instantly.calls.map((c) => c.method), ['listAccounts'], 'one read, nothing changed in Instantly');
 
-  // CompanyOS's own decisions survive a sync; a mailbox that left Instantly is paused.
+  // Company in a Box's own decisions survive a sync; a mailbox that left Instantly is paused.
   await retireIdentity(`a@ready-${d}.test`, 'burned');
   const t = await newTest(ws);
   await assignSender(t.id, { email: `b@warm-${d}.test` }).then((r) => assert.equal(r.ok, false, 'a warming mailbox is not assigned'));
@@ -239,7 +239,7 @@ test('a governor pause on a mailbox keeps its whole domain from every other test
   await releaseSender(t1.id, 'released by a person');
   const r = await assignSender(t2.id);
   assert.equal(r.ok, false, 'the sister mailbox on the same domain is not handed out');
-  // A sync does not lift CompanyOS's pause.
+  // A sync does not lift Company in a Box's pause.
   await syncIdentities({ workspaceId: ws, instantly: fakeInstantly({ accounts: [account(`a@gov-${d}.test`), account(`b@gov-${d}.test`)] }) });
   assert.equal((await listIdentities(ws)).find((i) => i.email === `a@gov-${d}.test`)!.status, 'paused');
 });

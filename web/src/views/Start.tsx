@@ -58,14 +58,14 @@ function DiscoveryForm({ onCreated }: { onCreated: () => void }) {
         value={who}
         onChange={(e) => setWho(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && void submit()}
-        placeholder="Who should CompanyOS ask? A role at a kind of company: heads of operations at US freight brokers."
+        placeholder="Who should Company in a Box ask? A role at a kind of company: heads of operations at US freight brokers."
         rows={3}
       />
-      <p className="idea-count muted">People at work, in the United States, in a role that can be named. CompanyOS narrows a vague answer or stops and says why.</p>
+      <p className="idea-count muted">People at work, in the United States, in a role that can be named. Company in a Box narrows a vague answer or stops and says why.</p>
       {sender.data && <SenderLine profile={sender.data.profile} />}
       <div className="idea-foot">
         <p className="idea-hint">
-          CompanyOS works out two or three questions, finds these people and drafts short emails that ask about their problems. Nothing is emailed until you
+          Company in a Box works out two or three questions, finds these people and drafts short emails that ask about their problems. Nothing is emailed until you
           approve it. The problems they name come back under Ideas.
         </p>
         <button className="btn btn-primary btn-big" type="submit" disabled={!ready}>{action.busy ? 'Starting…' : 'Start asking'}</button>
@@ -176,7 +176,7 @@ function RepoForm({ onCreated }: { onCreated: () => void }) {
       <DeskOnlyToggle on={deskOnly} set={setDeskOnly} id="repo-desk-only" />
       <div className="idea-foot">
         <p className="idea-hint">
-          CompanyOS studies the project, who uses it and who would pay, then runs it like any other test. Outreach says plainly that it is independent of the project
+          Company in a Box studies the project, who uses it and who would pay, then runs it like any other test. Outreach says plainly that it is independent of the project
           and its maintainers. Nothing is emailed until you approve it.
         </p>
         <button className="btn btn-primary btn-big" type="submit" disabled={blocked || action.busy}>

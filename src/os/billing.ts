@@ -227,7 +227,7 @@ export async function renderPublicInvoicePage(token: string): Promise<string | n
         ? '<p class="desc">Payment confirmed. Your onboarding & next steps are underway.</p>'
         : inv.stripe_payment_url
           ? `<a class="btn" href="${escapeHtml(inv.stripe_payment_url)}" rel="noopener noreferrer">Continue to Stripe Checkout →</a>`
-          : '<p class="desc">Connect STRIPE_SECRET_KEY in CompanyOS to activate 1-click card checkout for this invoice.</p>'
+          : '<p class="desc">Connect STRIPE_SECRET_KEY in Company in a Box to activate 1-click card checkout for this invoice.</p>'
     }
   </main>
 </body>

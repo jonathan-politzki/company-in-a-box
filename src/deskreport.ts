@@ -1,4 +1,4 @@
-// The desk check: what CompanyOS can tell the owner about an idea before anything is sent to
+// The desk check: what Company in a Box can tell the owner about an idea before anything is sent to
 // anyone, as one report for the dashboard and the CLI: a verdict derived in code from the desk
 // score and the synthetic panel score, the reasons, the competitors (each with the page it was
 // read on, or marked a guess), the buyer, the panel, and what a real market test must show.

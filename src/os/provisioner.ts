@@ -83,7 +83,7 @@ export function buildCompanyDnsPlan(domain: string, publicEdgeHost?: string): Dn
     }
   }
   return [
-    { type: 'CNAME', name: '@', value: edgeHost, purpose: 'Routes landing page (/), booking (/book), briefs (/briefs) & checkout (/pay) to CompanyOS Public Edge.' },
+    { type: 'CNAME', name: '@', value: edgeHost, purpose: 'Routes landing page (/), booking (/book), briefs (/briefs) & checkout (/pay) to Company in a Box Public Edge.' },
     { type: 'CNAME', name: 'www', value: d, purpose: 'Redirects www traffic to apex.' },
     { type: 'TXT', name: '@', value: 'v=spf1 include:_spf.google.com include:spf.efwd.registrar-servers.com ~all', purpose: 'SPF sender authorization for dedicated company mailbox.' },
     { type: 'TXT', name: `_dmarc.${d}`, value: `v=DMARC1; p=quarantine; rua=mailto:dmarc@${d}; pct=100`, purpose: 'DMARC protection so cold outreach protects sender reputation.' },

@@ -1,4 +1,4 @@
-"""CompanyOS (`company-in-a-box`) — Self-bootstrapping CLI, MCP server launcher & Python SDK."""
+"""Company in a Box (`company-in-a-box`) — Self-bootstrapping CLI, MCP server launcher & Python SDK."""
 
 from .bootstrap import DoctorReport, SetupResult, doctor, ensure_setup
 from .client import CompanyOS, CompanyOSError

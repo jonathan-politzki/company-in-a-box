@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "license": "MIT",
   "type": "module",
-  "description": "Company-in-a-Box (CompanyOS) & autonomous market tester: design, fork, and run autonomous Mini-Companies that build, sell, and book calendar calls.",
+  "description": "Company in a Box & autonomous market tester: design, fork, and run autonomous Mini-Companies that build, sell, and book calendar calls.",
   "keywords": [
     "company-in-a-box",
     "open-source-company",

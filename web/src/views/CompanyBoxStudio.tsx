@@ -624,7 +624,7 @@ export function CompanyBoxStudio({ status: _status }: { status: Status | null })
     <main className="page cbx">
       <header className="cbx-top">
         <div>
-          <h1>Company-in-a-Box Studio</h1>
+          <h1>Company in a Box Studio</h1>
           <p className="lede">
             Drag-and-drop autonomous Mini-Companies — build one cleanly, or run ten in parallel from one Morning Swipe Deck.
           </p>
@@ -714,7 +714,7 @@ export function CompanyBoxStudio({ status: _status }: { status: Status | null })
           }
         >
           <h3>Sloppy Brain-Dump → Multi-Company Spawner</h3>
-          <p className="sub">Paste a raw voice transcript, X thread, or long unordered rant. CompanyOS extracts 1–5 distinct Mini-Companies with custom agents.</p>
+          <p className="sub">Paste a raw voice transcript, X thread, or long unordered rant. Company in a Box extracts 1–5 distinct Mini-Companies with custom agents.</p>
           <textarea rows={6} required value={ideaText} onChange={(e) => setIdeaText(e.target.value)} placeholder="Drop 5,000 words of raw ideas here..." />
           <div><button className="btn btn-primary" type="submit" disabled={action.busy}>{action.busy ? 'Decomposing…' : 'Decompose & Launch Portfolio →'}</button></div>
         </Form>
@@ -950,7 +950,7 @@ export function CompanyBoxStudio({ status: _status }: { status: Status | null })
 
             <div className="cbx-card">
               <h3>Train-by-Doing Apprentice Onboarding (daily &rarr; weekly &rarr; monthly)</h3>
-              <p className="sub">Paste a raw Computer-Use or chat session where you coached a workflow. CompanyOS distills a specialist role with Do/Never rules that starts on daily check-in and graduates automatically after clean runs.</p>
+              <p className="sub">Paste a raw Computer-Use or chat session where you coached a workflow. Company in a Box distills a specialist role with Do/Never rules that starts on daily check-in and graduates automatically after clean runs.</p>
               <Form
                 className="stack"
                 onSubmit={() =>

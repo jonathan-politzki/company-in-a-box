@@ -211,7 +211,7 @@ export function partnerEvidence(repo: Pick<Repo, 'url' | 'full_name'>, m: CardMa
     url: m.profile_url,
     text: (
       `Partner route: ${repo.full_name} is maintained by ${m.name ?? m.owner} (${ownerKind} "${m.owner}"). Public pages: ${where}. ` +
-      `A person may approach them as a go-to-market partner instead of competing; CompanyOS contacts nobody. (Read from ${m.source}.)`
+      `A person may approach them as a go-to-market partner instead of competing; Company in a Box contacts nobody. (Read from ${m.source}.)`
     ).slice(0, 1000),
   };
 }

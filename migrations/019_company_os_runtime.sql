@@ -1,4 +1,4 @@
--- CompanyOS Runtime Primitives:
+-- Company in a Box Runtime Primitives:
 -- 1. Apprentice onboarding & graduated check-in cadence (daily -> weekly -> monthly + auto-demotion)
 -- 2. Peer-to-peer @agent mailbox so specialist channel seats never collide
 -- 3. Runtime Tool Forge metadata (isolated zero-secret child-process tools)

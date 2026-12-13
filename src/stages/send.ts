@@ -427,7 +427,7 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
         const strangers = (await deps.instantly.listLeadStatuses(campaign.id)).filter((l) => ['active', 'paused', 'unknown'].includes(l.state) && !ours.has(l.email));
         if (strangers.length) {
           stopped.push(
-            `the Instantly campaign "${name}" holds ${strangers.length} address${strangers.length === 1 ? '' : 'es'} that CompanyOS has no approved, cleared email for, so it was not switched on. Remove them in Instantly, then resume`,
+            `the Instantly campaign "${name}" holds ${strangers.length} address${strangers.length === 1 ? '' : 'es'} that Company in a Box has no approved, cleared email for, so it was not switched on. Remove them in Instantly, then resume`,
           );
           continue;
         }

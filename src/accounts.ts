@@ -1,4 +1,4 @@
-// Built-in accounts, workspaces, sessions & Google OAuth sign-in for CompanyOS.
+// Built-in accounts, workspaces, sessions & Google OAuth sign-in for Company in a Box.
 // Local use (`npm run serve` on localhost) needs zero registration; hosted or multi-user
 // setups get password & Google sign-in, workspace isolation, role-based access
 // (owner | admin | member | viewer), and session cookies / bearer tokens (`pvs_...`).

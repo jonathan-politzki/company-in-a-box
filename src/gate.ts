@@ -1,4 +1,4 @@
-// The approval gate. Anything that leaves the building (email to strangers, changes to CompanyOS's own
+// The approval gate. Anything that leaves the building (email to strangers, changes to Company in a Box's own
 // playbooks, spending) is held here until it is decided. A decision and what follows from it
 // (cancelling held messages, moving the test on, queueing its next job) commit together.
 
