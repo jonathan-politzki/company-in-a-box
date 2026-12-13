@@ -59,7 +59,7 @@ I am also considering putting my voice agent on calls. Nobody wants to talk to a
 
 That is the idea. This is the system.
 
-::fig system | Everything on it is running today, except the part marked as being built.
+::fig system | Everything on it is running today. The brain is mid-switch: the goals are deployed and about to start, and the harness still runs.
 
 Read it left to right. **Senses** are how it knows the right side of the map: 39 kinds of event, from a sign-up to a competitor's review. **Brain** decides what each one means. Whatever it wants to do outward goes through **Gate**. **Hands** are the bridge: 251 tools and, for anything with no API, a computer. **Memory** keeps every person, every conversation and everything that was done. Under all of it are the **reflexes** that stop it.
 
@@ -67,28 +67,31 @@ Read it left to right. **Senses** are how it knows the right side of the map: 39
 
 The words get used loosely, so here is exactly what happens inside.
 
-**It is one brain. It is not one agent.** And a department is not an agent either.
+**It is one brain. It is not one agent, and it is not one agent per department.**
 
-::fig flow | Work comes in, a skill is picked, and one agent is started for that one job.
+::fig flow | Everything goes into one log. A model reads all of it. A few agents each hold a goal.
 
-Work starts in one of three ways. Something happens, like a sign-up or a reply. The clock says it is time. Or I ask.
+Everything the company sees goes into one log, whole. Every email, call, sign-up, payment, post and reply, and everything the agents themselves did. Nothing is trimmed to an excerpt.
 
-The router looks at what came in and picks a skill for it. A cheap check runs first: is this someone we sell to? If not, it is dropped and costs nothing.
+A cheap model reads every new item, with no sampling, and writes a note when one deserves it.
 
-Then the brain starts one agent for that one job. It is handed four things: the skill, the cards that say who we sell to, the tools it is allowed to call, and what memory holds about the person or company. It starts fresh, does the job and ends. A bigger job can start subagents for parts of it, or use a computer. Whatever it wants to send goes to the gate.
+Then there are a few agents, and each one holds a goal. A goal is a file. It says what to achieve and how success shows up in the log. It does not say how. The agent has every tool, it can start its own subagents, and it can use a computer. Whatever it wants to do outward goes to the gate.
 
 | Word | What it means here |
 |---|---|
-| Skill | A page of instructions for one kind of job. There are 58. |
+| Goal | A file that says what to achieve and how success shows up in the log. Not how. |
+| Agent | A model that holds one goal, with every tool. |
+| Subagent | An agent that another agent starts for part of its work. |
 | Tool | One thing an agent can call. There are 251. |
-| Agent | A model started with one skill and its tools, for one job. It ends when the job does. |
-| Subagent | An agent that another agent starts for part of its job, with a share of its budget. |
-| Role | An agent with a standing job on a schedule, like head of content. |
-| Department | Not an agent. A group of events, skills and tools. |
+| Department | Not an agent. Goals cut across departments. |
 
-So what is Sales? It is the events that matter to sales, the skills written for them and the tools they use. On a busy day that is dozens of small agents, each doing one job. It is not one sales agent.
+So what is Sales? There is no sales agent. One agent's goal is that every reply gets a good answer within minutes. Another's is to move every open conversation toward a sale. Another starts new conversations. Sales is what those goals add up to.
 
-A few jobs are standing roles. Head of content plans the week and reviews it. Chief of staff reads everything and tells me what needs me.
+One agent's goal is to work out what is working. It reads the traces of the others and rewrites the instructions they start from. That is how the system improves itself.
+
+**How it worked until now.** The first version was a router. Each event was matched to one of 58 skills, a page of instructions for one kind of job, and one short-lived agent ran that one job in a box: a cap on tool calls, a dollar budget and no browser. That router is what runs the company today. The next section says why I am replacing it.
+
+::note Where this stands on December 13, 2026. The new brain is deployed and still switched off. It starts in observation mode, where every action waits for my yes. The router keeps running until the new one is proven.
 
 ## Brain and memory
 
@@ -96,11 +99,11 @@ At the core is the brain, its memory, and the fact that it improves itself.
 
 The unglamorous part comes first. The data has to be whole and clean, because everything else sits on it.
 
-That is how it works today. Then there is a choice about how the brain should decide. There are three ways to build it, and I went back and forth.
+There is a choice about how a brain decides. There are three ways to build it, and I went back and forth.
 
 ::fig spectrum | The question is how much the model decides, and how much you decided for it in advance.
 
-I built the harness first. An event routes to a skill. Each job runs as one boxed session with a tool-call cap, a dollar budget and no browser. It works, and it runs 90 scheduled jobs.
+I built the harness first. That is the router. An event routes to a skill. Each job runs as one boxed session with a tool-call cap, a dollar budget and no browser. It works, and it runs 90 scheduled jobs.
 
 ::stats December 1 to December 13, 2026. Counted from the repository.
 31,000 | 82,000 | lines of engine code
@@ -111,9 +114,9 @@ I built the harness first. An event routes to a skill. Each job runs as one boxe
 
 I used to read those numbers as progress. Now I read the first one as the problem. Every new kind of work was a new module. **The model was never what held it back. My rules were.**
 
-So I am rebuilding the middle. Everything the company sees goes into one log, whole. A cheap model reads every item, with no sampling. Then there are fewer agents that live longer: one per goal, each with every tool, starting its own subagents. A goal says what to achieve and how success shows up in the log. It does not say how.
+So this is what we are switching to: the one log, the reader and the goals described above. Fewer agents that live longer, in place of a rule for every case.
 
-::fig brain | Brain, from the drawing above. The harness is the top lane. The goals are the lane under it.
+::fig brain | Brain, from the drawing above. The goals are the top lane. The harness, which ran everything until now, is the lane under it.
 
 ```md file="core/house/goals/replies.md" label="A goal file"
 # Goal: replies
@@ -130,8 +133,6 @@ Every person who writes to Jean gets a good answer within minutes, in the owner'
 ```
 
 The principle is the bitter lesson from AI research. Hand the model as much of the deciding as you can, and write as few rules as you can. **Then when the models get better, your company gets better.**
-
-::note Where this stands on December 13, 2026. This rebuild is on a branch. Its tests pass on invented records. It has not yet run on live data, and the old jobs keep running beside it until it has.
 
 ## Computer use
 
@@ -221,7 +222,7 @@ companyos up --auto
 
 | The idea | In Jean's engine | In Company in a Box |
 |---|---|---|
-| Models read everything, agents get goals | The rebuild, on a branch | `src/house/` |
+| Models read everything, agents get goals | The new brain | `src/house/` |
 | Hands for anything with no API | Desktops on the server | A computer-use seat, `src/house/computer-seat.ts` |
 | No outside action happens twice | A draft is claimed before it sends | The effects ledger, `src/core/effects.ts` |
 | Nothing leaves without authority | Gate | One approval rule, `src/core/gate.ts` |
@@ -257,5 +258,5 @@ The code under each drop-down marked `core/` is from Jean's private repository a
 
 The counts compare the last commit before noon on December 1 with the main branch on December 13. Lines of engine code are every `.mjs` file under `core/`, tests included. Tools are counted by the engine's own `tools` command.
 
-The voice agent on sales calls is an idea, not something running. The rebuild of the brain is on a branch and has not run on live data.
+The voice agent on sales calls is an idea, not something running. The new brain was deployed on December 13, 2026 and had not been switched on when this was written.
 ::end
