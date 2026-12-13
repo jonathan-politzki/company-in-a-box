@@ -3,13 +3,13 @@
 // and the sender profile. Everything other modules provide is a fake here.
 import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { config } from './config';
-import { all, closeDb, count, insert, newId, now, one, run } from './db';
-import { fileCandidate } from './ideas';
+import { config } from './core/config';
+import { all, closeDb, count, insert, newId, now, one, run } from './core/db';
+import { fileCandidate } from './portfolio/ideas';
 import { ApiError, cleanSenderProfile, deps, deskReportView, parseRepoRef, type RepoQuery } from './server';
 import { call, code, post, REMOTE, tokenFor, wipe } from './server/testkit';
-import type { SenderProfile } from './sender';
-import type { IdeaCandidate, Repo, Test } from './types';
+import type { SenderProfile } from './sending/sender';
+import type { IdeaCandidate, Repo, Test } from './core/types';
 
 assert.equal(config.isTest, true, 'run with PIVOT_ENV=test');
 
@@ -242,7 +242,7 @@ describe('the synthetic panel and the desk report', () => {
     const laterAt = new Date(Date.now() + 1000).toISOString();
     await insert('research_notes', { ...note, id: newId('n'), claim: 'Probably others.', source_url: null, source_title: null, confidence: 'guess', created_at: laterAt });
     deskReport = async () => {
-      throw new ApiError(501, 'This part of Company in a Box is not built yet (src/deskreport.ts is missing).');
+      throw new ApiError(501, 'This part of Company in a Box is not built yet (src/market/deskreport.ts is missing).');
     };
     const res = await call(`/api/tests/${t.slug}/desk`);
     assert.equal(res.status, 200);

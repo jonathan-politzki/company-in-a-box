@@ -4,12 +4,12 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { now, one, run } from '../db';
-import { loadPlaybook, playbookHash, type CostSink, type generateJson as GenerateJson } from '../llm';
+import { now, one, run } from '../core/db';
+import { loadPlaybook, playbookHash, type CostSink, type generateJson as GenerateJson } from '../model/llm';
 import { repoFacts } from '../repos/store';
 import { squash as flat, topicsOf } from '../repos/util';
 import type { GithubOwner } from '../tools/github';
-import type { Repo } from '../types';
+import type { Repo } from '../core/types';
 
 export const DEPLOY_KINDS = ['self_host', 'library', 'cli', 'saas_like', 'desktop', 'extension'] as const;
 export type DeployKind = (typeof DEPLOY_KINDS)[number];

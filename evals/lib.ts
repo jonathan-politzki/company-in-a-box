@@ -11,10 +11,10 @@ process.env.PIVOT_DATA_DIR = scratch;
 process.env.DATABASE_URL = '';
 if (process.env.PIVOT_ENV === 'test') throw new Error('Evals call the real model; do not run them with PIVOT_ENV=test');
 
-const { all, closeDb } = await import('../src/db');
-export const { config } = await import('../src/config');
-export const { generateJson, loadPlaybook, playbookHash } = await import('../src/llm');
-export const { pool } = await import('../src/panel');
+const { all, closeDb } = await import('../src/core/db');
+export const { config } = await import('../src/core/config');
+export const { generateJson, loadPlaybook, playbookHash } = await import('../src/model/llm');
+export const { pool } = await import('../src/market/panel');
 
 export type Model = 'smart' | 'fast';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { closeDb } from '../db';
-import { CircuitOpenError, breakerOpenUntil } from '../http';
+import { closeDb } from '../core/db';
+import { CircuitOpenError, breakerOpenUntil } from '../core/http';
 import { EXA_PROVIDER, makeExa, normalizeUrl, readLog, readPageTool, wasRead, webSearchTool, type ExaClient, type ExaResponse } from './exa';
 import { fakeFetch, sink, useProviders } from './testkit';
 

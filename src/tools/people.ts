@@ -7,9 +7,9 @@
 // Apify's email is held aside with the prospect (prospects.raw_json under `person`, not prospects.email) and handed over by
 // revealEmail. A prospect's email comes from the provider that found it (prospects.source): its id means nothing elsewhere.
 
-import { effect } from '../effects';
-import { log } from '../log';
-import type { Icp, Prospect, StageContext } from '../types';
+import { effect } from '../core/effects';
+import { log } from '../core/log';
+import type { Icp, Prospect, StageContext } from '../core/types';
 import { APIFY_NO_TOKEN, APIFY_PAGE_SIZE, ApifyAuthError, apify as defaultApify, icpToInput as apifyInput, isVerifiedStatus, type ApifyClient } from './apify';
 import { APOLLO_NO_KEY, ApolloAuthError, apollo as defaultApollo, apolloCreditUsd, icpToFilter as apolloFilter, type ApolloClient } from './apollo';
 import { CRUSTDATA_MAX_PER_PAGE, CRUSTDATA_NO_KEY, CrustdataAuthError, crustdata as defaultCrustdata, crustdataCreditUsd, icpToFilter as crustdataFilter, type CrustdataClient } from './crustdata';

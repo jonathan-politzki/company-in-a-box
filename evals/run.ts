@@ -14,7 +14,7 @@ import { type CaseResult, type Check, check, config, costByModel, exitWith, gene
 const hyp = await import('../src/stages/hypothesize');
 const scr = await import('../src/stages/screen');
 const lrn = await import('../src/stages/learn');
-const pnl = await import('../src/panel');
+const pnl = await import('../src/market/panel');
 
 type Stage = 'hypothesize' | 'screen' | 'panel' | 'learn';
 const STAGES: Stage[] = ['hypothesize', 'screen', 'panel', 'learn'];

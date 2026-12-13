@@ -2,8 +2,8 @@
 // stages and the desk report. Not a test file itself.
 
 import assert from 'node:assert/strict';
-import { getActiveHypothesis, getTest, insert, newId, now } from '../db';
-import type { StageContext, Test } from '../types';
+import { getActiveHypothesis, getTest, insert, newId, now } from '../core/db';
+import type { StageContext, Test } from '../core/types';
 import { insertHypothesis, type HypothesisDraft } from './hypothesize';
 
 export const IDEA = 'Scheduling software for mobile dog groomers';

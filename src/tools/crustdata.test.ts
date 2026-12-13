@@ -1,8 +1,8 @@
 import { after, test } from 'node:test';
-import { closeDb } from '../db';
+import { closeDb } from '../core/db';
 import assert from 'node:assert/strict';
-import { isDefiniteFailure } from '../effects';
-import { HttpError, resetBreaker } from '../http';
+import { isDefiniteFailure } from '../core/effects';
+import { HttpError, resetBreaker } from '../core/http';
 import { CRUSTDATA_MAX_PER_PAGE, CrustdataAuthError, icpToFilter, makeCrustdata, pickEmail, toPerson } from './crustdata';
 import { fakeFetch, ICP, timeout, useProviders } from './testkit';
 

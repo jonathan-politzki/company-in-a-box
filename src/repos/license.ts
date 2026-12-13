@@ -2,7 +2,7 @@
 // product or service built on the code are "permissive"; any other licence is "restricted" and read by a person.
 // A sorting rule, not legal advice.
 
-import type { LicenseClass } from '../types';
+import type { LicenseClass } from '../core/types';
 
 /** SPDX ids, lower case, that allow commercial use, hosting and closed changes (MPL: see below). */
 const PERMISSIVE = new Set(['mit', 'mit-0', 'apache-2.0', 'bsd-2-clause', 'bsd-3-clause', 'isc', '0bsd', 'unlicense', 'mpl-2.0']);

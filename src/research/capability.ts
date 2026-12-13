@@ -4,7 +4,7 @@
 // the building-blocks line then uses find_open_source alone.
 
 import { findCapabilityTool } from '../capabilities/tool';
-import type { AgentTool, CostSink } from '../llm';
+import type { AgentTool, CostSink } from '../model/llm';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 
 /** Replaceable in tests. */

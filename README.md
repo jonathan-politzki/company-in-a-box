@@ -117,12 +117,12 @@ companyos fork chicago-smb-automation --localize "Austin, TX Commercial HVAC"
 | Guide | Covers |
 | --- | --- |
 | [`NORTH_STAR.md`](NORTH_STAR.md) | Core thesis and system invariants |
-| [`VISION.md`](VISION.md) | Why disposable, forkable mini-companies matter |
+| [`docs/VISION.md`](docs/VISION.md) | Why disposable, forkable mini-companies matter |
 | [`docs/PATHS.md`](docs/PATHS.md) | Every entry path (brain dump, population funnel, OSS repo, fork) |
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | Full CLI, Python SDK, model providers, phone & MCP reference |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Database, queue, effects ledger & public edge internals |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Single-VM Docker + Caddy, Railway, and Postgres deployment |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing to Company in a Box or publishing `company.yaml` templates |
+| [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) | Contributing to Company in a Box or publishing `company.yaml` templates |
 
 ## License
 

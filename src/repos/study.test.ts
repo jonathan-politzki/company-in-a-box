@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, getTest, insert, newId, now } from '../db';
-import type { AgentTool } from '../llm';
+import { all, closeDb, getTest, insert, newId, now } from '../core/db';
+import type { AgentTool } from '../model/llm';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import { GithubRateLimitError, type GithubClient, type GithubRepo } from '../tools/github';
-import type { Hypothesis, ResearchNote, StageContext, Test } from '../types';
+import type { Hypothesis, ResearchNote, StageContext, Test } from '../core/types';
 import { ghRepo } from '../capabilities/testkit';
 import { getRepo, reposOfTest, upsertRepo } from './store';
 import { makeStudyRepo } from './study';

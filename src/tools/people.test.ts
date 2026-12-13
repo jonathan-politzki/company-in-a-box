@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb } from '../db';
-import { UncertainEffectError, type EffectRow } from '../effects';
+import { all, closeDb } from '../core/db';
+import { UncertainEffectError, type EffectRow } from '../core/effects';
 import { apolloPerson, ctxFor, fakeApollo, httpLike, ICP, seedProspects, seedTest } from '../stages/outbound-testkit';
 import { ApifyAuthError, ApifySpendCapError, type ApifyClient, type ApifyPerson, type ApifySearchResult } from './apify';
 import { ApolloAuthError } from './apollo';

@@ -1,7 +1,7 @@
 // The dashboard's view of the API: the fields it reads. Row types come from the server's own types.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Memo } from '../../src/memo';
-import type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant } from '../../src/types';
+import type { Memo } from '../../src/market/memo';
+import type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant } from '../../src/core/types';
 
 export type { Approval, Hypothesis, Learning, Message, Prospect, ResearchNote, Run, Test, Variant };
 
@@ -297,7 +297,7 @@ export interface SystemReport {
 }
 
 export interface BatchMessage {
-  source?: import('../../src/explorations').Source;
+  source?: import('../../src/company/runs/explorations').Source;
   id: string;
   subject: string | null;
   body: string;
@@ -317,7 +317,7 @@ export type ApprovalDetail = Omit<Approval, 'payload_json'> & {
     /** What the test holds now. */
     senderNow: string | null;
   } | null;
-  spend?: import('../../src/studies').SpendPayload;
+  spend?: import('../../src/market/studies').SpendPayload;
   playbookChange: { playbook: string; reason: string; before: string; after: string } | null;
 };
 

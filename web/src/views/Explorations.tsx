@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { post, usePoll } from '../api';
 import { Form, Problem, useAction } from '../ui';
-import type { explorationList } from '../../../src/explorations';
+import type { explorationList } from '../../../src/company/runs/explorations';
 
 type Item = Awaited<ReturnType<typeof explorationList>>[number];
 

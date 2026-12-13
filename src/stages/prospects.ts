@@ -8,13 +8,13 @@
 // needs, leaves out the people it already has, and records what the search cost. A missing or refused key is a
 // setting for a person to fix: the test pauses with the reason instead of failing three times.
 
-import { all, count, insertIfAbsent, isSuppressed, newId, now } from '../db';
-import { checkFit, fitSentence, type FitResult } from '../fit';
-import { generateJson } from '../llm';
+import { all, count, insertIfAbsent, isSuppressed, newId, now } from '../core/db';
+import { checkFit, fitSentence, type FitResult } from '../market/fit';
+import { generateJson } from '../model/llm';
 import type { ApolloClient } from '../tools/apollo';
 import { makeCrustdata } from '../tools/crustdata';
 import { isPeopleAuthError, makePeople, people as defaultPeople, type FoundPerson, type PeopleSource } from '../tools/people';
-import type { Prospect, StageFn } from '../types';
+import type { Prospect, StageFn } from '../core/types';
 
 type RelaxLevel = 0 | 1 | 2;
 
@@ -29,7 +29,7 @@ export interface ProspectsDeps {
   maxPages: number;
   /** With this many prospects waiting, the search is not widened beyond the full ICP. */
   enough: number;
-  /** Judges each person found against the customer profile (src/fit.ts). */
+  /** Judges each person found against the customer profile (src/market/fit.ts). */
   generateJson: typeof generateJson;
   /** How many times to search again when the fit check leaves fewer than `enough` waiting. */
   rounds: number;

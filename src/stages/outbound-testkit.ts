@@ -1,14 +1,14 @@
 // Fakes and seed data shared by the prospecting, outreach, send and signal tests. Nothing here reaches a real service.
 
-import { config } from '../config';
-import { all, getActiveHypothesis, getTest, insert, newId, now, one } from '../db';
-import { decide, pendingApprovals } from '../gate';
-import type { OutboundSettings } from '../guards';
-import type { generateJson } from '../llm';
+import { config } from '../core/config';
+import { all, getActiveHypothesis, getTest, insert, newId, now, one } from '../core/db';
+import { decide, pendingApprovals } from '../core/gate';
+import type { OutboundSettings } from '../core/guards';
+import type { generateJson } from '../model/llm';
 import type { ApolloClient, ApolloPerson, RevealRequest, RevealedPerson } from '../tools/apollo';
 import type { CampaignSpec, InstantlyAccount, InstantlyCampaign, InstantlyClient, InstantlyLead, InstantlyLeadStatus, InstantlyReply, LeadState } from '../tools/instantly';
 import { makeOutreach } from './outreach';
-import type { Approval, Hypothesis, Icp, Message, Page, Prospect, StageContext, Test } from '../types';
+import type { Approval, Hypothesis, Icp, Message, Page, Prospect, StageContext, Test } from '../core/types';
 
 export const ADDRESS = '548 Market St PMB 12345, San Francisco, CA 94104';
 
@@ -108,7 +108,7 @@ export async function seedProspects(test: Test, hypothesis: Hypothesis, count: n
 
 export const prospectRow = async (id: string) => (await one<Prospect>('SELECT * FROM prospects WHERE id = ?', id))!;
 
-/** An error shaped like the ones src/http.ts raises. `definite`: the provider refused, so nothing happened. */
+/** An error shaped like the ones src/core/http.ts raises. `definite`: the provider refused, so nothing happened. */
 export const httpLike = (message: string, definite: boolean, status = definite ? 422 : 0): Error => Object.assign(new Error(message), { definite, status });
 
 export interface FakeApollo extends ApolloClient {

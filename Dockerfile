@@ -13,7 +13,7 @@
 ARG NODE_VERSION=22
 
 # ---- the dashboard UI ------------------------------------------------------
-# The UI imports the server's row types (src/types.ts) and its build config is
+# The UI imports the server's row types (src/core/types.ts) and its build config is
 # typed against the root's @types/node, so it is built inside the whole tree
 # with the root's dependencies installed, as on a developer's machine.
 FROM node:${NODE_VERSION}-bookworm-slim AS web

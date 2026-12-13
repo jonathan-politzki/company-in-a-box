@@ -1,7 +1,7 @@
 -- State the public edge shares between its processes. Nothing here holds a raw
 -- network address or an email address: keys are salted hashes.
 
--- Fixed-window counters (src/ratelimit.ts). One row per bucket, key and window.
+-- Fixed-window counters (src/core/ratelimit.ts). One row per bucket, key and window.
 CREATE TABLE rate_limits (
   bucket TEXT NOT NULL,                       -- what is limited, e.g. signup, webhook
   key TEXT NOT NULL,                          -- sha256 of who is limited

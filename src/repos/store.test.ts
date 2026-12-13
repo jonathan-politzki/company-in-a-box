@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, insert, newId, now, one } from '../db';
+import { all, closeDb, insert, newId, now, one } from '../core/db';
 import { GithubRateLimitError, type GithubClient, type GithubRepo } from '../tools/github';
-import type { IdeaCandidate, Repo } from '../types';
+import type { IdeaCandidate, Repo } from '../core/types';
 import { ghRepo } from '../capabilities/testkit';
 import { addRepo, attachRepo, dismissRepo, getRepo, listRepos, reposOfTest, starsPerDay, upsertRepo } from './store';
 

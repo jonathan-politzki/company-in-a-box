@@ -10,10 +10,10 @@
 // (401, 402, 403, 404, a rejected input, the day's ceiling) raises ApifyAuthError, which stages turn into a pause.
 
 import { createHash } from 'node:crypto';
-import { one, run, now as nowIso } from '../db';
-import { effect } from '../effects';
-import { CircuitOpenError, HttpError, request } from '../http';
-import type { Icp } from '../types';
+import { one, run, now as nowIso } from '../core/db';
+import { effect } from '../core/effects';
+import { CircuitOpenError, HttpError, request } from '../core/http';
+import type { Icp } from '../core/types';
 import { arr, bareDomain, EMAIL, FREE_MAIL, icpCountries, icpSeniorities, icpSizes, icpTags, icpTitles, ProviderAuthError, str, type PersonFields, type RelaxLevel } from './shared';
 
 export const APIFY_BASE = 'https://api.apify.com/v2';

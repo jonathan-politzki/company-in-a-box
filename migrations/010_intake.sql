@@ -1,6 +1,6 @@
 -- Drop anything in: a test can start from more than a sentence. A person may drop a
 -- long, unordered note, links to things they saw, or both. Before research, Pivot reads
--- the links and restates the idea in a few sentences (src/intake.ts).
+-- the links and restates the idea in a few sentences (src/market/intake.ts).
 
 -- What the person dropped, exactly as given. NULL when it was already a short idea with no links.
 ALTER TABLE tests ADD COLUMN dropped TEXT;

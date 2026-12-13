@@ -1,14 +1,14 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, count, one, run, suppress } from '../db';
-import { EffectInFlightError, UncertainEffectError, resolveEffect } from '../effects';
-import { decide, pendingApprovals } from '../gate';
-import { OPT_OUT } from '../guards';
-import { trackedUrl } from '../links';
-import { batchClass, type BatchPayload } from '../policy';
+import { all, closeDb, count, one, run, suppress } from '../core/db';
+import { EffectInFlightError, UncertainEffectError, resolveEffect } from '../core/effects';
+import { decide, pendingApprovals } from '../core/gate';
+import { OPT_OUT } from '../core/guards';
+import { trackedUrl } from '../market/links';
+import { batchClass, type BatchPayload } from '../core/policy';
 import { ApolloAuthError } from '../tools/apollo';
-import type { SenderProfile } from '../sender';
-import type { Approval, Message, Test, Variant } from '../types';
+import type { SenderProfile } from '../sending/sender';
+import type { Approval, Message, Test, Variant } from '../core/types';
 import { makeOutreach, senderProblems } from './outreach';
 import { ADDRESS, SETTINGS, ctxFor, fakeApollo, fakeGenerate, goodDrafts, httpLike, prospectRow, seedPage, seedProspects, seedTest, type FakeGenerate } from './outbound-testkit';
 

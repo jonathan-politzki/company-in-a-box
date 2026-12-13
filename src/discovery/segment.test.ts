@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now } from '../db';
-import { KIND_STAGES } from '../engine';
+import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now } from '../core/db';
+import { KIND_STAGES } from '../core/engine';
 import { fakeGenerate } from '../stages/outbound-testkit';
-import type { HypothesisRow, StageContext, Test } from '../types';
+import type { HypothesisRow, StageContext, Test } from '../core/types';
 import { HARVEST_MIN_REPLIES, HARVEST_MIN_SENT } from './harvest';
 import { DISCOVERY_DESK_SCORE, DISCOVERY_OFFER, makeSegment, segment, type SegmentDraft } from './segment';
 

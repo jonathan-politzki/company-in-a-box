@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { closeDb } from '../db';
-import { resetBreaker } from '../http';
+import { closeDb } from '../core/db';
+import { resetBreaker } from '../core/http';
 import { JEAN_PROVIDER, JeanCreditError, apiBase, jeanConfigProblem, makeJean, resultsSource, type JeanDesign } from './jean';
 import { fakeFetch, useProviders } from './testkit';
 

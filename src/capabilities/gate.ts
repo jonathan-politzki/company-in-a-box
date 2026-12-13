@@ -3,7 +3,7 @@
 // growth. Every check is recorded with its reason. A restricted licence is admitted and marked; no licence is
 // refused; something that could not be read is "unknown", never a refusal on its own.
 
-import type { LicenseClass } from '../types';
+import type { LicenseClass } from '../core/types';
 
 export const GATE = {
   /** Fewer stars than this is not yet proven adoption. */

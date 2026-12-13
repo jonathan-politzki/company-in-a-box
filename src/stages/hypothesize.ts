@@ -13,16 +13,16 @@
 // Safe to repeat: with an active hypothesis, an earlier attempt committed it and nothing is
 // written. The database allows one active hypothesis per test.
 
-import { fromTheOwner } from '../intake';
+import { fromTheOwner } from '../market/intake';
 import { z } from 'zod';
-import { all, getActiveHypothesis, getTest, insert, newId, now, one, tx } from '../db';
-import { generateJson } from '../llm';
-import { learningsOfTest } from '../memory';
+import { all, getActiveHypothesis, getTest, insert, newId, now, one, tx } from '../core/db';
+import { generateJson } from '../model/llm';
+import { learningsOfTest } from '../model/memory';
 import { licenseRequirements } from '../repos/license';
 import { repoFacts } from '../repos/store';
 import { latestBrief, type ResearchBrief } from '../research/brief';
 import { insightsForTest, type InsightForModel } from '../research/insights';
-import type { Hypothesis, HypothesisRow, Icp, Learning, PitchAngle, Repo, ResearchNote, StageFn, Test } from '../types';
+import type { Hypothesis, HypothesisRow, Icp, Learning, PitchAngle, Repo, ResearchNote, StageFn, Test } from '../core/types';
 
 /** The newest notes are kept when there are more: a brief cites the notes of its own pass. */
 const MAX_NOTES = 120;
@@ -230,7 +230,7 @@ export function hypothesizeInput(opts: {
   brief?: BriefLike | null;
   /** What the portfolio brain found that matters to this test. */
   insights?: InsightForModel[];
-  /** Set when the idea came with a long note or links (fromTheOwner in src/intake.ts). */
+  /** Set when the idea came with a long note or links (fromTheOwner in src/market/intake.ts). */
   fromOwner?: ReturnType<typeof fromTheOwner>;
   /** Set when a person took the memo's advice to reshape: what the memo of the hypothesis before said. */
   reshape?: { headline: string; why: string; strongest_version: { customer: string; offer: string; why_this_one: string }; next_step: { do: string } } | null;

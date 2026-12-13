@@ -1,6 +1,6 @@
 -- Sending identities: every test sends from its own mailbox, on a domain no
 -- other active test uses, so the bounces and complaints one idea earns cannot
--- hurt another idea or the owner's own email. See src/senders.ts.
+-- hurt another idea or the owner's own email. See src/sending/senders.ts.
 
 -- A mailbox Pivot may send from. Pulled from the sending provider by
 -- `pivot senders sync`; Pivot never creates one.

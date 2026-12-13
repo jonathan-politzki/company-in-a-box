@@ -1,11 +1,11 @@
 -- Research studies: a hypothesis put in front of people from the target
 -- segment through Jean (an AI interviewer talks with each one, and Jean codes
--- the answers into themes with exact quotes). See src/studies.ts.
+-- the answers into themes with exact quotes). See src/market/studies.ts.
 --
 -- What comes back is kept in its own tables, each row labelled real (people
 -- Jean recruited or who used the link) or synthetic (Jean's synthetic
 -- respondents). None of it is a message or an event, so none of it reaches
--- src/metrics.ts, signal_score, takeoff or a verdict.
+-- src/market/metrics.ts, signal_score, takeoff or a verdict.
 --
 -- Launching a study with recruitment spends the workspace's Jean credit. It
 -- waits for an approval of kind 'spend' (approvals.kind is text, no CHECK), and

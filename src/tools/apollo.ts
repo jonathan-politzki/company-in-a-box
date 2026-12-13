@@ -5,8 +5,8 @@
 // The search is a read and is retried; a reveal spends credits, is never repeated here, and the caller wraps it in effect()
 // (revealEmail in src/tools/people.ts, which stages use instead of this file).
 
-import { config } from '../config';
-import type { Icp } from '../types';
+import { config } from '../core/config';
+import type { Icp } from '../core/types';
 import { bareDomain, arr, call, creditUsdFrom, icpCountries, icpSeniorities, icpSizes, icpTags, icpTitles, ProviderAuthError, str, type PersonFields, type RelaxLevel } from './shared';
 
 export const APOLLO_BASE = 'https://api.apollo.io/api/v1';

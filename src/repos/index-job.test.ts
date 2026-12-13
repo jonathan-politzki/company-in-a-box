@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
-import { all, closeDb, count, one, run } from '../db';
-import { claim, enqueue, type Job } from '../jobs';
-import { listCandidates } from '../ideas';
-import { setClientForTests } from '../llm';
+import { all, closeDb, count, one, run } from '../core/db';
+import { claim, enqueue, type Job } from '../core/jobs';
+import { listCandidates } from '../portfolio/ideas';
+import { setClientForTests } from '../model/llm';
 import { GithubRateLimitError, type GithubIndexClient, type GithubOwner, type GithubRepo } from '../tools/github';
-import type { CandidateEvidence } from '../types';
+import type { CandidateEvidence } from '../core/types';
 import type { CardDraft } from '../capabilities/card';
 import { searchCapabilities } from '../capabilities/search';
 import { fakeEmbedder as embedderOf, ghRepo } from '../capabilities/testkit';

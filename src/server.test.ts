@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureWorkspace } from './auth';
-import { config } from './config';
-import { sendingStopped } from './control';
-import { all, closeDb, count, insert, newId, now, one, run } from './db';
-import { requestApproval } from './gate';
-import { savePlaybookVersion } from './playbooks';
+import { ensureWorkspace } from './access/auth';
+import { config } from './core/config';
+import { sendingStopped } from './core/control';
+import { all, closeDb, count, insert, newId, now, one, run } from './core/db';
+import { requestApproval } from './core/gate';
+import { savePlaybookVersion } from './model/playbooks';
 import { cleanHostname, createApp, createPublicEdgeApp, deps, explainSignal, MAX_BULK_IDEAS } from './server';
 import { app, BROWSER, call, code, fields, from, post, REMOTE, tokenFor, wipe } from './server/testkit';
-import type { Message } from './types';
+import type { Message } from './core/types';
 
 assert.equal(config.isTest, true, 'run with PIVOT_ENV=test');
 

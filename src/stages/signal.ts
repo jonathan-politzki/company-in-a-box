@@ -1,18 +1,18 @@
 // Collect what came back: replies, bounces and unsubscribes from this test's Instantly campaigns. Everything read
-// here goes in through ingestInbound() in src/replies.ts, the same door a webhook uses, so an event is stored once
+// here goes in through ingestInbound() in src/market/replies.ts, the same door a webhook uses, so an event is stored once
 // however often it is read or delivered. A safety governor pauses the test when bounces or opt-outs say the
 // outreach is doing harm, and pauses the test's own mailbox with it, so the damage stays on the one domain that
 // earned it. Safe to run again at any point: reading changes nothing outside, storing is idempotent, and pausing
 // a campaign goes through the effects ledger.
 
-import { count, one } from '../db';
-import { effect } from '../effects';
-import { GOVERNOR_SUMMARY, governorTrips, outboundSettings, type OutboundSettings } from '../guards';
-import { generateJson as defaultGenerateJson } from '../llm';
-import { ingestInbound } from '../replies';
-import { pauseIdentityOfTest } from '../senders';
+import { count, one } from '../core/db';
+import { effect } from '../core/effects';
+import { GOVERNOR_SUMMARY, governorTrips, outboundSettings, type OutboundSettings } from '../core/guards';
+import { generateJson as defaultGenerateJson } from '../model/llm';
+import { ingestInbound } from '../market/replies';
+import { pauseIdentityOfTest } from '../sending/senders';
 import { InstantlyAuthError, instantly as defaultInstantly, type InstantlyClient } from '../tools/instantly';
-import type { ReplyClass, StageFn } from '../types';
+import type { ReplyClass, StageFn } from '../core/types';
 import { campaignIdsOf } from './send';
 
 export interface SignalDeps {

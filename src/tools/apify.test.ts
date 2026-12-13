@@ -1,8 +1,8 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb } from '../db';
-import { UncertainEffectError, isDefiniteFailure, type EffectRow } from '../effects';
-import type { Icp } from '../types';
+import { all, closeDb } from '../core/db';
+import { UncertainEffectError, isDefiniteFailure, type EffectRow } from '../core/effects';
+import type { Icp } from '../core/types';
 import { APIFY_PAGE_SIZE, APIFY_PEOPLE_ACTOR, ApifyAuthError, ApifySpendCapError, apifyMaxUsdPerDay, apifySpentUsd, countKey, icpToInput, makeApify, reserveApifySpend, searchKey, toPerson } from './apify';
 import { fakeFetch, ICP as BASE, timeout, useProviders, type Answer, type Seen } from './testkit';
 

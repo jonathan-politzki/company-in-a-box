@@ -1,10 +1,10 @@
-// What the portfolio brain (src/portfolio-brain.ts) found across tests, as a stage sees it: the
+// What the portfolio brain (src/portfolio/portfolio-brain.ts) found across tests, as a stage sees it: the
 // insights of the newest memo that matter to one test, bounded, each labelled with the tests it
 // came from and the kind of evidence it rests on. A synthetic one always says it is not market
 // evidence. Read-only, and apart from the brain so a stage need not load what writes them.
 
-import { all, one } from '../db';
-import type { Test } from '../types';
+import { all, one } from '../core/db';
+import type { Test } from '../core/types';
 
 export type InsightBasis = 'real' | 'desk' | 'synthetic';
 export type InsightKind = 'segment' | 'competitor' | 'angle' | 'duplicate' | 'next_test';

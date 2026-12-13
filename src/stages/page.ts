@@ -1,5 +1,5 @@
 // Page: write the landing page for the active hypothesis. The model writes copy as structured
-// data; src/page-template.ts renders it.
+// data; src/market/page-template.ts renders it.
 //
 // Safe to repeat: with a page for the active hypothesis that is not retired, nothing is done.
 // The model is called before any write, never inside a transaction. Then one transaction,
@@ -12,12 +12,12 @@
 // sentence; the product may not carry the project's name, and the template has no images.
 
 import { z } from 'zod';
-import { config } from '../config';
-import { all, insertIfAbsent, newId, now, one, run, tx } from '../db';
-import { generateJson } from '../llm';
-import { pageUrl } from '../links';
-import { builtOnDisclosure, escapeHtml, renderPage, type PageCopy } from '../page-template';
-import type { Page, Repo, ResearchNote, StageFn } from '../types';
+import { config } from '../core/config';
+import { all, insertIfAbsent, newId, now, one, run, tx } from '../core/db';
+import { generateJson } from '../model/llm';
+import { pageUrl } from '../market/links';
+import { builtOnDisclosure, escapeHtml, renderPage, type PageCopy } from '../market/page-template';
+import type { Page, Repo, ResearchNote, StageFn } from '../core/types';
 import { projectOf } from './hypothesize';
 
 const text = z.string().trim().min(1);

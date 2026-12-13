@@ -6,14 +6,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
-import { initDb, now, one, run } from './db';
-import { ensureSystemJobs, HANDLERS } from './engine';
-import { queueStats } from './jobs';
-import { log } from './log';
-import { installNotifications } from './notify';
-import { preflight } from './preflight';
+import { initDb, now, one, run } from './core/db';
+import { ensureSystemJobs, HANDLERS } from './core/engine';
+import { queueStats } from './core/jobs';
+import { log } from './core/log';
+import { installNotifications } from './core/notify';
+import { preflight } from './core/preflight';
 import { createApp } from './server';
-import { startWorker } from './worker';
+import { startWorker } from './core/worker';
 
 /** The platform ends a request at maxDuration (300s). Stop claiming early so running stages can finish. */
 const CLAIM_FOR_MS = Number(process.env.PIVOT_TICK_CLAIM_MS ?? 120_000);

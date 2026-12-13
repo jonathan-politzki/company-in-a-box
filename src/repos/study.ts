@@ -4,12 +4,12 @@
 // it goes: none stops here; restricted is studied, then held for a person to confirm the offering; permissive goes
 // on. Read-only on GitHub, and safe to repeat (writePass in src/stages/research.ts writes a pass once).
 
-import { getTest, one } from '../db';
-import { runAgent, type AgentTool } from '../llm';
+import { getTest, one } from '../core/db';
+import { runAgent, type AgentTool } from '../model/llm';
 import { defaultTools, earlierNotes, notesOnlySchema, passNoteCount, writePass } from '../stages/research';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import { github, GithubRateLimitError, type GithubClient, type GithubIssue } from '../tools/github';
-import type { Repo, StageContext, StageFn, StageResult } from '../types';
+import type { Repo, StageContext, StageFn, StageResult } from '../core/types';
 import { licenseRequirements } from './license';
 import { attachRepo, README_EXCERPT_CHARS, repoFacts, upsertRepo } from './store';
 

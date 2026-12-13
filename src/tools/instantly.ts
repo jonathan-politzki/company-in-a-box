@@ -5,8 +5,8 @@
 // Only the send stage changes anything here, after the batch was approved. Reads are retried; a call that changes anything
 // is made once, and the caller wraps it in effect() so a retried stage never repeats it.
 
-import { config } from '../config';
-import { senderAddressProblem } from '../guards';
+import { config } from '../core/config';
+import { senderAddressProblem } from '../core/guards';
 import { arr, call, finite, ProviderAuthError } from './shared';
 
 export const INSTANTLY_BASE = 'https://api.instantly.ai/api/v2';

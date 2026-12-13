@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { post, usePoll, type Status, type ApprovalDetail } from '../api';
-import type { review } from '../../../src/review';
+import type { review } from '../../../src/company/runs/review';
 import { Problem, useAction } from '../ui';
 import { ApprovalItem } from './Approvals';
 import './review.css';

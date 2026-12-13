@@ -1,10 +1,10 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, count, suppress } from '../db';
+import { all, closeDb, count, suppress } from '../core/db';
 import { ApolloAuthError } from '../tools/apollo';
 import { CrustdataAuthError } from '../tools/crustdata';
 import { makePeople, type FoundPerson, type PeopleSearchOptions, type PeopleSource } from '../tools/people';
-import type { Prospect, Test } from '../types';
+import type { Prospect, Test } from '../core/types';
 import { makeProspects, type ProspectsDeps } from './prospects';
 import { apolloPerson, ctxFor, fakeApollo, fakeFit, httpLike, seedProspects, seedTest } from './outbound-testkit';
 

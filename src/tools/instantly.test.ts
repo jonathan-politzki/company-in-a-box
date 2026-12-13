@@ -1,8 +1,8 @@
 import { after, test } from 'node:test';
-import { closeDb } from '../db';
+import { closeDb } from '../core/db';
 import assert from 'node:assert/strict';
-import { isDefiniteFailure } from '../effects';
-import { HttpError, resetBreaker } from '../http';
+import { isDefiniteFailure } from '../core/effects';
+import { HttpError, resetBreaker } from '../core/http';
 import { InstantlyAuthError, fromHtml, makeInstantly, toInstantlyBody, type InstantlyClient } from './instantly';
 import { fakeFetch, useProviders, type Seen } from './testkit';
 

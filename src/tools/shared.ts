@@ -1,7 +1,7 @@
 // Helpers shared by the provider clients in src/tools/.
 
-import { HttpError, request, type RequestOptions } from '../http';
-import type { Icp } from '../types';
+import { HttpError, request, type RequestOptions } from '../core/http';
+import type { Icp } from '../core/types';
 
 export type RelaxLevel = 0 | 1 | 2;
 

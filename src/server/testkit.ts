@@ -1,6 +1,6 @@
 // Shared by the API tests: requests made the way @hono/node-server hands them to the app.
-import { createToken, ensureWorkspace } from '../auth';
-import { run } from '../db';
+import { createToken, ensureWorkspace } from '../access/auth';
+import { run } from '../core/db';
 import { createApp } from '../server';
 
 export const app = createApp();

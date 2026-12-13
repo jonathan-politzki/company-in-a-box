@@ -6,11 +6,11 @@
 // United States, or the test pauses. Safe to repeat: an active hypothesis means an earlier attempt committed.
 
 import { z } from 'zod';
-import { getActiveHypothesis, now, run, tx } from '../db';
-import { isUnitedStates } from '../guards';
-import { generateJson } from '../llm';
+import { getActiveHypothesis, now, run, tx } from '../core/db';
+import { isUnitedStates } from '../core/guards';
+import { generateJson } from '../model/llm';
 import { DEFAULT_LOCATIONS, icpSchema, insertHypothesis, type HypothesisDraft } from '../stages/hypothesize';
-import type { Icp, StageFn, StageResult } from '../types';
+import type { Icp, StageFn, StageResult } from '../core/types';
 import { HARVEST_MIN_REPLIES, HARVEST_MIN_SENT } from './harvest';
 
 /** With no idea there is nothing to rate: neither ahead of the queue nor behind it. */

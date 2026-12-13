@@ -2,18 +2,18 @@
 // profile is asked about the active hypothesis, so the owner learns at the start whether the
 // idea should be shot down, has promise, and what it is up against. One call writes varied
 // personas grounded in the research; each is interviewed in its own call on the fast model, a
-// few at a time, shown the pitch as a cold email would put it; src/panel.ts scores in code.
+// few at a time, shown the pitch as a cold email would put it; src/market/panel.ts scores in code.
 //
 // Synthetic answers are never market evidence: this stage writes only panel_responses and
-// tests.panel_score / panel_summary, nothing src/metrics.ts counts.
+// tests.panel_score / panel_summary, nothing src/market/metrics.ts counts.
 //
 // Safe to repeat: a seat is unique per test and hypothesis, so a second attempt asks only for
 // the empty seats, and the score is always recomputed from the rows that exist.
 
-import { all, getActiveHypothesis, insertIfAbsent, newId, now, run } from '../db';
-import { generateJson } from '../llm';
-import { PANEL_MIN_ANSWERED, askPersonas, askSeat, panelRows, panelScore, panelSize, panelSummary, parsePersona, pool, tallyPanel } from '../panel';
-import type { PanelPersona, ResearchNote, StageFn, StageResult } from '../types';
+import { all, getActiveHypothesis, insertIfAbsent, newId, now, run } from '../core/db';
+import { generateJson } from '../model/llm';
+import { PANEL_MIN_ANSWERED, askPersonas, askSeat, panelRows, panelScore, panelSize, panelSummary, parsePersona, pool, tallyPanel } from '../market/panel';
+import type { PanelPersona, ResearchNote, StageFn, StageResult } from '../core/types';
 
 const MAX_NOTES = 60;
 

@@ -13,13 +13,13 @@
 // is sourced only by a page its own agent read.
 
 import { z } from 'zod';
-import { all, count, insertIfAbsent, newId, now, tx } from '../db';
-import { fromTheOwner } from '../intake';
-import type { AgentTool, generateJson, runAgent } from '../llm';
+import { all, count, insertIfAbsent, newId, now, tx } from '../core/db';
+import { fromTheOwner } from '../market/intake';
+import type { AgentTool, generateJson, runAgent } from '../model/llm';
 import { classifyLicense } from '../repos/license';
 import type { ReadLog } from '../tools/exa';
 import type { FindOpenSourceTool } from '../tools/github';
-import type { Hypothesis, ResearchNote, StageContext, Test } from '../types';
+import type { Hypothesis, ResearchNote, StageContext, Test } from '../core/types';
 import { briefInput, briefSchema, cleanBrief, getBrief, notesForPass, passKeyOf, storeBrief, type ResearchBrief } from './brief';
 import { LINE_LABEL, TEAM, GENERAL, defaultPolicy, planTeam, type BudgetPolicy, type LinePlan, type ResearchLine } from './lines';
 import { buildNoteRows, claimKey, countRows, storeNotes, type Foundation } from './notes';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb } from '../db';
+import { all, closeDb } from '../core/db';
 import { EMBEDDING_DIMS, EMBEDDING_MODEL, EMBEDDINGS_PROVIDER, embeddingCost, EmbeddingsUnavailableError, makeEmbeddings, normalize } from './embeddings';
 import { fakeFetch, sink, useProviders } from './testkit';
 

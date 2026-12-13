@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Intake } from '../../../src/types';
+import type { Intake } from '../../../src/core/types';
 import type { ReactNode } from 'react';
 import { api, del, post, usePoll } from '../api';
 import type { Hypothesis, Status, TestDetail } from '../api';

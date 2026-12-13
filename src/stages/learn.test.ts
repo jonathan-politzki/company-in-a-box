@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, count, getActiveHypothesis, getTest, insert, newId, now, run } from '../db';
-import { pendingApprovals } from '../gate';
-import { testMetrics } from '../metrics';
-import type { Approval, HypothesisRow, Learning, PlaybookChangePayload } from '../types';
+import { all, closeDb, count, getActiveHypothesis, getTest, insert, newId, now, run } from '../core/db';
+import { pendingApprovals } from '../core/gate';
+import { testMetrics } from '../market/metrics';
+import type { Approval, HypothesisRow, Learning, PlaybookChangePayload } from '../core/types';
 import { barrier, draft, newTest, pick, scripted, stageCtx, type TestCtx } from './desk-testkit';
 import { actionOfMarker, cycleMarkerId, enforce, learnInput, makeLearn, numbersLine, type Decision, type LearnDeps } from './learn';
 

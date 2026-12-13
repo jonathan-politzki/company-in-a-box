@@ -4,9 +4,9 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
-import { all, closeDb, count, insert, newId, now, run, update } from './db';
-import { config } from './config';
-import { renderPage, type PageCopy } from './page-template';
+import { all, closeDb, count, insert, newId, now, run, update } from './core/db';
+import { config } from './core/config';
+import { renderPage, type PageCopy } from './market/page-template';
 import {
   addressKey,
   cleanEmail,
@@ -19,9 +19,9 @@ import {
   sweepPublicState,
   type PublicDeps,
 } from './public';
-import { createRateLimiter } from './ratelimit';
-import type { InboundEvent } from './replies';
-import type { EventRow, Page } from './types';
+import { createRateLimiter } from './core/ratelimit';
+import type { InboundEvent } from './market/replies';
+import type { EventRow, Page } from './core/types';
 
 after(() => closeDb());
 beforeEach(() => resetPublicMemory());
@@ -866,7 +866,7 @@ test('webhook deliveries are rate limited per address', async () => {
 test('logs name what happened and never carry an email address or the secret', async () => {
   const script = `
     import { createPublicApp } from './src/public';
-    import { closeDb } from './src/db';
+    import { closeDb } from './src/core/db';
     const app = createPublicApp({ webhookSecret: () => ${JSON.stringify(SECRET)}, ingestInbound: async (e) => { if (e.kind === 'bounce') throw new Error('could not store ' + e.fromEmail); return { stored: true, testId: 't_1' }; } });
     const env = { incoming: { socket: { remoteAddress: '203.0.113.50' } } };
     const post = (headers, body, path = '/webhooks/instantly') => app.request(path, { method: 'POST', headers, body: JSON.stringify(body) }, env);

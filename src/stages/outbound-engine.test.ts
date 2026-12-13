@@ -3,14 +3,14 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, count, getTest, insert, newId, now, one, run } from '../db';
-import { resolveEffect } from '../effects';
-import { HANDLERS, STAGES, resumeTest } from '../engine';
-import { decide, pendingApprovals } from '../gate';
-import type { OutboundSettings } from '../guards';
-import { POLICY_ID, batchClass, type BatchPayload } from '../policy';
-import type { Approval, Test } from '../types';
-import { startWorker } from '../worker';
+import { all, closeDb, count, getTest, insert, newId, now, one, run } from '../core/db';
+import { resolveEffect } from '../core/effects';
+import { HANDLERS, STAGES, resumeTest } from '../core/engine';
+import { decide, pendingApprovals } from '../core/gate';
+import type { OutboundSettings } from '../core/guards';
+import { POLICY_ID, batchClass, type BatchPayload } from '../core/policy';
+import type { Approval, Test } from '../core/types';
+import { startWorker } from '../core/worker';
 import { makeOutreach } from './outreach';
 import { makeProspects } from './prospects';
 import { makeSend } from './send';

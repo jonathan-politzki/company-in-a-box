@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run } from '../db';
+import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run } from '../core/db';
 import { storeBrief, type ResearchBrief } from '../research/brief';
-import type { HypothesisRow, Test } from '../types';
+import type { HypothesisRow, Test } from '../core/types';
 import { barrier, draft as baseDraft, newTest, pick, stageCtx } from './desk-testkit';
 import { hypothesisDraftSchema, hypothesizeInput, hypothesizeSchemaFor, insertHypothesis, makeHypothesize, normalizeIcp, notesForModel, segmentRationale, type HypothesisDraft } from './hypothesize';
 

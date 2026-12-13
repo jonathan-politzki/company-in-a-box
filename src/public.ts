@@ -12,26 +12,26 @@
 // daily salt; no address is ever stored.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { publicBrief } from './briefs';
-import { bookCall, bookingForm, hostsBooking } from './native-calendar';
-import { ingestStripeEvent,paymentUrl,signedByStripe,stripeSecret } from './payments';
-import { calendarReady, ingestBooking, signedByCal } from './calendar';
-import { companyPage } from './company-runtime';
-import { renderPublicInvoicePage } from './os/billing';
-import { bookCompanyCall, renderPublicBookingPage } from './os/booking-engine';
-import { renderFreeWorkBriefByToken } from './os/free-work';
-import { createCompanyOsPublicRoutes } from './os/router';
+import { publicBrief } from './market/briefs';
+import { bookCall, bookingForm, hostsBooking } from './company/native-calendar';
+import { ingestStripeEvent,paymentUrl,signedByStripe,stripeSecret } from './company/payments';
+import { calendarReady, ingestBooking, signedByCal } from './company/calendar';
+import { companyPage } from './company/runs/company-runtime';
+import { renderPublicInvoicePage } from './company/billing';
+import { bookCompanyCall, renderPublicBookingPage } from './company/booking-engine';
+import { renderFreeWorkBriefByToken } from './company/free-work';
+import { createCompanyOsPublicRoutes } from './company/router';
 import { isIP } from 'node:net';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import { config } from './config';
-import { insert, insertIfAbsent, newId, now, one, run, tx } from './db';
-import { pageUrl } from './links';
-import { log } from './log';
-import { ANSWER_MAX, EMAIL_MAX, HONEYPOT_FIELD, forOwnDomain, renderNotice } from './page-template';
-import { rateLimiter, type RateLimiter, type RateRule } from './ratelimit';
-import { ingestInbound, type InboundEvent } from './replies';
-import type { EventKind, Message, Page, Variant } from './types';
+import { config } from './core/config';
+import { insert, insertIfAbsent, newId, now, one, run, tx } from './core/db';
+import { pageUrl } from './market/links';
+import { log } from './core/log';
+import { ANSWER_MAX, EMAIL_MAX, HONEYPOT_FIELD, forOwnDomain, renderNotice } from './market/page-template';
+import { rateLimiter, type RateLimiter, type RateRule } from './core/ratelimit';
+import { ingestInbound, type InboundEvent } from './market/replies';
+import type { EventKind, Message, Page, Variant } from './core/types';
 
 const ATTRIBUTION_COOKIE = 'pivot_m';
 const ATTRIBUTION_SECONDS = 30 * 60;

@@ -2,7 +2,7 @@
 
 import { EMBEDDING_DIMS, normalize, type Embedder } from '../tools/embeddings';
 import type { GithubRepo } from '../tools/github';
-import type { CostSink } from '../llm';
+import type { CostSink } from '../model/llm';
 
 export const quietSink: CostSink = { log: () => {}, addCost: async () => {} };
 

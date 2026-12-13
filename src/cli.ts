@@ -2,35 +2,35 @@
 // Processes that stay up (api, public, worker, serve) and one-shot commands that read or change the database and exit.
 // A one-shot command never runs a stage itself: `pivot run` queues the job; a worker does the work.
 
-import { companyYaml, readPlan, planSchema } from './company-plan';
-import { launchCompanies } from './companies';
-import { decomposeBrainDump } from './os/architect';
-import { exportOpenSourceCompanyRepo, forkOpenSourceCompany, listExampleCompanyTemplates } from './os/genome';
-import { serveMcpStdio } from './os/mcp-server';
-import { launchMiniCompanyFromWedge, runPopulationHunt } from './os/population';
-import { buildExecutiveDigest } from './os/swipe-and-digest';
-import { studyModeLive } from './studies';
-import { generateJson } from './llm';
-import { memoNow, QUESTIONS, recommendationName } from './memo';
-import { intakeOf, linksIn } from './intake';
+import { companyYaml, readPlan, planSchema } from './company/runs/company-plan';
+import { launchCompanies } from './company/runs/companies';
+import { decomposeBrainDump } from './company/architect';
+import { exportOpenSourceCompanyRepo, forkOpenSourceCompany, listExampleCompanyTemplates } from './company/genome';
+import { serveMcpStdio } from './company/mcp-server';
+import { launchMiniCompanyFromWedge, runPopulationHunt } from './company/population';
+import { buildExecutiveDigest } from './company/swipe-and-digest';
+import { studyModeLive } from './market/studies';
+import { generateJson } from './model/llm';
+import { memoNow, QUESTIONS, recommendationName } from './market/memo';
+import { intakeOf, linksIn } from './market/intake';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createToken, DEFAULT_WORKSPACE, ensureWorkspace, listTokens, revokeToken, type Principal } from './auth';
-import { config } from './config';
-import { allowSending, sendingStopped } from './control';
-import { all, closeDb, initDb, one } from './db';
-import { resolveEffect, type EffectRow } from './effects';
-import { createTest, createTests, ensureSystemJobs, HANDLERS, pauseTest, resumeTest, runNow } from './engine';
-import { decide } from './gate';
-import { graduate } from './graduate';
-import { resetBreaker } from './http';
-import { queueStats } from './jobs';
-import { log } from './log';
-import { installNotifications } from './notify';
-import { preflight, type Role } from './preflight';
-import { KINDS, scoreboard, SORTS, type Sort } from './scoreboard';
-import { addMailboxSteps, DOMAIN_COOLDOWN_DAYS, READY_WARMUP_SCORE, senderLine } from './senders';
+import { createToken, DEFAULT_WORKSPACE, ensureWorkspace, listTokens, revokeToken, type Principal } from './access/auth';
+import { config } from './core/config';
+import { allowSending, sendingStopped } from './core/control';
+import { all, closeDb, initDb, one } from './core/db';
+import { resolveEffect, type EffectRow } from './core/effects';
+import { createTest, createTests, ensureSystemJobs, HANDLERS, pauseTest, resumeTest, runNow } from './core/engine';
+import { decide } from './core/gate';
+import { graduate } from './company/runs/graduate';
+import { resetBreaker } from './core/http';
+import { queueStats } from './core/jobs';
+import { log } from './core/log';
+import { installNotifications } from './core/notify';
+import { preflight, type Role } from './core/preflight';
+import { KINDS, scoreboard, SORTS, type Sort } from './portfolio/scoreboard';
+import { addMailboxSteps, DOMAIN_COOLDOWN_DAYS, READY_WARMUP_SCORE, senderLine } from './sending/senders';
 import {
   activateDomain, addRepoByRef, assignByPerson, releaseByPerson, resumeMailbox, retireMailbox, sendingMailboxes, ApiError,
   approvalDetail, attachDomain, breakers, concludeByPerson, createApp, createPublicEdgeApp, deadJobs, deps as serverDeps,
@@ -39,8 +39,8 @@ import {
   saveSenderProfile, startIdea, startRepoTest, startServer, startTest, statusReport, stopEverything, suppressAddress,
   systemReport, testDetail, whatToCheck, type DeskReportView, type Listening,
 } from './server';
-import { startWorker, type Worker } from './worker';
-import type { Approval, Learning, Stage, Test, TestKind, TestStatus, Verdict } from './types';
+import { startWorker, type Worker } from './core/worker';
+import type { Approval, Learning, Stage, Test, TestKind, TestStatus, Verdict } from './core/types';
 
 export const HELP = `pivot: test business ideas against real people
 

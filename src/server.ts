@@ -1,18 +1,18 @@
 // The API process: JSON under /api, health and metrics at the root, and the built dashboard for
 // every other path. The public edge (src/public.ts) is mounted here only in `pivot serve`.
-// Every /api request belongs to a workspace (src/auth.ts) and sees only that workspace's rows:
+// Every /api request belongs to a workspace (src/access/auth.ts) and sees only that workspace's rows:
 // a test id from another workspace is a 404, the same as one that does not exist.
 
-import { bookingDraft, review } from './review';
-import { explorationList, explorationSchema, loadProposals, queueExploration } from './explorations';
-import { companies, launchCompanies, launchSchema, publish, publishSchema } from './companies';
-import { companyPage, expired } from './company-runtime';
-import { createAuthRoutes, createCompanyOsApi } from './os/router';
-import { studyEvidence, studyModeLive, type SpendPayload } from './studies';
+import { bookingDraft, review } from './company/runs/review';
+import { explorationList, explorationSchema, loadProposals, queueExploration } from './company/runs/explorations';
+import { companies, launchCompanies, launchSchema, publish, publishSchema } from './company/runs/companies';
+import { companyPage, expired } from './company/runs/company-runtime';
+import { createAuthRoutes, createCompanyOsApi } from './company/router';
+import { studyEvidence, studyModeLive, type SpendPayload } from './market/studies';
 import { jeanConfigProblem } from './tools/jean';
-import { generateJson } from './llm';
-import { getMemo, memoNow } from './memo';
-import { MAX_DROP_CHARS, MAX_IDEA_CHARS } from './intake';
+import { generateJson } from './model/llm';
+import { getMemo, memoNow } from './market/memo';
+import { MAX_DROP_CHARS, MAX_IDEA_CHARS } from './market/intake';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
@@ -20,33 +20,33 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { serve } from '@hono/node-server';
-import { authenticate, DEFAULT_WORKSPACE, type Principal } from './auth';
-import { pauseActiveCampaigns } from './campaigns';
-import { deskReport } from './deskreport';
+import { authenticate, DEFAULT_WORKSPACE, type Principal } from './access/auth';
+import { pauseActiveCampaigns } from './market/campaigns';
+import { deskReport } from './market/deskreport';
 import { addRepo, dismissRepo, getRepo, listRepos } from './repos/store';
-import { config } from './config';
-import { allowSending, sendingStopped, stopSending } from './control';
-import { all, count, insertIfAbsent, now, one, run, suppress, tx } from './db';
-import { resolveEffect, type EffectRow } from './effects';
-import { concludeTest, createTest, createTests, pauseTest, promoteTest, reshapeTest, resumeTest, runNow } from './engine';
-import { decide, getApproval, pendingApprovals } from './gate';
-import { graduate } from './graduate';
-import { dismissCandidate, fileCandidate, getCandidate, listCandidates, startFromCandidate } from './ideas';
-import { resetBreaker } from './http';
-import { enqueue, queueStats, type Job } from './jobs';
-import { pageUrl, trackedUrl } from './links';
-import { log } from './log';
-import { sentToday, testMetrics } from './metrics';
-import { currentPlaybook, listPlaybooks, playbookHistory, rollbackPlaybook } from './playbooks';
-import { MARKET_STAGES, wilsonLower } from './portfolio';
+import { config } from './core/config';
+import { allowSending, sendingStopped, stopSending } from './core/control';
+import { all, count, insertIfAbsent, now, one, run, suppress, tx } from './core/db';
+import { resolveEffect, type EffectRow } from './core/effects';
+import { concludeTest, createTest, createTests, pauseTest, promoteTest, reshapeTest, resumeTest, runNow } from './core/engine';
+import { decide, getApproval, pendingApprovals } from './core/gate';
+import { graduate } from './company/runs/graduate';
+import { dismissCandidate, fileCandidate, getCandidate, listCandidates, startFromCandidate } from './portfolio/ideas';
+import { resetBreaker } from './core/http';
+import { enqueue, queueStats, type Job } from './core/jobs';
+import { pageUrl, trackedUrl } from './market/links';
+import { log } from './core/log';
+import { sentToday, testMetrics } from './market/metrics';
+import { currentPlaybook, listPlaybooks, playbookHistory, rollbackPlaybook } from './model/playbooks';
+import { MARKET_STAGES, wilsonLower } from './portfolio/portfolio';
 import { cleanHost, publicApp } from './public';
-import { KINDS, scoreboard, SORTS, STAGES as ALL_STAGES, type Sort } from './scoreboard';
-import { getSenderProfile, MAX_FACT_CHARS, MAX_FACTS, setSenderProfile, type SenderProfile } from './sender';
-import { assignSender, DOMAIN_COOLDOWN_DAYS, heldBy, identityByEmail, listIdentities, READY_WARMUP_SCORE, releaseSender } from './senders';
-import { resumeIdentity, retireIdentity, sendsFrom, syncIdentities, type IdentityView, type SyncResult } from './senders';
-import type { Approval, BatchSender, CandidateEvidence, EventRow, HypothesisRow, IdeaCandidate, Learning, LicenseClass } from './types';
-import type { Message, Page, PanelPersona, PanelResponse, PlaybookChangePayload, Prospect, Repo, ResearchNote, Run } from './types';
-import type { SendBatchPayload, Stage, Test, TestKind, TestStatus, Variant, Verdict } from './types';
+import { KINDS, scoreboard, SORTS, STAGES as ALL_STAGES, type Sort } from './portfolio/scoreboard';
+import { getSenderProfile, MAX_FACT_CHARS, MAX_FACTS, setSenderProfile, type SenderProfile } from './sending/sender';
+import { assignSender, DOMAIN_COOLDOWN_DAYS, heldBy, identityByEmail, listIdentities, READY_WARMUP_SCORE, releaseSender } from './sending/senders';
+import { resumeIdentity, retireIdentity, sendsFrom, syncIdentities, type IdentityView, type SyncResult } from './sending/senders';
+import type { Approval, BatchSender, CandidateEvidence, EventRow, HypothesisRow, IdeaCandidate, Learning, LicenseClass } from './core/types';
+import type { Message, Page, PanelPersona, PanelResponse, PlaybookChangePayload, Prospect, Repo, ResearchNote, Run } from './core/types';
+import type { SendBatchPayload, Stage, Test, TestKind, TestStatus, Variant, Verdict } from './core/types';
 
 const VERDICTS: Verdict[] = ['pull', 'no_pull', 'inconclusive'];
 const RUNNABLE = new Set<string>(['research', 'hypothesize', 'panel', 'screen', 'page', 'prospects', 'outreach', 'send', 'signal', 'learn']);
@@ -140,7 +140,7 @@ export interface SignalExplained {
 const pct = (x: number) => (x > 0 && x < 0.0005 ? 'under 0.1%' : `${x * 100 < 9.95 ? Number((x * 100).toFixed(1)) : Math.round(x * 100)}%`);
 
 /** "6 positive responses out of 25 sent; cautiously at least 11%". */
-export function explainSignal(m: import('./portfolio').SignalInput): SignalExplained {
+export function explainSignal(m: import('./portfolio/portfolio').SignalInput): SignalExplained {
   if (m.sent <= 0) return { sent: 0, responses: 0, rate: null, lower: null, text: 'No email has been sent for this test yet, so there is no signal to score.' };
   const responses = Math.min(m.sent, m.company?.bookedProspects ?? (m.positive + m.signups));
   const lower = wilsonLower(responses, m.sent);
@@ -369,7 +369,7 @@ export async function testDetail(who: Principal, test: Test) {
 
   return {
     test: { ...test, ...f.flags },
-    /** The decision memo for the active hypothesis, or null when none was written (src/memo.ts). */
+    /** The decision memo for the active hypothesis, or null when none was written (src/market/memo.ts). */
     memo,
     portfolio: {
       deskScore: test.desk_score,
@@ -464,7 +464,7 @@ export async function approvalDetail(a: Approval) {
       typeof payload.pageId === 'string' ? one<Page>('SELECT * FROM pages WHERE id = ?', payload.pageId) : undefined,
     ]);
     const sources = testRow?.kind==='population'
-      ? await all<import('./explorations').Source>('SELECT * FROM run_sources WHERE test_id=?',testRow.id) : [];
+      ? await all<import('./company/runs/explorations').Source>('SELECT * FROM run_sources WHERE test_id=?',testRow.id) : [];
     const messageById = new Map(messageRows.map((m) => [m.id, m]));
     const prospectById = new Map(prospectRows.map((p) => [p.id, p]));
     const variantById = new Map(variantRows.map((v) => [v.id, v]));
@@ -737,19 +737,19 @@ export interface CampaignPause {
 
 /** Replaceable in tests. */
 export const deps = {
-  /** Pauses, at the sending provider, every campaign Company in a Box switched on (src/campaigns.ts). */
+  /** Pauses, at the sending provider, every campaign Company in a Box switched on (src/market/campaigns.ts). */
   pauseActiveCampaigns: (): Promise<CampaignPause> => pauseActiveCampaigns(),
-  /** The structured desk check for one test (src/deskreport.ts). Read defensively: see deskReportView. */
+  /** The structured desk check for one test (src/market/deskreport.ts). Read defensively: see deskReportView. */
   deskReport: (testId: string): Promise<unknown> => deskReport(testId),
   /** The index of open-source projects (src/repos/store.ts). */
   listRepos: (q: RepoQuery): Promise<unknown> => listRepos(q as Parameters<typeof listRepos>[0]),
   getRepo: (idOrFullName: string): Promise<Repo | null | undefined> => getRepo(idOrFullName),
   addRepo: (fullNameOrUrl: string): Promise<Repo> => addRepo(fullNameOrUrl),
   dismissRepo: (id: string): Promise<unknown> => dismissRepo(id),
-  /** Who outreach is written as (src/sender.ts). */
+  /** Who outreach is written as (src/sending/sender.ts). */
   getSenderProfile: (workspaceId: string): Promise<SenderProfile | null> => getSenderProfile(workspaceId),
   setSenderProfile: (profile: SenderProfile, workspaceId: string): Promise<void> => setSenderProfile(profile, workspaceId),
-  /** Read every mailbox from the sending provider (src/senders.ts). A read: nothing there changes. */
+  /** Read every mailbox from the sending provider (src/sending/senders.ts). A read: nothing there changes. */
   syncIdentities: (workspaceId: string): Promise<SyncResult> => syncIdentities({ workspaceId }),
 };
 
@@ -1111,7 +1111,7 @@ function sourcedClaim(v: unknown): SourcedClaim | null {
 }
 
 export interface DeskReportView {
-  /** False when src/deskreport.ts is missing or could not produce a report; the rest is then what the rows alone say. */
+  /** False when src/market/deskreport.ts is missing or could not produce a report; the rest is then what the rows alone say. */
   available: boolean;
   unavailableReason: string | null;
   /** True once the desk check has finished (the test is past its desk stages). */
@@ -1145,7 +1145,7 @@ export interface DeskReportView {
 const MARKET_TEST_NOTE = 'Only replies and sign-ups from real people can meet these. Nothing the synthetic panel said counts towards them.';
 
 /**
- * Turn what src/deskreport.ts returned into the shape the dashboard and the CLI show, reading it
+ * Turn what src/market/deskreport.ts returned into the shape the dashboard and the CLI show, reading it
  * defensively and filling what it left out from the test's own rows. Nothing is invented: with no
  * report there is no verdict and there are no reasons.
  */
@@ -1523,7 +1523,7 @@ export async function startTest(
   const discovery = kind === 'discovery';
   const idea = typeof input.idea === 'string' ? input.idea.trim() : '';
   if (!idea) throw new ApiError(400, discovery ? 'Say who to ask, in a sentence: a role, at a kind of company.' : 'Describe the idea in a sentence or two.');
-  // An idea may be dropped in as a long note with links (src/intake.ts); who to ask is a sentence.
+  // An idea may be dropped in as a long note with links (src/market/intake.ts); who to ask is a sentence.
   const limit = discovery ? MAX_IDEA_CHARS : MAX_DROP_CHARS;
   if (idea.length > limit) throw new ApiError(400, `${discovery ? 'That' : 'The idea'} is longer than ${limit} characters.`);
   if (discovery && deskOnly) {
@@ -1540,7 +1540,7 @@ export async function promoteByPerson(test: Test): Promise<Test> {
 
 // ---------- the sender profile ----------
 
-/** Check the shape of a typed sender profile. The limits (how many facts, how long) are src/sender.ts's, applied on save. */
+/** Check the shape of a typed sender profile. The limits (how many facts, how long) are src/sending/sender.ts's, applied on save. */
 export function cleanSenderProfile(raw: unknown): SenderProfile {
   if (!isObj(raw)) throw new ApiError(400, 'Give the sender profile as an object: name, role, company, facts.');
   const line = (key: 'name' | 'role' | 'company', required: boolean) => {
@@ -1568,7 +1568,7 @@ export async function saveSenderProfile(workspaceId: string, raw: unknown): Prom
   await mapErrors(
     () => deps.setSenderProfile(profile, workspaceId),
     [
-      [/^not built/i, 501, () => 'Saving the sender profile is not built yet (src/sender.ts).'],
+      [/^not built/i, 501, () => 'Saving the sender profile is not built yet (src/sending/sender.ts).'],
       [/^The sender profile was not saved/, 400],
     ],
   );

@@ -3,9 +3,9 @@
 // reads the gh CLI's own token); without one, GitHub's unauthenticated limits apply. A rate-limited call is never retried:
 // the client asks /rate_limit (free) when the limit resets and throws GithubRateLimitError, so the caller stops cleanly.
 
-import { config } from '../config';
-import { HttpError, request } from '../http';
-import type { AgentTool, CostSink } from '../llm';
+import { config } from '../core/config';
+import { HttpError, request } from '../core/http';
+import type { AgentTool, CostSink } from '../model/llm';
 import { normalizeUrl, type ReadLog } from './exa';
 import { arr, attr, str, unwrap } from './shared';
 

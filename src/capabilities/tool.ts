@@ -2,7 +2,7 @@
 // returns the best few admitted projects with their card and licence. Embedding the need is charged to the caller's
 // sink. Card text came from a model reading strangers' READMEs, so it is fenced and marked as data.
 
-import type { AgentTool, CostSink } from '../llm';
+import type { AgentTool, CostSink } from '../model/llm';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import type { Embedder } from '../tools/embeddings';
 import { DEPLOY_KINDS, type DeployKind } from './card';

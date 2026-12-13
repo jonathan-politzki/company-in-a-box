@@ -7,8 +7,8 @@
 // Stored once per pass (research_briefs is unique per test and pass).
 
 import { z } from 'zod';
-import { all, insertIfAbsent, newId, now, one } from '../db';
-import type { ResearchNote } from '../types';
+import { all, insertIfAbsent, newId, now, one } from '../core/db';
+import type { ResearchNote } from '../core/types';
 import { LINE_LABEL, type ResearchLine } from './lines';
 
 const MAX_FACTS = 24;

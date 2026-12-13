@@ -2,9 +2,9 @@
 // (timeouts, retries, breaker) is what runs. Used by src/tools/*.test.ts only.
 
 import { after, beforeEach } from 'node:test';
-import { closeDb } from '../db';
-import { deps as http, resetBreaker } from '../http';
-import type { Icp } from '../types';
+import { closeDb } from '../core/db';
+import { deps as http, resetBreaker } from '../core/http';
+import type { Icp } from '../core/types';
 
 /** The ICP the people providers' tests turn into filters. */
 export const ICP: Icp = {

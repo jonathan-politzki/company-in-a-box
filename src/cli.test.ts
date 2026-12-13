@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findToken, hashToken } from './auth';
+import { findToken, hashToken } from './access/auth';
 import { cli, HELP, parseArgs, parseIdeas, publicPort, repeated, startProcess, UsageError } from './cli';
-import { config } from './config';
-import { sendingStopped } from './control';
-import { all, closeDb, count, initDb, insert, newId, now, one, run } from './db';
-import { requestApproval } from './gate';
-import { savePlaybookVersion } from './playbooks';
+import { config } from './core/config';
+import { sendingStopped } from './core/control';
+import { all, closeDb, count, initDb, insert, newId, now, one, run } from './core/db';
+import { requestApproval } from './core/gate';
+import { savePlaybookVersion } from './model/playbooks';
 import { deps } from './server';
-import { fileCandidate } from './ideas';
-import type { IdeaCandidate, Repo, Test } from './types';
+import { fileCandidate } from './portfolio/ideas';
+import type { IdeaCandidate, Repo, Test } from './core/types';
 
 assert.equal(config.isTest, true, 'run with PIVOT_ENV=test');
 
@@ -512,7 +512,7 @@ describe('processes', () => {
   });
 
   test('`worker` listens on nothing, queues the system jobs, and stops when told', async () => {
-    // A worker refuses to start without a model key (src/preflight.ts). Nothing here calls the model.
+    // A worker refuses to start without a model key (src/core/preflight.ts). Nothing here calls the model.
     const savedKey = process.env.ANTHROPIC_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
     await assert.rejects(startProcess('worker'), /cannot start/, 'configuration is checked before any job is claimed');

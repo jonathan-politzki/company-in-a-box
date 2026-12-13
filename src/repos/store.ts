@@ -1,9 +1,9 @@
 // The open-source projects Company in a Box knows about: the repos table, a daily star snapshot of each, and the link
 // between a project and a test. Database work only, except addRepo, which reads GitHub first.
 
-import { all, insertIfAbsent, newId, now, one, run, tx } from '../db';
+import { all, insertIfAbsent, newId, now, one, run, tx } from '../core/db';
 import { github, GithubRateLimitError, parseFullName, type GithubClient, type GithubRepo } from '../tools/github';
-import type { LicenseClass, Repo } from '../types';
+import type { LicenseClass, Repo } from '../core/types';
 import { classifyLicense } from './license';
 import { topicsOf } from './util';
 

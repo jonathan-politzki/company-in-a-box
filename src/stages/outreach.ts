@@ -2,10 +2,10 @@
 //   1. Make sure the active hypothesis has its variants, one per pitch angle. A rejected batch is redrafted with the note.
 //   2. Pick a batch of prospects, reveal their work emails, drop anyone the contact guards refuse.
 //   3. Write one held, fully rendered message per prospect and file the approval for exactly those, in one transaction.
-//   4. Ask the approval policy (src/policy.ts). Unless the owner switched earned approval on and this class of batch
+//   4. Ask the approval policy (src/core/policy.ts). Unless the owner switched earned approval on and this class of batch
 //      has earned it, the batch waits for a person. Nothing is sent here.
 //
-// Who is writing. The sender profile (src/sender.ts) holds the only facts an email may state about the sender. The
+// Who is writing. The sender profile (src/sending/sender.ts) holds the only facts an email may state about the sender. The
 // model is given those and nothing else; every draft is then checked twice, in code and by a second model reading,
 // for any claim about the sender that is not one of them. A draft that fails is sent back once; failing again pauses
 // the test. A discovery test asks a question instead of pitching: its emails come from the discovery-outreach
@@ -16,24 +16,24 @@
 // test; the database allows one waiting or sent email per prospect per test; the held emails and their approval
 // commit together, so there is never a batch without an approval or two approvals for one batch.
 
-import { briefId, evidenceFor, openingPicker } from '../briefs';
+import { briefId, evidenceFor, openingPicker } from '../market/briefs';
 import { z } from 'zod';
-import { all, count, insert, insertIfAbsent, newId, now, one, run, tx, update } from '../db';
-import { effect } from '../effects';
-import { latestApproval, requestApproval } from '../gate';
+import { all, count, insert, insertIfAbsent, newId, now, one, run, tx, update } from '../core/db';
+import { effect } from '../core/effects';
+import { latestApproval, requestApproval } from '../core/gate';
 import {
   wordCount, OPT_OUT, SUPPRESSED_PROBLEM, isUnitedStates, messageProblems, normEmail, outboundSettings, postalAddressProblem, prospectProblems, sendingReady,
   type OutboundSettings,
-} from '../guards';
-import { trackedUrl } from '../links';
-import { generateJson as defaultGenerateJson } from '../llm';
-import { log } from '../log';
-import { batchClass, considerAutoApproval, type BatchPayload } from '../policy';
-import { factsUsed, getSenderProfile, unsupportedSenderClaims, type SenderProfile } from '../sender';
-import { senderForTest, senderLine, type SenderResolution } from '../senders';
+} from '../core/guards';
+import { trackedUrl } from '../market/links';
+import { generateJson as defaultGenerateJson } from '../model/llm';
+import { log } from '../core/log';
+import { batchClass, considerAutoApproval, type BatchPayload } from '../core/policy';
+import { factsUsed, getSenderProfile, unsupportedSenderClaims, type SenderProfile } from '../sending/sender';
+import { senderForTest, senderLine, type SenderResolution } from '../sending/senders';
 import { APOLLO_NO_KEY, apolloCreditUsd, type ApolloClient, type RevealedPerson } from '../tools/apollo';
 import { isPeopleAuthError, people as defaultPeople, type PeopleSource } from '../tools/people';
-import type { Approval, Hypothesis, Message, Page, Prospect, StageContext, StageFn, StageResult, Test, Variant } from '../types';
+import type { Approval, Hypothesis, Message, Page, Prospect, StageContext, StageFn, StageResult, Test, Variant } from '../core/types';
 
 /** What outreach needs of the people source: whether it can run, and one person's work email. */
 export type EmailRevealer = Pick<PeopleSource, 'notReady' | 'revealEmail'>;
@@ -48,7 +48,7 @@ export interface OutreachDeps {
   settings: Partial<OutboundSettings>;
   /** Asked once a batch is filed. The default is the earned-approval policy, which is off unless the owner switched it on. */
   autoApprove: (approvalId: string) => Promise<{ approved: boolean; reason: string }>;
-  /** The mailbox the batch would go from (src/senders.ts). Live, the default gives the test its own if it has none; a dry run only reports. */
+  /** The mailbox the batch would go from (src/sending/senders.ts). Live, the default gives the test its own if it has none; a dry run only reports. */
   sender: (test: Test, s: OutboundSettings) => Promise<SenderResolution>;
 }
 

@@ -1,11 +1,11 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, count, insert, isSuppressed, newId, now, update } from '../db';
-import type { OutboundSettings } from '../guards';
-import { testMetrics } from '../metrics';
-import { REPLY_CLOSE, REPLY_OPEN, asksToStop, ingestInbound } from '../replies';
+import { all, closeDb, count, insert, isSuppressed, newId, now, update } from '../core/db';
+import type { OutboundSettings } from '../core/guards';
+import { testMetrics } from '../market/metrics';
+import { REPLY_CLOSE, REPLY_OPEN, asksToStop, ingestInbound } from '../market/replies';
 import { InstantlyAuthError, type InstantlyReply } from '../tools/instantly';
-import type { Message, Prospect, StageResult, Test } from '../types';
+import type { Message, Prospect, StageResult, Test } from '../core/types';
 import { makeSignal, type SignalDeps } from './signal';
 import { SETTINGS, ctxFor, fakeGenerate, fakeInstantly, httpLike, prospectRow, seedProspects, seedTest, type FakeInstantly } from './outbound-testkit';
 

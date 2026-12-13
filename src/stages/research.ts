@@ -7,10 +7,10 @@
 // written once per pass. A pass belongs to one hypothesis, or to none for the first pass.
 // writePass and the schemas are also used by the repo study (src/repos/study.ts), a single agent.
 
-import { config } from '../config';
-import { tx } from '../db';
-import { makeIntake, type IntakeFn } from '../intake';
-import { generateJson, runAgent, type AgentTool } from '../llm';
+import { config } from '../core/config';
+import { tx } from '../core/db';
+import { makeIntake, type IntakeFn } from '../market/intake';
+import { generateJson, runAgent, type AgentTool } from '../model/llm';
 import { classifyLicense } from '../repos/license';
 import { capabilityTool } from '../research/capability';
 import { LINE_LABEL } from '../research/lines';
@@ -18,7 +18,7 @@ import { buildNoteRows, claimKey, countRows, storeNotes, type Foundation } from 
 import { MAX_FOUNDATIONS, passNoteCount, runTeam, type TeamDeps } from '../research/team';
 import { readLog, readPageTool, webSearchTool, type ReadLog } from '../tools/exa';
 import { findOpenSourceTool } from '../tools/github';
-import type { ResearchNote, StageContext, StageFn } from '../types';
+import type { ResearchNote, StageContext, StageFn } from '../core/types';
 
 export { earlierNotes, notesOnlySchema, passNoteCount } from '../research/team';
 

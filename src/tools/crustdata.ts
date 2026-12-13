@@ -8,8 +8,8 @@
 // request() does not hand back headers, so credits are worked out from this price list. A refused key (401), an empty
 // balance (402) and an endpoint the plan lacks (403) raise CrustdataAuthError. The email lookup goes through effect() in people.ts.
 
-import { HttpError } from '../http';
-import type { Icp } from '../types';
+import { HttpError } from '../core/http';
+import type { Icp } from '../core/types';
 import { arr, bareDomain, call, creditUsdFrom, EMAIL, FREE_MAIL, icpCountries, icpSeniorities, icpSizes, icpTags, icpTitles, list, ProviderAuthError, str, type PersonFields, type RelaxLevel } from './shared';
 
 export const CRUSTDATA_BASE = 'https://api.crustdata.com';
@@ -78,7 +78,7 @@ const TAG: Record<string, string> = { saas: 'software', 'b2b saas': 'software', 
  * The search filter for an ICP. Exported so it can be shown and tested.
  * 0: everything, and the employer's own industry must be one of the ICP's. 1: an industry or keyword of the ICP
  * anywhere on the profile, which is loose (a keyword such as "operations" is in most headlines). 2: titles, company
- * sizes and locations only. Whatever the level, the fit check (src/fit.ts) judges each person afterwards.
+ * sizes and locations only. Whatever the level, the fit check (src/market/fit.ts) judges each person afterwards.
  * Every level asks for people Crustdata holds a business email for: a prospect without one cannot be written to.
  */
 export function icpToFilter(icp: Icp, relax: RelaxLevel = 0, exclude: string[] = []): Filter {
@@ -158,7 +158,7 @@ export function pickEmail(emails: unknown, domain: string | null): { email: stri
 const SEARCH_FIELDS = [
   'crustdata_person_id', 'basic_profile.name', 'basic_profile.current_title', 'basic_profile.location.country',
   'social_handles.professional_network_identifier.profile_url', 'contact.has_business_email',
-  // What the employer is and what the role covers: the facts the fit check judges a person on (src/fit.ts).
+  // What the employer is and what the role covers: the facts the fit check judges a person on (src/market/fit.ts).
   'basic_profile.headline',
   ...['title', 'name', 'company_website', 'is_default', 'seniority_level', 'company_headcount_latest', 'business_email_verified', 'company_industries', 'description'].map((f) => `${CUR}.${f}`),
 ];

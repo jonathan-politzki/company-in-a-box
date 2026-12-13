@@ -1,12 +1,12 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { all, closeDb, count, one, run, suppress } from '../db';
-import { UncertainEffectError, resolveEffect } from '../effects';
-import { decide, pendingApprovals } from '../gate';
-import { sendSlotsUsedToday, type OutboundSettings } from '../guards';
-import { sentToday } from '../metrics';
+import { all, closeDb, count, one, run, suppress } from '../core/db';
+import { UncertainEffectError, resolveEffect } from '../core/effects';
+import { decide, pendingApprovals } from '../core/gate';
+import { sendSlotsUsedToday, type OutboundSettings } from '../core/guards';
+import { sentToday } from '../market/metrics';
 import { InstantlyAuthError, type CampaignSpec, type InstantlyLead } from '../tools/instantly';
-import type { Page, StageResult, Test, Variant } from '../types';
+import type { Page, StageResult, Test, Variant } from '../core/types';
 import { makeOutreach } from './outreach';
 import { campaignIdsOf, campaignName, makeSend, type SendDeps } from './send';
 import {

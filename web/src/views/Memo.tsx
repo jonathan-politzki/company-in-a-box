@@ -2,7 +2,7 @@
 // putting time into an idea, the best form of the idea, and the next step
 // with what would prove or kill it. Every answer points at the notes it rests
 // on. It is a recommendation from the desk, and says so.
-import type { Memo, MemoAnswer } from '../../../src/memo';
+import type { Memo, MemoAnswer } from '../../../src/market/memo';
 import { post } from '../api';
 import type { TestDetail } from '../api';
 import { Block, ExternalLink, hostOf, Problem, useAction } from '../ui';

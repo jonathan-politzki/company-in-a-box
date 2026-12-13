@@ -4,11 +4,11 @@
 // An embedding changes nothing outside, so it is not in the effects ledger: it is retried on a timeout or 5xx, charged to
 // the caller's sink, and recorded in llm_calls (playbook "embeddings") so its spend shows with the model's.
 
-import { config } from '../config';
-import { insert, newId, now } from '../db';
-import { request } from '../http';
-import type { CostSink } from '../llm';
-import { log } from '../log';
+import { config } from '../core/config';
+import { insert, newId, now } from '../core/db';
+import { request } from '../core/http';
+import type { CostSink } from '../model/llm';
+import { log } from '../core/log';
 
 export const EMBEDDINGS_PROVIDER = 'openai';
 export const EMBEDDING_MODEL = 'text-embedding-3-small';

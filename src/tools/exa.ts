@@ -1,9 +1,9 @@
 // Exa: web search and page contents. https://api.exa.ai, key in the x-api-key header. Pure reads: retried, not in the ledger.
 // The agent tools here log every URL whose text was returned to the model, so research can tell a sourced claim from a guess.
 
-import { config } from '../config';
-import { HttpError, request } from '../http';
-import type { AgentTool, CostSink } from '../llm';
+import { config } from '../core/config';
+import { HttpError, request } from '../core/http';
+import type { AgentTool, CostSink } from '../model/llm';
 import { arr, attr, unwrap } from './shared';
 
 /** The name Exa's circuit breaker and logs are kept under. */

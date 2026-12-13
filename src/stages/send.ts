@@ -2,10 +2,10 @@
 // check is made again here, whatever was checked when the batch was drafted:
 //   - there is an approved send_batch approval for this test, or nothing happens
 //   - every guard in guards.ts passes for every message, or that message fails
-//   - the batch goes only from the test's own mailbox (src/senders.ts), or the shared one when the owner allowed
+//   - the batch goes only from the test's own mailbox (src/sending/senders.ts), or the shared one when the owner allowed
 //     it; never from a protected domain, and never from a mailbox other than the one the approval named
 //   - a message goes only with a slot under the daily cap and its mailbox's own daily limit, both reserved atomically
-//   - the stop switch (src/control.ts) is read again before every campaign create, every add of leads and every
+//   - the stop switch (src/core/control.ts) is read again before every campaign create, every add of leads and every
 //     activation; set, the stage stops there with everything unsent still held
 // In dry_run mode no outside call is made at all.
 //
@@ -23,27 +23,27 @@
 // An action whose outcome is unknown throws UncertainEffectError. It is never caught here: the engine pauses the
 // test and a person checks Instantly.
 
-import { companySendBlock } from '../company-runtime';
+import { companySendBlock } from '../company/runs/company-runtime';
 import { createHash } from 'node:crypto';
-import { all, count, isSuppressed, one, run, tx, update } from '../db';
-import { effect, isDefiniteFailure } from '../effects';
-import { sendingStopped } from '../control';
-import { approvedBatch } from '../gate';
-import { messageProblems, normEmail, outboundSettings, prospectProblems, releaseSendSlot, reserveSendSlots, senderAddressProblem, sendingReady, type OutboundSettings } from '../guards';
-import { log } from '../log';
-import { senderForTest, senderLine, type SenderResolution } from '../senders';
+import { all, count, isSuppressed, one, run, tx, update } from '../core/db';
+import { effect, isDefiniteFailure } from '../core/effects';
+import { sendingStopped } from '../core/control';
+import { approvedBatch } from '../core/gate';
+import { messageProblems, normEmail, outboundSettings, prospectProblems, releaseSendSlot, reserveSendSlots, senderAddressProblem, sendingReady, type OutboundSettings } from '../core/guards';
+import { log } from '../core/log';
+import { senderForTest, senderLine, type SenderResolution } from '../sending/senders';
 import { InstantlyAuthError, instantly as defaultInstantly, type InstantlyCampaign, type InstantlyClient, type InstantlyLead } from '../tools/instantly';
-import type { Message, Prospect, StageContext, StageFn, StageResult, Test, Variant } from '../types';
-import { evidenceFor } from '../briefs';
+import type { Message, Prospect, StageContext, StageFn, StageResult, Test, Variant } from '../core/types';
+import { evidenceFor } from '../market/briefs';
 import { linkFor, renderEmail } from './outreach';
 
 export interface SendDeps {
   instantly: InstantlyClient;
   now: () => Date;
   settings: Partial<OutboundSettings>;
-  /** The stop switch (src/control.ts): the reason all sending is stopped, or null. */
+  /** The stop switch (src/core/control.ts): the reason all sending is stopped, or null. */
   stopped: () => Promise<string | null>;
-  /** The mailbox this test sends from (src/senders.ts). The default gives it one if it has none and one is free. */
+  /** The mailbox this test sends from (src/sending/senders.ts). The default gives it one if it has none and one is free. */
   sender: (test: Test, s: OutboundSettings) => Promise<SenderResolution>;
 }
 

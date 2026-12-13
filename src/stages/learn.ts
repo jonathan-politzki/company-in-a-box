@@ -12,15 +12,15 @@
 // same cycle finds the marker and returns what was decided, writing nothing twice.
 
 import { z } from 'zod';
-import { config } from '../config';
-import { all, count, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../db';
-import { requestApproval } from '../gate';
-import { generateJson } from '../llm';
+import { config } from '../core/config';
+import { all, count, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../core/db';
+import { requestApproval } from '../core/gate';
+import { generateJson } from '../model/llm';
 import { insightsForTest } from '../research/insights';
-import { currentPlaybook, listPlaybooks } from '../playbooks';
-import { addLearning, getLearning } from '../memory';
-import { testMetrics, type TestMetrics } from '../metrics';
-import type { EventRow, HypothesisRow, Icp, Learning, Message, PlaybookChangePayload, ReplyClass, Stage, StageContext, StageFn, StageResult } from '../types';
+import { currentPlaybook, listPlaybooks } from '../model/playbooks';
+import { addLearning, getLearning } from '../model/memory';
+import { testMetrics, type TestMetrics } from '../market/metrics';
+import type { EventRow, HypothesisRow, Icp, Learning, Message, PlaybookChangePayload, ReplyClass, Stage, StageContext, StageFn, StageResult } from '../core/types';
 import { hypothesisDraftSchema, hypothesisForModel, insertHypothesis, triedForModel, type HypothesisDraft } from './hypothesize';
 
 const MAX_REPLIES = 40;

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { Explorations } from './Explorations';
-import { companyYaml, readPlan, planSchema, type CompanyPlan } from '../../../src/company-plan';
-import type { companies } from '../../../src/companies';
-import type { StudyEvidence } from '../../../src/studies';
+import { companyYaml, readPlan, planSchema, type CompanyPlan } from '../../../src/company/runs/company-plan';
+import type { companies } from '../../../src/company/runs/companies';
+import type { StudyEvidence } from '../../../src/market/studies';
 import chicago from '../../../examples/chicago.json';
 import { post, usePoll, type Status } from '../api';
 import { Form, Meter, Problem, stageName, useAction } from '../ui';

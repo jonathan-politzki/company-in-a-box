@@ -3,11 +3,11 @@
 // scores on different scales. Without an embedding the keyword list alone is used, and the result says so. Vectors
 // are pgvector where available (HNSW, cosine) and real[] otherwise (migrations/007).
 
-import { all, now, one, run } from '../db';
-import type { CostSink } from '../llm';
-import { log } from '../log';
+import { all, now, one, run } from '../core/db';
+import type { CostSink } from '../model/llm';
+import { log } from '../core/log';
 import { embeddings as defaultEmbedder, EmbeddingsUnavailableError, type Embedder } from '../tools/embeddings';
-import type { LicenseClass } from '../types';
+import type { LicenseClass } from '../core/types';
 import { sha256, type CapabilityCard, type DeployKind } from './card';
 
 /** RRF's constant: how much the top few places count over the rest. 60 is the usual choice. */

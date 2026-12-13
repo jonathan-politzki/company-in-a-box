@@ -3,9 +3,9 @@
 // as a bearer token; errors are application/problem+json. Creating, checking and launching are free; pilots and synthetic
 // runs are charged from credit when billing is on; recruiting spends credit and takes two calls: a quote with a confirmation
 // code (30 minutes, tied to the exact terms), and the confirmation that spends. Reads are not written to the effects
-// ledger; src/studies.ts wraps every write in effect().
+// ledger; src/market/studies.ts wraps every write in effect().
 
-import { HttpError, request } from '../http';
+import { HttpError, request } from '../core/http';
 import { arr } from './shared';
 
 export const JEAN_PROVIDER = 'jean';

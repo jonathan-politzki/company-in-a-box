@@ -1,6 +1,6 @@
 # Company in a Box: systems design
 
-Read VISION.md for why. This document is how. The four ways a test can start
+Read [VISION.md](VISION.md) for why. This document is how. The four ways a test can start
 are described for a person in [PATHS.md](PATHS.md).
 
 ## One company, many ideas
@@ -17,18 +17,18 @@ idea. Everything else in this document is a part of that company.
   ledger, the approval gate, the send guards and the budget are the same for
   every company. Nothing a company does to the outside world goes around them.
 - **Evidence comes cheapest first.** A synthetic panel (`src/stages/panel.ts`),
-  then real interviews (`src/studies.ts`), then the full market test (the
+  then real interviews (`src/market/studies.ts`), then the full market test (the
   stages from `page` to `learn`) are steps of one test, not separate products.
   Synthetic answers are never counted as evidence; what real people did is
-  compared against them (`src/calibration.ts`).
-- **The company layer is `src/os/`.** It adds what a company has beyond a test:
+  compared against them (`src/market/calibration.ts`).
+- **The company layer is `src/company/`.** It adds what a company has beyond a test:
   the studio canvas, agents, briefs, the prototype builder, the booking page,
   invoices, the review deck, export and fork. It uses the engine's parts and
   does not have its own: one Stripe webhook and one verifier
-  (`src/payments.ts`), one place to read revenue (the `payments_received`
+  (`src/company/payments.ts`), one place to read revenue (the `payments_received`
   view), one `/book` and `/pay` address (`src/public.ts`), one approval rule
-  (`decide()` in `src/gate.ts`), one budget (`tests.spent_usd`, charged
-  through `src/os/cost.ts` outside a stage).
+  (`decide()` in `src/core/gate.ts`), one budget (`tests.spent_usd`, charged
+  through `src/company/cost.ts` outside a stage).
 
 **Names.** The product is Company in a Box. `pivot` is the name of its engine's
 command line, and `PIVOT_` is the prefix of its settings; both are kept so
@@ -38,19 +38,19 @@ it and passes anything else through to `pivot`.
 ### Seams that are still open
 
 Three generations of code met here: the market-test engine, timed "company
-runs" (`company_runs`, `src/companies.ts`), and the company layer. These
+runs" (`company_runs`, `src/company/runs/companies.ts`), and the company layer. These
 overlaps are known and not yet merged. Do not add a third copy of any of them.
 
 | Concept | Where it exists twice | Which one to build on |
 |---|---|---|
 | Agent drafts reaching people | An agent's approved draft (`swipe_items`) is recorded and not sent; only the `outreach` and `send` stages send | The stages. A draft should enter the next outreach batch, never a second sender |
-| Finding ideas in a population | `src/explorations.ts` and `src/os/population.ts` | Undecided |
-| Splitting a note into companies | explorations kind `note` and `decomposeBrainDump` in `src/os/architect.ts` | Undecided |
-| Export and fork | `src/graduate.ts`, the v1 plan (`src/company-plan.ts`, `pivot fork`), the genome (`src/os/genome.ts`, `pivot company fork`) | The genome |
-| The daily digest | `src/company-alerts.ts` (Slack) and `buildExecutiveDigest` in `src/os/swipe-and-digest.ts` (on demand) | Undecided |
-| What was learned | `learnings` (`src/memory.ts`) and `company_memories` | Undecided |
+| Finding ideas in a population | `src/company/runs/explorations.ts` and `src/company/population.ts` | Undecided |
+| Splitting a note into companies | explorations kind `note` and `decomposeBrainDump` in `src/company/architect.ts` | Undecided |
+| Export and fork | `src/company/runs/graduate.ts`, the v1 plan (`src/company/runs/company-plan.ts`, `pivot fork`), the genome (`src/company/genome.ts`, `pivot company fork`) | The genome |
+| The daily digest | `src/company/runs/company-alerts.ts` (Slack) and `buildExecutiveDigest` in `src/company/swipe-and-digest.ts` (on demand) | Undecided |
+| What was learned | `learnings` (`src/model/memory.ts`) and `company_memories` | Undecided |
 | People | `prospects` and `company_crm_contacts` | `prospects` for anyone who is written to |
-| Booking with Google | `src/native-calendar.ts` (refresh token) and `src/os/booking-engine.ts` (access token) | One address already; the engines are not merged |
+| Booking with Google | `src/company/native-calendar.ts` (refresh token) and `src/company/booking-engine.ts` (access token) | One address already; the engines are not merged |
 
 ## What the system has to do
 
@@ -126,7 +126,7 @@ returns what comes next. The engine commits the stage's outcome, marks the job
 done and queues the next job **in one transaction**, so a test can never be
 left between stages.
 
-## Paths: one machine, four ways in (src/engine.ts, docs/PATHS.md)
+## Paths: one machine, four ways in (src/core/engine.ts, docs/PATHS.md)
 
 Company in a Box automates the go-to-market motion for any product, so any idea, any
 problem heard from the market and any open-source project can be run as its
@@ -146,25 +146,25 @@ Three more pieces:
 
 - **Desk checks.** A test with `desk_only = 1` goes to `desk_done` where it
   would have gone to `awaiting_capacity`, and waits for a person. `promoteTest`
-  moves it on. `src/deskreport.ts` builds the report (a desk verdict, reasons,
+  moves it on. `src/market/deskreport.ts` builds the report (a desk verdict, reasons,
   competitors with sources, the buyer, the synthetic panel, the criteria) from
   rows, in code, and stores nothing.
-- **The synthetic panel** (`src/panel.ts`, `panel_responses`). Made-up members
+- **The synthetic panel** (`src/market/panel.ts`, `panel_responses`). Made-up members
   of the customer profile, played by a model, answer the hypothesis. The score
   and tallies are computed in code. Synthetic answers are kept in their own
   table and never enter `signal_score`, takeoff or a verdict.
-- **Idea candidates** (`src/ideas.ts`, `idea_candidates`). Ideas that came from
+- **Idea candidates** (`src/portfolio/ideas.ts`, `idea_candidates`). Ideas that came from
   the market: problems from a discovery test, or a project from the index
   (`src/repos/`, the job `system.repo_index`). A person starts a test from one;
   a candidate starts one test.
 
 Two rules come with them. Outreach states nothing about the sender that is not
-in the sender profile (`src/sender.ts`: facts the owner entered), and a repo
+in the sender profile (`src/sending/sender.ts`: facts the owner entered), and a repo
 test never implies affiliation with the project. A project's licence class
 (`permissive`, `restricted`, `none`) decides whether a test may start: never
 for `none`, and for `restricted` only after a person has read the licence.
 
-## Durable execution (src/jobs.ts, src/worker.ts)
+## Durable execution (src/core/jobs.ts, src/core/worker.ts)
 
 The queue is a table. A worker claims a job with
 `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`, which gives each job
@@ -184,7 +184,7 @@ to exactly one worker without a lock service.
 - **Priority.** Jobs carry the test's priority, so tests with real signal are
   served before tests still at their desk.
 
-## Acting on the outside world exactly once (src/effects.ts)
+## Acting on the outside world exactly once (src/core/effects.ts)
 
 Retries make the queue reliable and make side effects dangerous. Every outside
 action therefore goes through the **effects ledger**:
@@ -206,7 +206,7 @@ the outcome is **unknown** (timeout, or the worker died mid-call):
 The ledger is also the audit log of everything Company in a Box did and the record of
 what it spent, per provider and per test.
 
-## Authority (src/gate.ts)
+## Authority (src/core/gate.ts)
 
 - **Dry run is the default.** `PIVOT_SEND_MODE=dry_run` drafts everything and
   calls no sending service.
@@ -228,7 +228,7 @@ what it spent, per provider and per test.
   a control, and any breach of the governor revokes it. Until that is built
   and earned, every batch is held.
 
-## Sending identities (src/senders.ts, migrations/006)
+## Sending identities (src/sending/senders.ts, migrations/006)
 
 One mailbox per test, one test per domain, so the bounces and complaints one
 idea earns land on its own domain and never on another idea's or on the
@@ -271,7 +271,7 @@ owner's own email.
 - **Governor.** A trip pauses the test's mailbox in Company in a Box; its whole domain is
   then withheld from every test until a person resumes or retires it.
 
-## The portfolio (src/portfolio.ts)
+## The portfolio (src/portfolio/portfolio.ts)
 
 At scale the scarce things are send slots, money and attention, so tests pass
 through a funnel:
@@ -322,7 +322,7 @@ set). Replies arrive by webhook or by polling and go through one function
 Postgres so they hold across processes. A visitor is counted once per page per
 day, by a salted daily hash; raw addresses are not stored.
 
-## Calling providers (src/http.ts)
+## Calling providers (src/core/http.ts)
 
 One HTTP client: a timeout on every call; retries with backoff only where
 repeating is safe; `429` always retried; and a **circuit breaker** per
@@ -330,7 +330,7 @@ provider, stored in the database so all workers share it. Three failures in
 ten minutes stop calls to that provider for five minutes. A `4xx` is a refusal,
 not an outage, and does not count.
 
-## Learning (src/memory.ts, src/playbooks.ts, llm_calls)
+## Learning (src/model/memory.ts, src/model/playbooks.ts, llm_calls)
 
 - **Playbooks** are the prompts for each stage. The files in `playbooks/` are
   the starting text; an approved change is stored as a new version in the
@@ -361,7 +361,7 @@ not an outage, and does not count.
 - **Shutdown**: on SIGTERM a worker stops claiming, finishes or releases what
   it holds, and exits.
 
-## A test becomes a company (src/graduate.ts)
+## A test becomes a company (src/company/runs/graduate.ts)
 
 A test owns everything about itself, so it can be lifted out whole.
 `pivot graduate` exports the brief, the customer profile, the research, the
@@ -380,7 +380,7 @@ Stated plainly so nobody assumes otherwise:
 - Different software per idea. The prototype builder fills one template (a
   three-input calculator); it does not generate a working product.
 - Correcting the synthetic panel. Real results measure how far off the panel
-  was (`src/calibration.ts`); the correction is not yet applied to its score.
+  was (`src/market/calibration.ts`); the correction is not yet applied to its score.
 - Per-workspace provider credentials (keys come from the environment).
 - Buying domains and creating mailboxes (a person adds each in Instantly;
   Company in a Box assigns one per test from what is there).

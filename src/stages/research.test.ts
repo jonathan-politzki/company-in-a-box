@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, insert, newId, now, one } from '../db';
-import type { AgentTool } from '../llm';
+import { all, closeDb, insert, newId, now, one } from '../core/db';
+import type { AgentTool } from '../model/llm';
 import type { ResearchBrief } from '../research/brief';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import type { GithubRepo } from '../tools/github';
-import type { ResearchNote } from '../types';
+import type { ResearchNote } from '../core/types';
 import { barrier, newTest, pick, stageCtx } from './desk-testkit';
 import { defaultTools, makeResearch, type ResearchDeps } from './research';
 

@@ -3,12 +3,12 @@
 // returned to that agent in this run); everything else is a guess. A claim the test
 // already holds is not stored again.
 
-import { insert, newId } from '../db';
+import { insert, newId } from '../core/db';
 import { classifyLicense } from '../repos/license';
 import { attachRepo, upsertRepo } from '../repos/store';
 import { normalizeUrl, type ReadLog } from '../tools/exa';
 import type { GithubRepo } from '../tools/github';
-import type { Hypothesis, NoteKind, ResearchNote, Test } from '../types';
+import type { Hypothesis, NoteKind, ResearchNote, Test } from '../core/types';
 import type { ResearchLine } from './lines';
 
 export interface DraftNote {

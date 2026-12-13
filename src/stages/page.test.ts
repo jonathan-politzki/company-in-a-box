@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run, update } from '../db';
-import type { PageCopy } from '../page-template';
-import type { Page, Test } from '../types';
+import { all, closeDb, getActiveHypothesis, getTest, insert, newId, now, run, update } from '../core/db';
+import type { PageCopy } from '../market/page-template';
+import type { Page, Test } from '../core/types';
 import { draft, newTest, pick, stageCtx } from './desk-testkit';
 import { insertHypothesis } from './hypothesize';
 import { honestyProblems, makePage, projectNameProblems, type PageDeps } from './page';

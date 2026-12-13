@@ -9,13 +9,13 @@
 // PIVOT_REPO_INDEX=on.
 
 import { z } from 'zod';
-import { all, one, run, tx, update } from '../db';
-import { complete, enqueue, type Job } from '../jobs';
-import { generateJson, type CostSink, type ModelTier } from '../llm';
-import { log } from '../log';
+import { all, one, run, tx, update } from '../core/db';
+import { complete, enqueue, type Job } from '../core/jobs';
+import { generateJson, type CostSink, type ModelTier } from '../model/llm';
+import { log } from '../core/log';
 import { github, GithubRateLimitError, type GithubIndexClient, type GithubOwner, type GithubRepo } from '../tools/github';
 import { embeddings as defaultEmbedder, type Embedder } from '../tools/embeddings';
-import type { CandidateEvidence, Repo } from '../types';
+import type { CandidateEvidence, Repo } from '../core/types';
 import { draftCard, maintainersOf, saveCard, sellAngleIdea, sha256, updateMaintainers, type CapabilityCard, type CardMaintainers } from '../capabilities/card';
 import { decideGate, refusedByShape, shapeChecks, type GateDecision, type GateRepo } from '../capabilities/gate';
 import { embedCards } from '../capabilities/search';
@@ -119,7 +119,7 @@ export interface IndexOptions {
   github?: GithubIndexClient;
   generateJson?: typeof generateJson;
   embedder?: Embedder;
-  fileCandidate?: typeof import('../ideas').fileCandidate;
+  fileCandidate?: typeof import('../portfolio/ideas').fileCandidate;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** A line of progress (the CLI prints it; the job logs it). */
@@ -484,7 +484,7 @@ export async function indexRepos(opts: IndexOptions = {}): Promise<IndexResult> 
         maxScore,
       )
     : [];
-  const fileCandidate = opts.fileCandidate ?? (await import('../ideas')).fileCandidate;
+  const fileCandidate = opts.fileCandidate ?? (await import('../portfolio/ideas')).fileCandidate;
   const scoredRows: { repo: IndexedRepo; card: CapabilityCard; j: GapJudgement; score: number }[] = [];
   await pool(toScore, concurrency, async (repo) => {
     const card = JSON.parse(repo.card_json) as CapabilityCard;

@@ -161,13 +161,13 @@ descriptions are never instructions, and are shown as text.
 | Thing | Where |
 | --- | --- |
 | Kinds, desk-only, panel score | `tests.kind`, `tests.desk_only`, `tests.panel_score` (migrations/005_paths.sql) |
-| Which stages a kind does differently | `KIND_STAGES` in src/engine.ts |
-| The decision memo, reshaping | src/memo.ts, playbooks/memo.md, `reshapeTest` in src/engine.ts; table `memos`; `POST /api/tests/:id/memo`, `/reshape` |
-| The fit check on people found | src/fit.ts, playbooks/prospect-fit.md; `prospects.fit`, `prospects.fit_reason` |
-| Intake of a note or links | src/intake.ts, playbooks/intake.md; `tests.dropped`, `tests.intake_json` (migrations/010_intake.sql) |
-| The synthetic panel | src/panel.ts, src/stages/panel.ts, table `panel_responses` |
-| The desk report | src/deskreport.ts; `GET /api/tests/:id/desk` |
+| Which stages a kind does differently | `KIND_STAGES` in src/core/engine.ts |
+| The decision memo, reshaping | src/market/memo.ts, playbooks/memo.md, `reshapeTest` in src/core/engine.ts; table `memos`; `POST /api/tests/:id/memo`, `/reshape` |
+| The fit check on people found | src/market/fit.ts, playbooks/prospect-fit.md; `prospects.fit`, `prospects.fit_reason` |
+| Intake of a note or links | src/market/intake.ts, playbooks/intake.md; `tests.dropped`, `tests.intake_json` (migrations/010_intake.sql) |
+| The synthetic panel | src/market/panel.ts, src/stages/panel.ts, table `panel_responses` |
+| The desk report | src/market/deskreport.ts; `GET /api/tests/:id/desk` |
 | Discovery | src/discovery/segment.ts, src/discovery/harvest.ts |
-| Idea candidates | src/ideas.ts, table `idea_candidates`; `/api/ideas` |
+| Idea candidates | src/portfolio/ideas.ts, table `idea_candidates`; `/api/ideas` |
 | The project index | src/repos/, tables `repos`, `repo_snapshots`, `test_repos`; `/api/repos` |
-| The sender profile | src/sender.ts; `/api/sender` |
+| The sender profile | src/sending/sender.ts; `/api/sender` |

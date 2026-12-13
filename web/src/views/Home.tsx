@@ -11,7 +11,7 @@ import { Spend, stageName, StageStrip, StateTag, TakeoffTag, timeAgo, useAction 
 
 // ---------- the idea box ----------
 
-/** The most one idea may hold when it is dropped in as a note (MAX_DROP_CHARS in src/intake.ts). */
+/** The most one idea may hold when it is dropped in as a note (MAX_DROP_CHARS in src/market/intake.ts). */
 const MAX_DROP = 12_000;
 
 const linesOf = (text: string) =>

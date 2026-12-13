@@ -1,5 +1,5 @@
 // Screen: score the idea from the desk (0 to 100) before it may use scarce resources. One model
-// call, judged only on the hypothesis and the research notes; the allocator (src/portfolio.ts)
+// call, judged only on the hypothesis and the research notes; the allocator (src/portfolio/portfolio.ts)
 // admits the best scores into the market, so a score that flatters every idea makes the queue
 // useless. The model rates four factors; enforced in code:
 //   - the desk score is the sum of the ratings, never a separate number the model could set;
@@ -12,10 +12,10 @@
 // Safe to repeat: the score is written once per hypothesis version.
 
 import { z } from 'zod';
-import { all, getActiveHypothesis, getTest, run } from '../db';
-import { generateJson } from '../llm';
-import { SYNTHETIC_LABEL, readPanel, type PanelRead } from '../panel';
-import type { Hypothesis, ResearchNote, StageContext, StageFn } from '../types';
+import { all, getActiveHypothesis, getTest, run } from '../core/db';
+import { generateJson } from '../model/llm';
+import { SYNTHETIC_LABEL, readPanel, type PanelRead } from '../market/panel';
+import type { Hypothesis, ResearchNote, StageContext, StageFn } from '../core/types';
 import { hypothesisForModel, notesForModel } from './hypothesize';
 
 const MAX_NOTES = 60;
@@ -160,7 +160,7 @@ export interface ScreenDeps {
   generateJson: typeof generateJson;
   /**
    * Writes the decision memo once the score is recorded, and returns a sentence for the summary. Null: no memo.
-   * The engine hands in the real one (deskMemoStep in src/memo.ts): the memo reads the desk report, which reads
+   * The engine hands in the real one (deskMemoStep in src/market/memo.ts): the memo reads the desk report, which reads
    * this file, so it cannot be imported here.
    */
   memo: ((ctx: StageContext, hypothesis: Hypothesis) => Promise<string>) | null;
@@ -216,5 +216,5 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
   };
 }
 
-/** The screen without a memo. The engine runs it with one (STAGES in src/engine.ts). */
+/** The screen without a memo. The engine runs it with one (STAGES in src/core/engine.ts). */
 export const screen = makeScreen();

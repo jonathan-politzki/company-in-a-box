@@ -5,9 +5,9 @@ for (const key of Object.keys(process.env)) {
 process.env.PIVOT_ENV = 'test';
 process.env.PUBLIC_BASE_URL = 'http://127.0.0.1:4749';
 const { createApp, startServer } = await import('../src/server.ts');
-const { closeDb, insert, now, run } = await import('../src/db.ts');
-const { launchCompanies } = await import('../src/companies.ts');
-const { renderPage } = await import('../src/page-template.ts');
+const { closeDb, insert, now, run } = await import('../src/core/db.ts');
+const { launchCompanies } = await import('../src/company/runs/companies.ts');
+const { renderPage } = await import('../src/market/page-template.ts');
 const { readFileSync } = await import('node:fs');
 const { Hono } = await import('hono');
 

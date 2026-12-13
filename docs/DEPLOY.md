@@ -24,7 +24,7 @@ is for a laptop. With no `DATABASE_URL` it uses the embedded database under
 `data/`, which only one process can open; in production
 (`NODE_ENV=production`) every process refuses to start without `DATABASE_URL`.
 
-Every process checks its configuration when it starts (`src/preflight.ts`). If
+Every process checks its configuration when it starts (`src/core/preflight.ts`). If
 something it needs is missing or out of range it exits with a message naming
 the variable, and otherwise logs one `preflight ok` line that shows which
 secrets are set, never their values.
@@ -90,7 +90,7 @@ in `pivot_queue_oldest_due_seconds`.
 | Name | What it does | Default | Required when |
 |---|---|---|---|
 | `PIVOT_SEND_MODE` | `dry_run` drafts everything and sends nothing. `instantly` sends real email after approval. Any other value is refused at startup | `dry_run` | never |
-| `PIVOT_DAILY_SEND_CAP` | Most emails sent in a UTC day, across all tests | 20 | never. Refused above 200 (`DAILY_SEND_CAP_CEILING` in `src/preflight.ts`) |
+| `PIVOT_DAILY_SEND_CAP` | Most emails sent in a UTC day, across all tests | 20 | never. Refused above 200 (`DAILY_SEND_CAP_CEILING` in `src/core/preflight.ts`) |
 | `PIVOT_BATCH_SIZE` | Emails in one batch held for approval | 10 | never |
 | `PIVOT_TEST_BUDGET_USD` | Default budget for a new test | 5 | never |
 | `PIVOT_MAX_CYCLES` | Learn cycles before a test is concluded as inconclusive | 3 | never |
@@ -98,7 +98,7 @@ in `pivot_queue_oldest_due_seconds`.
 | `PIVOT_MAX_IN_MARKET` | Tests allowed past the desk stage at once | 25 | never |
 | `PIVOT_TAKEOFF_MIN_SENT` | Emails sent before a test can take off | 20 | never |
 | `PIVOT_TAKEOFF_BAR` | Signal score (0 to 1) that counts as takeoff | 0.05 | never |
-| `PIVOT_AUTO_APPROVE` | `earned`: a playbook version with enough clean, person-approved batches sends without approval, with a share still held as a control. Anything else: every batch is held | `off` | never. Leave it off until you have read `src/policy.ts` |
+| `PIVOT_AUTO_APPROVE` | `earned`: a playbook version with enough clean, person-approved batches sends without approval, with a share still held as a control. Anything else: every batch is held | `off` | never. Leave it off until you have read `src/core/policy.ts` |
 | `PIVOT_AUTO_APPROVE_MIN_BATCHES` | Clean batches a class needs first | 10 | never |
 | `PIVOT_AUTO_APPROVE_CONTROL_SHARE` | Share of batches still held for a person | 0.2 | never |
 

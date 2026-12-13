@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
-import { closeDb, count, one, run } from '../db';
+import { closeDb, count, one, run } from '../core/db';
 import { upsertRepo } from '../repos/store';
 import { EMBEDDING_DIMS, EmbeddingsUnavailableError, normalize } from '../tools/embeddings';
 import type { ReadLog } from '../tools/exa';
 import type { GithubRepo } from '../tools/github';
-import type { Repo } from '../types';
+import type { Repo } from '../core/types';
 import { cardText, getCard, maintainersOf, saveCard, sellAngleIdea, type CapabilityCard, type CardDraft } from './card';
 import { embedCards, keywordQuery, saveEmbedding, searchCapabilities, vectorMode } from './search';
 import { fakeEmbedder, ghRepo, quietSink as sink } from './testkit';
@@ -40,7 +40,7 @@ async function seed(embedder?: ReturnType<typeof fakeEmbedder>) {
   if (embedder) await embedCards({ embedder, ctx: sink });
 }
 
-test('the embedded test database has pgvector, loaded by src/db.ts', async () => {
+test('the embedded test database has pgvector, loaded by src/core/db.ts', async () => {
   assert.equal(await vectorMode(), 'vector');
 });
 

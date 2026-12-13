@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, count, getTest, insert, newId, now, run } from '../db';
-import { testMetrics } from '../metrics';
-import { interviewSchema, panelRows, panelScore, personasSchema, type InterviewOutput } from '../panel';
-import { isTakeoff, recordSignal, signalScore } from '../portfolio';
-import type { PanelPersona } from '../types';
+import { all, closeDb, count, getTest, insert, newId, now, run } from '../core/db';
+import { testMetrics } from '../market/metrics';
+import { interviewSchema, panelRows, panelScore, personasSchema, type InterviewOutput } from '../market/panel';
+import { isTakeoff, recordSignal, signalScore } from '../portfolio/portfolio';
+import type { PanelPersona } from '../core/types';
 import { draft, newTest, pick, stageCtx, type TestCtx } from './desk-testkit';
 import { insertHypothesis } from './hypothesize';
 import { makePanel } from './panel';

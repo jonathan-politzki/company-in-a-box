@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { all, closeDb, getTest, insert, newId, now, one, run } from '../db';
-import { KIND_STAGES } from '../engine';
-import { listCandidates } from '../ideas';
-import { getLearning } from '../memory';
+import { all, closeDb, getTest, insert, newId, now, one, run } from '../core/db';
+import { KIND_STAGES } from '../core/engine';
+import { listCandidates } from '../portfolio/ideas';
+import { getLearning } from '../model/memory';
 import { fakeGenerate } from '../stages/outbound-testkit';
 import { insertHypothesis } from '../stages/hypothesize';
 import { cycleMarkerId } from '../stages/learn';
-import type { CandidateEvidence, HypothesisRow, IdeaCandidate, StageContext, Test } from '../types';
+import type { CandidateEvidence, HypothesisRow, IdeaCandidate, StageContext, Test } from '../core/types';
 import { STRENGTH_POINTS, anonymize, harvest, makeHarvest, problemKey, problemsFrom, type Harvest, type ReplyRead } from './harvest';
 import { DISCOVERY_OFFER, discoveryPain } from './segment';
 

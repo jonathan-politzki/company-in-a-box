@@ -10,15 +10,15 @@
 // one transaction with a marker learning per test and cycle (as in learn); a later attempt returns what was decided.
 
 import { z } from 'zod';
-import { all, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../db';
-import type { fileCandidate } from '../ideas';
-import { generateJson } from '../llm';
-import { getLearning } from '../memory';
-import { testMetrics, type TestMetrics } from '../metrics';
-import { delimitReply, ownWords } from '../replies';
+import { all, getActiveHypothesis, insertIfAbsent, now, tx, update } from '../core/db';
+import type { fileCandidate } from '../portfolio/ideas';
+import { generateJson } from '../model/llm';
+import { getLearning } from '../model/memory';
+import { testMetrics, type TestMetrics } from '../market/metrics';
+import { delimitReply, ownWords } from '../market/replies';
 import { squash } from '../repos/util';
 import { cycleMarkerId, numbersLine } from '../stages/learn';
-import type { CandidateEvidence, IdeaCandidate, Learning, Message, Prospect, StageFn, StageResult, Verdict } from '../types';
+import type { CandidateEvidence, IdeaCandidate, Learning, Message, Prospect, StageFn, StageResult, Verdict } from '../core/types';
 
 /** Fewest emails sent, and fewest replies from people, before a discovery test may be concluded. */
 export const HARVEST_MIN_SENT = 20;
@@ -67,8 +67,8 @@ export interface HarvestDeps {
 const defaults: HarvestDeps = {
   generateJson,
   testMetrics,
-  // Loaded when first used: src/ideas.ts imports the engine, and the engine imports this stage.
-  fileCandidate: async (c) => (await import('../ideas')).fileCandidate(c),
+  // Loaded when first used: src/portfolio/ideas.ts imports the engine, and the engine imports this stage.
+  fileCandidate: async (c) => (await import('../portfolio/ideas')).fileCandidate(c),
   minSent: HARVEST_MIN_SENT,
   minReplies: HARVEST_MIN_REPLIES,
 };
