@@ -91,6 +91,9 @@ function parse(md) {
       const caption = line.slice(7).trim(); i++;
       const rows = until((l) => l.trim() === '::end').map((l) => l.split('|').map((c) => c.trim())).map(([from, to, label]) => ({ from, to, label })); i++;
       blocks.push({ t: 'stats', caption, rows });
+    } else if (line.startsWith('::map')) {
+      // The company map. A site with its own interactive map (jeantechnologies.com) shows that; any other shows this drawing.
+      blocks.push({ t: 'map', caption: line.slice(5).trim(), svg: FIGURES.map }); i++;
     } else if (line.startsWith('::fig ')) {
       const [name, caption] = line.slice(6).split('|').map((c) => c.trim()); i++;
       if (!FIGURES[name]) throw new Error(`no figure "${name}"`);
@@ -129,7 +132,8 @@ function block(b) {
     case 'list': { const tag = b.ordered ? 'ol' : 'ul'; return `<${tag} class="wu-list">${b.items.map((x) => `<li>${x}</li>`).join('')}</${tag}>`; }
     case 'table': return `<div class="wu-wide wu-scroll"><table class="wu-table"><thead><tr>${b.head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     case 'stats': return `<figure class="wu-wide wu-stats"><dl>${b.rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd><span class="wu-from">${esc(r.from)}</span><span class="wu-to" data-from="${esc(r.from)}">${esc(r.to)}</span></dd></div>`).join('')}</dl><figcaption>${esc(b.caption)}</figcaption></figure>`;
-    case 'fig': return `<figure class="wu-wide wu-fig"><div class="wu-fig-in"><div class="wu-live"${b.tour ? ` data-tour="${esc(JSON.stringify(b.tour))}"` : ''}>${b.svg}</div></div><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'map': return `<figure class="wu-wide wu-fig"><div class="wu-fig-in"><div class="wu-live">${b.svg}</div></div><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'fig': return `<figure class="wu-wide wu-fig${b.name === 'system' ? ' wu-poster' : ''}"><div class="wu-fig-in"><div class="wu-live"${b.tour ? ` data-tour="${esc(JSON.stringify(b.tour))}"` : ''}>${b.svg}</div></div><figcaption>${esc(b.caption)}</figcaption></figure>`;
     case 'code': {
       const name = b.file ? (b.link ? `<a href="${b.link}">${esc(b.file)}</a>` : `<span>${esc(b.file)}</span>`) : '';
       // Code is one click under the idea: closed unless the source marks it open.

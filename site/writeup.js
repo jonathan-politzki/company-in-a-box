@@ -23,9 +23,11 @@ async function start() {
   /* 1. A figure assembles itself. Nothing is hidden ahead of time: a figure below the fold is
      first seen at the moment its animation starts, so if anything fails the drawing still stands. */
   for (const svg of document.querySelectorAll('.wf')) {
-    const parts = [...svg.children].filter((el) => el.tagName !== 'defs');
+    // Not the parts another animation moves (the cursor and the typed words of the computer figure).
+    const parts = [...svg.children].filter((el) => el.tagName !== 'defs' && !el.id.startsWith('cu-'));
     inView(svg, () => {
-      animate(parts, { opacity: [0, 1], y: [10, 0] }, { duration: 0.5, delay: stagger(0.035), ease: [0.16, 1, 0.3, 1] });
+      // The whole figure is up in about a second, however many parts it has.
+      animate(parts, { opacity: [0, 1], y: [10, 0] }, { duration: 0.5, delay: stagger(Math.min(0.035, 1 / parts.length)), ease: [0.16, 1, 0.3, 1] });
     }, { amount: 0.35 });
   }
 
@@ -84,6 +86,31 @@ async function start() {
         running.push(animate(dot, { x: xs, y: ys, opacity: os }, loop));
       }
       return () => running.forEach((a) => a.stop());
+    }, { amount: 0.5 });
+  }
+
+  /* 2b. The computer-use figure: the cursor goes to each field, the words appear, the button is pressed. */
+  const cursor = document.getElementById('cu-cursor');
+  if (cursor) {
+    const fig = cursor.closest('.wu-live');
+    const bars = ['cu-f1', 'cu-f2', 'cu-f3', 'cu-f4'].map((id) => document.getElementById(id));
+    const btn = document.getElementById('cu-btn');
+    // Where the cursor rests at each beat, in the drawing's own units, and when (a share of the loop).
+    const at = [[126, 284], [70, 119], [70, 119], [70, 159], [70, 159], [70, 202], [70, 202], [126, 284], [126, 284]];
+    const when = [0, 0.1, 0.24, 0.32, 0.48, 0.56, 0.8, 0.88, 1];
+    const typed = [[0.1, 0.24], [0.32, 0.48], [0.56, 0.68], [0.68, 0.8]];
+    inView(fig, () => {
+      const loop = { duration: 10, repeat: Infinity, ease: 'linear', delay: 1 };
+      const running = [animate(cursor, { x: at.map((p) => p[0]), y: at.map((p) => p[1]) }, { ...loop, times: when, ease: 'easeInOut' })];
+      // The words appear from the left as they are typed: each bar's width follows the loop.
+      const full = bars.map((el) => Number(el.dataset.w || (el.dataset.w = el.getAttribute('width'))));
+      running.push(animate(0, 1, { ...loop, onUpdate: (t) => bars.forEach((el, i) => {
+        const [a, b] = typed[i];
+        el.setAttribute('width', String(t > 0.985 ? 0 : full[i] * Math.min(Math.max((t - a) / (b - a), 0), 1)));
+      }) }));
+      const restore = () => bars.forEach((el, i) => el.setAttribute('width', String(full[i])));
+      running.push(animate(btn, { opacity: [1, 1, 0.45, 1, 1] }, { ...loop, times: [0, 0.89, 0.92, 0.95, 1] }));
+      return () => { running.forEach((r) => r.stop()); restore(); };
     }, { amount: 0.5 });
   }
 
