@@ -178,3 +178,18 @@ ol.wu-list { list-style: decimal; }
 .wu-arm-me { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--accent); font-size: 15px; color: var(--ink); }
 .wu-arm-me .wu-arm-k { margin: 0; color: var(--accent); }
 @media (max-width: 760px) { .wu-arm-flow { grid-template-columns: 1fr; } }
+
+/* The departments light their own parts on a copy of the system drawing (script only). */
+.wu-arms-map { display: none; margin-bottom: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.js .wu-arms-map { display: block; }
+.wu-arms-map .wf-part { transition: opacity .35s ease; }
+.wu-arms-map.filtered .wf-part { opacity: .16; }
+.wu-arms-map.filtered .wf-part.lit { opacity: 1; }
+@media (max-width: 759px) { .wu-arms-map { overflow-x: auto; } .wu-arms-map .wf { min-width: 900px; } }
+
+/* A larger view of part of the system drawing is tall and narrow. It is held to a readable height
+   and centered, not stretched across the column (the owner: "unnecessarily gigantic"). */
+@media (min-width: 760px) {
+  .wu-live:has(> .wf-crop) { min-width: 0; }
+  .wf-crop { width: auto; max-width: 100%; height: 560px; margin: 0 auto; }
+}

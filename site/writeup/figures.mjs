@@ -283,10 +283,13 @@ function system(view = null, title = null) {
   const panel = (x, y, w, h, cls = 'wf-box') => o.push(`<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="18"/>`);
   /** A part: its mark on a white tile (or an open circle for something of our own) and its name under it. */
   const chip = (cx, cy, name, mark, inv) => {
+    // Each part is one group with its name on it, so a page can light a chosen set of parts.
+    o.push(`<g class="wf-part" data-part="${esc(name)}">`);
     o.push(mark
       ? `<rect class="wf-mark" x="${cx - 15}" y="${cy - 15}" width="30" height="30" rx="8"/><image href="${MARK(mark)}" x="${cx - 10}" y="${cy - 10}" width="20" height="20"/>`
       : `<rect class="wf-tile${inv ? ' wf-tile-inv' : ''}" x="${cx - 15}" y="${cy - 15}" width="30" height="30" rx="8"/><circle class="wf-own${inv ? ' wf-own-inv' : ''}" cx="${cx}" cy="${cy}" r="5"/>`);
     wrap2(name).forEach((line, i) => o.push(`<text class="wf-x${inv ? ' wf-inv' : ''}" x="${cx}" y="${cy + 28 + i * 11.5}" text-anchor="middle">${esc(line)}</text>`));
+    o.push('</g>');
   };
   /** A titled group of parts in a grid. Returns the y where the next group starts. */
   const cluster = (x, y, w, cols, title, items) => {
@@ -534,6 +537,9 @@ export const TOURS = {
     { x: 185, y: 540, box: [20, 158, 330, 762] }, { x: 646, y: 540, box: [366, 158, 560, 762] }, { x: 1006, y: 540, box: [942, 158, 128, 762] }, { x: 1233, y: 540, box: [1086, 158, 294, 762] }, { x: 1420, y: 540, box: null } ] },
   ladder: { loop: 7, dot: false, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 210 - i * 44, box: [20 + i * 236, 168 - i * 44, 212, 84] })).concat([{ x: 1100, y: 78, box: null }]) },
   handoff: { loop: 8, dot: true, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 73, box: [20 + i * 236, 30, 212, 86] })) },
+  // The market map builds slowly from the far edge inward, then a signal crosses the bridge to the people.
+  market: { loop: 7, dot: true, reveal: 3.4, stops: [
+    { x: 100, y: 234, box: [20, 34, 160, 400] }, { x: 325, y: 234, box: [196, 114, 258, 192] }, { x: 554, y: 234, box: [482, 120, 146, 196] }, { x: 620, y: 234, box: null } ] },
   gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
   breaker: { loop: 8, dot: false, stops: [
     { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },

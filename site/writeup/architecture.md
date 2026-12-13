@@ -108,15 +108,15 @@ The principle is the bitter lesson from AI research. Hand the model as much of t
 
 ## Every arm of the company
 
-Every department follows the same structure. Something comes in, the brain decides, something goes out, and I am asked only where it matters. The details differ, so press one.
+Every department follows the same structure. Something comes in, the brain decides, something goes out, and I am asked only where it matters. The details differ, so press one and watch which parts of the system it uses.
 
 ::arms
-Engineering | Alerts from GitHub, Vercel and Google Cloud; Errors people hit in the product; What I ask for in Slack | Reads the error, finds the cause in the code and writes the fix | A ticket in Linear; A pull request from a coding agent; Checks, then the deploy | I approve the merge
-Sales | A sign-up; A booked call; A reply; Someone engaging with a post; A new role or a hiring post at a target account | Checks who they are against who we sell to, researches them and drafts the first note | A dossier on the person and company; A record in the CRM; A draft email or note; A brief before the call | I approve what is sent, and I take the call
-Marketing | How each post did; What the market is talking about; New papers; What competitors publish | Plans the week, writes for each channel and makes the pictures and video | Posts on X, LinkedIn, YouTube, Instagram, TikTok and Substack; Paper videos; Decks | I approve a new format once
-Advertising | Spend and results from Google, LinkedIn and ChatGPT ads; Competitors' ad libraries | Compares every ad with the current best and proposes a challenger | A new ad, created paused; The losing ad switched off; All of it under a hard total | I say start
-Customers | A sign-up; A study started; A draft abandoned; A study launched; An error in someone's session | Works out where the person is stuck and what would help | A welcome; Help finishing a first study; A follow-up; A bug handed to engineering | I take the calls that matter
-Inbox | My email; My calendar; Notes from my calls | Answers questions about my mail and writes the reply | A draft reply in my own mailbox; A booking link; A brief before each meeting | I press send
+Engineering | Alerts from GitHub, Vercel and Google Cloud; Errors people hit in the product; What I ask for in Slack | Reads the error, finds the cause in the code and writes the fix | A ticket in Linear; A pull request from a coding agent; Checks, then the deploy | I approve the merge | GitHub; Vercel; Google Cloud; PostHog; Slack; Linear; Coding agents; Pull requests; Deploys; Claude Code
+Sales | A sign-up; A booked call; A reply; Someone engaging with a post; A new role or a hiring post at a target account | Checks who they are against who we sell to, researches them and drafts the first note | A dossier on the person and company; A record in the CRM; A draft email or note; A brief before the call | I approve what is sent, and I take the call | Sign-ups; Booked calls; LinkedIn; X; Crustdata; Apollo; Exa; Site visitors; CRM; Gmail; Instantly; Calls and texts; Dossiers; People and companies; Target accounts
+Marketing | How each post did; What the market is talking about; New papers; What competitors publish | Plans the week, writes for each channel and makes the pictures and video | Posts on X, LinkedIn, YouTube, Instagram, TikTok and Substack; Paper videos; Decks | I approve a new format once | LinkedIn; X; YouTube; Instagram; TikTok; Substack; Buffer; Reddit; Hacker News; arXiv; Reviews; Speech and video; Posts in the space
+Advertising | Spend and results from Google, LinkedIn and ChatGPT ads; Competitors' ad libraries | Compares every ad with the current best and proposes a challenger | A new ad, created paused; The losing ad switched off; All of it under a hard total | I say start | Google Ads; LinkedIn ads; ChatGPT ads; TikTok ads; Approvals
+Customers | A sign-up; A study started; A draft abandoned; A study launched; An error in someone's session | Works out where the person is stuck and what would help | A welcome; Help finishing a first study; A follow-up; A bug handed to engineering | I take the calls that matter | Sign-ups; Studies; PostHog; Stripe; Gmail; Every conversation; Linear
+Inbox | My email; My calendar; Notes from my calls | Answers questions about my mail and writes the reply | A draft reply in my own mailbox; A booking link; A brief before each meeting | I press send | Gmail; Calendar; Call notes; Daily email; Slack; Text; Live call
 ::end
 
 ## Computer use on a server
