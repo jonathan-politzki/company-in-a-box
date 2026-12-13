@@ -11,6 +11,7 @@ import { log } from '../log';
 import { getSenderProfile } from '../sender';
 import { getAvailableBookingSlots } from './booking-engine';
 import { ensureMiniCompany } from './catalog';
+import { companyCostSink } from './cost';
 
 export type SignalGrade = 'A' | 'B' | 'C' | 'noise';
 export type OpeningStyle = 'evidence_first' | 'free_work_gift' | 'sharp_question';
@@ -243,12 +244,7 @@ export async function draftReplyToBookCall(
   const topSlots = (avail?.slots ?? []).slice(0, 3).map((s) => s.label);
   const bookingUrl = `${config.publicBaseUrl}/book/${encodeURIComponent(test.slug)}`;
 
-  const sink: CostSink = {
-    log: (line) => log.info('booking-concierge', { test: testId, line }),
-    async addCost(usd) {
-      if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-    },
-  };
+  const sink = await companyCostSink(testId, 'booking-concierge');
 
   const gen = opts.generateJson ?? defaultGenerateJson;
   const drafted = await gen({

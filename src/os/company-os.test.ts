@@ -906,3 +906,13 @@ test('13. A phone link, a text or a call can decide a send batch, never spending
   // Saying no is always allowed.
   assert.equal((await decideSwipeCard(ws, `ap:${spend.id}`, 'skip')).status, 'skipped');
 });
+
+test('14. A company that has spent its budget cannot spend more through the company layer', async () => {
+  const t = await createTest('A company with no budget left', { deskOnly: true });
+  await run('UPDATE tests SET spent_usd = budget_usd WHERE id = ?', t.id);
+  const never = (async () => {
+    throw new Error('the model must not be called');
+  }) as any;
+  await assert.rejects(() => buildFreeWorkBrief(t.id, { targetOrg: 'Lakeshore Residential' }, { generateJson: never }), /has spent its budget/);
+  await assert.rejects(() => buildCompanyProductArtifact(t.id, { tier: 'interactive_demo', generateJson: never }), /has spent its budget/);
+});

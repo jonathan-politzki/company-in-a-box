@@ -10,6 +10,7 @@ import { generateJson as defaultGenerateJson, type CostSink } from '../llm';
 import { log } from '../log';
 import { escapeHtml } from '../page-template';
 import { ensureMiniCompany } from './catalog';
+import { companyCostSink } from './cost';
 import { generateMiniCompanyDockerFiles } from './docker-sandbox';
 
 export const mvpSpecSchema = z.object({
@@ -215,12 +216,7 @@ export async function buildCompanyProductArtifact(
     testId,
   );
 
-  const sink: CostSink = {
-    log: (line) => log.info('product-builder', { test: testId, tier, line }),
-    async addCost(usd) {
-      if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-    },
-  };
+  const sink = await companyCostSink(testId, 'product-builder', { tier });
 
   const gen = opts.generateJson ?? defaultGenerateJson;
   const spec = await gen({

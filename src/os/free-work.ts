@@ -9,6 +9,7 @@ import { generateJson as defaultGenerateJson, type CostSink } from '../llm';
 import { log } from '../log';
 import { escapeHtml } from '../page-template';
 import { ensureMiniCompany } from './catalog';
+import { companyCostSink } from './cost';
 
 export interface BriefSlide {
   kicker: string;
@@ -73,12 +74,7 @@ export async function buildFreeWorkBrief(
   for (const n of notes) if (n.source_url) validSources.set(n.source_url, n.source_title || n.source_url);
   for (const s of signals) if (s.source_url) validSources.set(s.source_url, s.title);
 
-  const sink: CostSink = {
-    log: (line) => log.info('free-work', { test: testId, org: input.targetOrg, line }),
-    async addCost(usd) {
-      if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-    },
-  };
+  const sink = await companyCostSink(testId, 'free-work', { org: input.targetOrg });
 
   const gen = opts.generateJson ?? defaultGenerateJson;
   const drafted = await gen({

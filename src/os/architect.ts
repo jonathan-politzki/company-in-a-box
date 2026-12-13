@@ -23,6 +23,7 @@ import {
   type CompanyBlueprint,
   type Department,
 } from './catalog';
+import { companyCostSink } from './cost';
 import { assertSafeOutboundUrl } from './provisioner';
 import { formatTeammateRosterForPrompt, recordAgentOutcomeAndAdjustCadence } from './runtime-primitives';
 
@@ -456,16 +457,10 @@ export async function executeCompanyAgent(
   });
 
   let runCost = 0;
-  const sink: CostSink = {
-    log: (line) => log.info('agent-run', { test: testId, agent: agent.slug, line }),
-    async addCost(usd) {
-      if (usd > 0) {
-        runCost += usd;
-        await run('UPDATE company_agents SET spent_usd = spent_usd + ? WHERE id = ?', usd, agent.id);
-        await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-      }
-    },
-  };
+  const sink = await companyCostSink(testId, 'agent-run', { agent: agent.slug }, async (usd) => {
+    runCost += usd;
+    await run('UPDATE company_agents SET spent_usd = spent_usd + ? WHERE id = ?', usd, agent.id);
+  });
 
   try {
     const [memories, signals, contacts] = await Promise.all([

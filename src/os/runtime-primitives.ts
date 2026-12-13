@@ -15,6 +15,7 @@ import { generateJson as defaultGenerateJson, type CostSink } from '../llm';
 import { log } from '../log';
 import { escapeHtml } from '../page-template';
 import { connectCanvasNodes, ensureMiniCompany, type CompanyAgent } from './catalog';
+import { companyCostSink } from './cost';
 import { buildExecutiveDigest, decideSwipeCard, getUnifiedSwipeDeck } from './swipe-and-digest';
 
 export type AgentCadence = 'daily' | 'weekly' | 'monthly';
@@ -58,12 +59,7 @@ export async function onboardApprenticeFromTranscript(
   const bp = await ensureMiniCompany(testId);
   const gen = opts.generateJson ?? defaultGenerateJson;
 
-  const sink: CostSink = {
-    log: (line) => log.info('apprentice-onboard', { test: testId, line }),
-    async addCost(usd) {
-      if (usd > 0) await run('UPDATE tests SET spent_usd = spent_usd + ? WHERE id = ?', usd, testId);
-    },
-  };
+  const sink = await companyCostSink(testId, 'apprentice-onboard');
 
   const distilled = await gen({
     ctx: sink,
