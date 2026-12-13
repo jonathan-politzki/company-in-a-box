@@ -434,6 +434,13 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
   assert.equal(calls.length, 1);
   const crmBooked = await one<{ warmth: string }>('SELECT warmth FROM company_crm_contacts WHERE test_id = ?', t.id);
   assert.equal(crmBooked?.warmth, 'call_booked');
+  // A booked call does not turn the test into a timed company run (which would block its sends and end on a deadline).
+  assert.equal(await count('SELECT COUNT(*)::int AS n FROM company_runs WHERE test_id = ?', t.id), 0);
+  // The public booking page is served for the company, and reading one for a plain test creates nothing.
+  assert.equal((await publicApp.request(`http://127.0.0.1:4748/book/${t.slug}`)).status, 200);
+  const plain = await createTest('A plain test that is not a company', { deskOnly: true });
+  assert.equal((await publicApp.request(`http://127.0.0.1:4748/book/${plain.slug}`)).status, 404);
+  assert.equal(await count('SELECT COUNT(*)::int AS n FROM company_blueprints WHERE test_id = ?', plain.id), 0);
 
   // Double-booking the exact same slot is refused!
   await assert.rejects(

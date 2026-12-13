@@ -9,7 +9,7 @@ import { effect } from '../effects';
 import { request } from '../http';
 import { escapeHtml } from '../page-template';
 import type { Test } from '../types';
-import { defaultBookingConfig, ensureMiniCompany } from './catalog';
+import { defaultBookingConfig, type CompanyBlueprint } from './catalog';
 
 const MIN_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -182,7 +182,9 @@ export async function getAvailableBookingSlots(
 ) {
   const test = await resolveCompanyBySlugOrId(companySlugOrId);
   if (!test || test.status === 'concluded') return null;
-  const bp = await ensureMiniCompany(test.id);
+  // Reading a public page never creates anything: a test that is not a company has no booking page.
+  const bp = await one<CompanyBlueprint>('SELECT * FROM company_blueprints WHERE test_id = ?', test.id);
+  if (!bp) return null;
   let cfg: { timezone?: string; meetingTypes?: MeetingTypeSpec[] } = {};
   try {
     cfg = JSON.parse(bp.booking_config_json || '{}');
@@ -338,20 +340,6 @@ export async function bookCompanyCall(
     .join('\n');
 
   await tx(async () => {
-    // Ensure company_runs row exists so `company_calls` foreign key is satisfied on every test kind!
-    await insertIfAbsent('company_runs', {
-      test_id: test.id,
-      plan_json: JSON.stringify({
-        version: 1,
-        name: blueprint.display_name.slice(0, 80),
-        idea: test.idea,
-        days: 14,
-        targetCalls: 3,
-        prototype: 'none',
-      }),
-      ends_at: new Date(Date.now() + 14 * DAY_MS).toISOString(),
-    });
-
     await insert('native_bookings', {
       id: bookingId,
       workspace_id: test.workspace_id,

@@ -13,7 +13,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { publicBrief } from './briefs';
-import { bookCall, bookingForm, nativeReady } from './native-calendar';
+import { bookCall, bookingForm, hostsBooking } from './native-calendar';
 import { ingestStripeEvent,paymentUrl,signedByStripe,stripeSecret } from './payments';
 import { calendarReady, ingestBooking, signedByCal } from './calendar';
 import { companyPage } from './company-runtime';
@@ -754,11 +754,10 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   }));
   app.get('/book/:slug',guard(async c=>{
     if(!(await limiter.hit('calendar-read',await addressToken(c),VIEW_RULE)).allowed)return c.text('Try again later.',429);
-    if(!nativeReady()) {
-      const osHtml = await renderPublicBookingPage(c.req.param('slug')??'');
-      return osHtml ? sendHtml(c, osHtml) : notFound(c);
-    }
-    const html=await bookingForm(c.req.param('slug')??'');
+    // One address, two kinds of host, chosen by whose page the slug is, never by a global switch: a company run that
+    // books through the owner's Google account (its page slug), or a company's own booking page (its own slug).
+    const slug=c.req.param('slug')??'';
+    const html=(await hostsBooking(slug)) ? await bookingForm(slug) : await renderPublicBookingPage(slug);
     return html?sendHtml(c,html):notFound(c);
   }));
   app.post('/book/:slug',guard(async c=>{
@@ -767,8 +766,8 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     const body=await readBody(c,SIGNUP_MAX_BYTES);
     if(body===null)return c.text('Too large',413);
     const fields=parseFields(c,body);
-    if(!nativeReady()) {
-      const slug = c.req.param('slug')??'';
+    const slug = c.req.param('slug')??'';
+    if(!(await hostsBooking(slug))) {
       try {
         const booked = await bookCompanyCall(slug, {
           startIso: String(fields.startIso ?? ''),
@@ -788,7 +787,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     }
     const email=cleanEmail(fields.email);
     if(!email)return c.text('Check your email address.',400);
-    const booked=await bookCall(c.req.param('slug')??'',Number(fields.slot),email);
+    const booked=await bookCall(slug,Number(fields.slot),email);
     return booked?c.text('Booked. Look for the invitation from Google Calendar.'):c.text('That time is unavailable. Reload the booking page to choose another.',409);
   }));
   const calWebhook = guard(async c => {

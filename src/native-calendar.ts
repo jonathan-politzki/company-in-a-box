@@ -119,6 +119,9 @@ const host = async (slug: string) =>
     '/book/' + slug,
   );
 
+/** True when this slug is the booking page of a company run that books through the owner's Google account. */
+export const hostsBooking = async (slug: string): Promise<boolean> => nativeReady() && !!(await host(slug));
+
 export async function suggestTimes() {
   const at=Date.now();
   const slots=freeStarts(at,await (await google()).busy(at),await holds(at));
