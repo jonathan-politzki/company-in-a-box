@@ -382,11 +382,44 @@ rewards.jsonl  delayed business outcomes: a confirmed send, my edit, a reply
 
 A run on a signed-in personal account is marked `trainable: false` when it is created. Private inboxes never enter a training set.
 
+## Three ways to build this
+
+Everything above is one answer. There are at least three, and I went back and forth between them.
+
+::fig spectrum | The question is how much the model decides, and how much you decided for it in advance.
+
+**A workflow.** You draw the process as steps, and a model fills in one of them: classify this, summarize that. It is cheap, it is predictable and you can test every branch. It also does only what you drew. The first case you did not think of falls on the floor.
+
+**A harness.** Rules route each job to a model in a box. The model decides, but only inside the box you built: this skill, these tools, 40 calls, 1 dollar. This is what most of this write-up describes. It is safe and you can measure it. But every new kind of work is new code, and the model only ever sees the slice of context you chose to hand it.
+
+**Goals.** Everything the company sees goes in one place. A model reads all of it. Agents get a goal, every tool and room to work, and they decide what to do. There is far less code. It costs more per decision, it is harder to predict, and you can only trust it if every action is traced and every outward action is gated.
+
+| | A workflow | A harness | Goals |
+|---|---|---|---|
+| Who decides what to do | You, in advance | Your rules, then the model | The model |
+| Cost per decision | Lowest | Low, and capped | Highest |
+| Predictable | Very | Mostly | Least |
+| A case nobody planned for | Dropped | Dropped or misrouted | Handled |
+| When a better model ships | Nothing changes | A little better | The whole company gets better |
+| What you maintain | The flowchart | The rules and the boxes | The goals and the limits |
+
+Where I landed: **lean into intelligence as far as you can.**
+
+This is the bitter lesson. Rich Sutton's point, from 70 years of AI research, is that hand-built knowledge wins for a while and then loses to general methods that use more computation. Every time. The same thing is true of a company's automation.
+
+> A harness is a bet that the model will stay as weak as it is today.
+
+Every rule I wrote made sense for the model I had that week. Each one is now something a better model has to work around. So the rules should be few, and they should be the ones that are not about intelligence at all.
+
+That leaves one place for code: **limits.** How many messages go out. Who must never be contacted. What a dollar ceiling is. When everything stops. A smarter model does not make those unnecessary. It makes them more important, because it does more.
+
+The first two approaches still have their place. A step that is truly mechanical, like pulling data on a clock, should be plain code in all three. And where a mistake cannot be undone, a narrow box is the right call until the traces show the open version is safe.
+
 ## What I am replacing
 
 Everything above works. I am rebuilding the middle of it anyway.
 
-The middle is rules I wrote. Route this signal to that skill. Grade a lead by rule. Ration a brief to a few excerpts. Cap a session at 40 tool calls with no shell and no web. Each rule was reasonable on the day. Together they are a ceiling, because the system can only be as smart as my rules. That is the bitter lesson, applied to a company.
+The middle is rules I wrote. Route this signal to that skill. Grade a lead by rule. Ration a brief to a few excerpts. Cap a session at 40 tool calls with no shell and no web. Each rule was reasonable on the day. Together they are a ceiling, because the system can only be as smart as my rules.
 
 The replacement is called the house.
 

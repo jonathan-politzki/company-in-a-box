@@ -777,6 +777,145 @@
   },
   {
    "t": "h",
+   "text": "Three ways to build this",
+   "id": "three-ways-to-build-this"
+  },
+  {
+   "t": "p",
+   "html": "Everything above is one answer. There are at least three, and I went back and forth between them."
+  },
+  {
+   "t": "fig",
+   "name": "spectrum",
+   "caption": "The question is how much the model decides, and how much you decided for it in advance.",
+   "svg": "<svg class=\"wf\" viewBox=\"0 0 960 300\" role=\"img\" aria-label=\"Three ways to build an automated company, from a workflow where the process is drawn in code, to a harness where a model decides inside a box, to goals where a model reads everything and decides. In all three the limits stay code.\" xmlns=\"http://www.w3.org/2000/svg\"><defs>\n<marker id=\"wf-a\" viewBox=\"0 0 10 10\" refX=\"8.5\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"wf-head\" d=\"M1 1.5 9 5 1 8.5z\"/></marker>\n<marker id=\"wf-ah\" viewBox=\"0 0 10 10\" refX=\"8.5\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"wf-head-hot\" d=\"M1 1.5 9 5 1 8.5z\"/></marker>\n</defs><rect class=\"wf-box\" x=\"20\" y=\"30\" width=\"290\" height=\"118\" rx=\"12\"/><text class=\"wf-t\" x=\"165\" y=\"63\" text-anchor=\"middle\">1. A workflow</text><text class=\"wf-s\" x=\"165\" y=\"82\" text-anchor=\"middle\">you draw every step</text><text class=\"wf-s\" x=\"165\" y=\"98\" text-anchor=\"middle\">a model fills in one of them</text><text class=\"wf-s\" x=\"165\" y=\"114\" text-anchor=\"middle\">the ceiling is your flowchart</text><rect class=\"wf-box\" x=\"335\" y=\"30\" width=\"290\" height=\"118\" rx=\"12\"/><text class=\"wf-t\" x=\"480\" y=\"63\" text-anchor=\"middle\">2. A harness</text><text class=\"wf-s\" x=\"480\" y=\"82\" text-anchor=\"middle\">rules route each job to a boxed model</text><text class=\"wf-s\" x=\"480\" y=\"98\" text-anchor=\"middle\">it decides, inside the box</text><text class=\"wf-s\" x=\"480\" y=\"114\" text-anchor=\"middle\">the ceiling is your rules</text><rect class=\"wf-ink\" x=\"650\" y=\"30\" width=\"290\" height=\"118\" rx=\"12\"/><text class=\"wf-t wf-inv\" x=\"795\" y=\"63\" text-anchor=\"middle\">3. Goals</text><text class=\"wf-s wf-inv\" x=\"795\" y=\"82\" text-anchor=\"middle\">a model reads everything</text><text class=\"wf-s wf-inv\" x=\"795\" y=\"98\" text-anchor=\"middle\">agents get a goal and every tool</text><text class=\"wf-s wf-inv\" x=\"795\" y=\"114\" text-anchor=\"middle\">the ceiling is the model</text><path class=\"wf-line wf-line-hot\" d=\"M40 186 H920\" marker-end=\"url(#wf-ah)\"/><text class=\"wf-s\" x=\"480\" y=\"178\" text-anchor=\"middle\">MORE IS DECIDED BY THE MODEL</text><text class=\"wf-s\" x=\"40\" y=\"206\" text-anchor=\"start\">cheap, predictable, brittle</text><text class=\"wf-s\" x=\"920\" y=\"206\" text-anchor=\"end\">costs more, needs traces, gets better by itself</text><rect class=\"wf-box wf-hot\" x=\"20\" y=\"236\" width=\"920\" height=\"42\" rx=\"10\"/><text class=\"wf-c\" x=\"480\" y=\"261.5\" text-anchor=\"middle\">In all three, the limits stay code: the send gate, the caps, the do-not-contact list, the stop switch</text></svg>",
+   "tour": {
+    "loop": 8,
+    "dot": false,
+    "stops": [
+     {
+      "x": 165,
+      "y": 89,
+      "box": [
+       20,
+       30,
+       290,
+       118
+      ]
+     },
+     {
+      "x": 480,
+      "y": 89,
+      "box": [
+       335,
+       30,
+       290,
+       118
+      ]
+     },
+     {
+      "x": 795,
+      "y": 89,
+      "box": [
+       650,
+       30,
+       290,
+       118
+      ]
+     },
+     {
+      "x": 1110,
+      "y": 89,
+      "box": null
+     }
+    ]
+   }
+  },
+  {
+   "t": "p",
+   "html": "<strong>A workflow.</strong> You draw the process as steps, and a model fills in one of them: classify this, summarize that. It is cheap, it is predictable and you can test every branch. It also does only what you drew. The first case you did not think of falls on the floor."
+  },
+  {
+   "t": "p",
+   "html": "<strong>A harness.</strong> Rules route each job to a model in a box. The model decides, but only inside the box you built: this skill, these tools, 40 calls, 1 dollar. This is what most of this write-up describes. It is safe and you can measure it. But every new kind of work is new code, and the model only ever sees the slice of context you chose to hand it."
+  },
+  {
+   "t": "p",
+   "html": "<strong>Goals.</strong> Everything the company sees goes in one place. A model reads all of it. Agents get a goal, every tool and room to work, and they decide what to do. There is far less code. It costs more per decision, it is harder to predict, and you can only trust it if every action is traced and every outward action is gated."
+  },
+  {
+   "t": "table",
+   "head": [
+    "",
+    "A workflow",
+    "A harness",
+    "Goals"
+   ],
+   "rows": [
+    [
+     "Who decides what to do",
+     "You, in advance",
+     "Your rules, then the model",
+     "The model"
+    ],
+    [
+     "Cost per decision",
+     "Lowest",
+     "Low, and capped",
+     "Highest"
+    ],
+    [
+     "Predictable",
+     "Very",
+     "Mostly",
+     "Least"
+    ],
+    [
+     "A case nobody planned for",
+     "Dropped",
+     "Dropped or misrouted",
+     "Handled"
+    ],
+    [
+     "When a better model ships",
+     "Nothing changes",
+     "A little better",
+     "The whole company gets better"
+    ],
+    [
+     "What you maintain",
+     "The flowchart",
+     "The rules and the boxes",
+     "The goals and the limits"
+    ]
+   ]
+  },
+  {
+   "t": "p",
+   "html": "Where I landed: <strong>lean into intelligence as far as you can.</strong>"
+  },
+  {
+   "t": "p",
+   "html": "This is the bitter lesson. Rich Sutton's point, from 70 years of AI research, is that hand-built knowledge wins for a while and then loses to general methods that use more computation. Every time. The same thing is true of a company's automation."
+  },
+  {
+   "t": "pull",
+   "text": "A harness is a bet that the model will stay as weak as it is today."
+  },
+  {
+   "t": "p",
+   "html": "Every rule I wrote made sense for the model I had that week. Each one is now something a better model has to work around. So the rules should be few, and they should be the ones that are not about intelligence at all."
+  },
+  {
+   "t": "p",
+   "html": "That leaves one place for code: <strong>limits.</strong> How many messages go out. Who must never be contacted. What a dollar ceiling is. When everything stops. A smarter model does not make those unnecessary. It makes them more important, because it does more."
+  },
+  {
+   "t": "p",
+   "html": "The first two approaches still have their place. A step that is truly mechanical, like pulling data on a clock, should be plain code in all three. And where a mistake cannot be undone, a narrow box is the right call until the traces show the open version is safe."
+  },
+  {
+   "t": "h",
    "text": "What I am replacing",
    "id": "what-i-am-replacing"
   },
@@ -786,7 +925,7 @@
   },
   {
    "t": "p",
-   "html": "The middle is rules I wrote. Route this signal to that skill. Grade a lead by rule. Ration a brief to a few excerpts. Cap a session at 40 tool calls with no shell and no web. Each rule was reasonable on the day. Together they are a ceiling, because the system can only be as smart as my rules. That is the bitter lesson, applied to a company."
+   "html": "The middle is rules I wrote. Route this signal to that skill. Grade a lead by rule. Ration a brief to a few excerpts. Cap a session at 40 tool calls with no shell and no web. Each rule was reasonable on the day. Together they are a ceiling, because the system can only be as smart as my rules."
   },
   {
    "t": "p",
