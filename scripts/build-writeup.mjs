@@ -186,10 +186,10 @@ ${header}
   <header class="wu-head">
     <p class="wu-kicker">Technical write-up</p>
     <h1>${esc(meta.title)}</h1>
+    <p class="wu-deck">${esc(meta.deck)}</p>
     <p class="wu-by"><span>${esc(meta.author)}</span><span>${when}</span><a href="${canonical}">Also on jeantechnologies.com</a></p>
   </header>
   <div class="wu-layout">
-    <nav class="wu-toc" aria-label="On this page"><div><h2>On this page</h2>${toc}</div></nav>
     <article class="wu-body">
 ${blocks.map(block).join('\n')}
       <div class="wu-end">

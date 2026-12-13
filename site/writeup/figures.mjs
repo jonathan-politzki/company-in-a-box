@@ -305,7 +305,7 @@ function system(view = null, title = null) {
   /* You */
   panel(20, 20, 1360, 122);
   t(40, 50, 'You'); t(40, 68, 'how I reach it, and how it reaches me', 'wf-s');
-  [['Claude, over MCP', 'claude.svg'], ['Slack', 'slack.png'], ['A text'], ['A live call'], ['Daily email', 'resend.svg'], ['The agent tree'], ['Approvals'], ['Live desktops'], ['Claude Code', 'anthropic.png'], ['Linear', 'linear.png']]
+  [['Claude, over MCP', 'claude.svg'], ['Slack', 'slack.png'], ['Text'], ['Live call'], ['Daily email', 'resend.svg'], ['Agent tree'], ['Approvals'], ['Live desktops'], ['Claude Code', 'anthropic.png'], ['Linear', 'linear.png']]
     .forEach(([n, m], i) => chip(330 + i * 98, 72, n, m));
   t(1360, 50, 'On every channel an agent only proposes. My yes runs it.', 'wf-s', 'end');
 
@@ -313,16 +313,16 @@ function system(view = null, title = null) {
   panel(20, 158, 330, 762);
   t(40, 188, 'Senses'); t(40, 206, '39 kinds of event  ·  90 jobs on a clock', 'wf-s');
   let y = 236;
-  y = cluster(30, y, 310, 5, 'THE PRODUCT', [['Sign-ups'], ['Studies'], ['Stripe', 'stripe.svg'], ['PostHog', 'posthog.png']]);
-  y = cluster(30, y, 310, 5, 'THE MARKET', [['LinkedIn', 'linkedin.png'], ['X', 'x.png'], ['Reddit', 'reddit.svg'], ['Hacker News', 'ycombinator.svg'], ['Bluesky', 'bluesky.svg'], ['YouTube', 'youtube.svg'], ['Instagram', 'instagram.svg'], ['TikTok', 'tiktok.svg'], ['Reviews', 'g2.svg'], ['Job posts', 'indeed.svg']]);
+  y = cluster(30, y, 310, 5, 'PRODUCT', [['Sign-ups'], ['Studies'], ['Stripe', 'stripe.svg'], ['PostHog', 'posthog.png']]);
+  y = cluster(30, y, 310, 5, 'MARKET', [['LinkedIn', 'linkedin.png'], ['X', 'x.png'], ['Reddit', 'reddit.svg'], ['Hacker News', 'ycombinator.svg'], ['Bluesky', 'bluesky.svg'], ['YouTube', 'youtube.svg'], ['Instagram', 'instagram.svg'], ['TikTok', 'tiktok.svg'], ['Reviews', 'g2.svg'], ['Job posts', 'indeed.svg']]);
   y = cluster(30, y, 310, 5, 'BUYERS', [['Crustdata', 'crustdata.png'], ['Apollo', 'apollo.png'], ['Exa', 'exa.png'], ['Booked calls', 'calcom.png'], ['Site visitors']]);
-  y = cluster(30, y, 310, 5, 'MY OWN RECORD', [['Gmail', 'gmail.svg'], ['Calendar', 'googlecalendar.svg'], ['Call notes'], ['The CRM']]);
+  y = cluster(30, y, 310, 5, 'MY OWN RECORD', [['Gmail', 'gmail.svg'], ['Calendar', 'googlecalendar.svg'], ['Call notes'], ['CRM']]);
   y = cluster(30, y, 310, 5, 'SEARCH AND RESEARCH', [['Search Console', 'googlesearchconsole.svg'], ['AI answers', 'perplexity.svg'], ['arXiv', 'arxiv.png'], ['GitHub', 'github.png']]);
   y = cluster(30, y, 310, 5, 'WHEN SOMETHING BREAKS', [['GitHub', 'github.png'], ['Vercel', 'vercel.svg'], ['Google Cloud', 'googlecloud.svg']]);
 
   /* The brain */
   panel(366, 158, 560, 762, 'wf-ink');
-  t(386, 188, 'The brain', 'wf-t wf-inv'); t(386, 206, 'what decides', 'wf-s wf-inv');
+  t(386, 188, 'Brain', 'wf-t wf-inv'); t(386, 206, 'what decides', 'wf-s wf-inv');
   // built first
   o.push(`<rect class="wf-lane" x="386" y="224" width="520" height="150" rx="14"/>`);
   k(402, 246, 'BUILT FIRST: A HARNESS', true);
@@ -331,7 +331,7 @@ function system(view = null, title = null) {
   // being built
   o.push(`<rect class="wf-lane wf-lane-hot" x="386" y="390" width="520" height="252" rx="14"/>`);
   k(402, 412, 'BEING BUILT: GOALS', true);
-  [['The log', 'every event, whole'], ['The reader', 'a cheap model reads it all'], ['Notes', 'what each thing means']].forEach(([a, b], i) => idea(402 + i * 166, 426, 158, 58, a, b));
+  [['Log', 'every event, whole'], ['Reader', 'a cheap model reads it all'], ['Notes', 'what each thing means']].forEach(([a, b], i) => idea(402 + i * 166, 426, 158, 58, a, b));
   k(402, 510, 'RESIDENTS: ONE GOAL FILE EACH, AND EVERY TOOL', true);
   ['replies', 'convert', 'outcomes', 'conversations', 'explore', 'what works'].forEach((g, i) => idea(402 + i * 81.6, 522, 76, 34, g));
   t(402, 582, 'Subagents, web search, a shell in a container, no call cap. Never holds a key.', 'wf-x wf-inv');
@@ -339,13 +339,13 @@ function system(view = null, title = null) {
   t(402, 624, 'A better model makes all of it better. The ceiling is the model.', 'wf-x wf-inv');
   // shared
   k(402, 676, 'WHAT BOTH DRAW ON', true);
-  [['Skills', '58 pages'], ['Cards', 'who we sell to'], ['Playbooks', 'saved routines'], ['The forge', 'tools written live'], ['Agent bus', 'agents ask agents']].forEach(([a, b], i) => idea(402 + i * 100, 688, 92, 56, a, b));
+  [['Skills', '58 pages'], ['Cards', 'who we sell to'], ['Playbooks', 'saved routines'], ['Forge', 'tools written live'], ['Agent bus', 'agents ask agents']].forEach(([a, b], i) => idea(402 + i * 100, 688, 92, 56, a, b));
   k(402, 784, 'MODELS: RENTED. ONE SETTING, PER SKILL', true);
   [['Claude Code', 'anthropic.png'], ['Any OpenAI-style endpoint', 'openai.png'], ['Gemini, as fallback', 'googlegemini.svg'], ['Speech and video', 'google.png']].forEach(([n, m], i) => chip(462 + i * 122, 826, n, m, true));
 
   /* The gate */
   panel(942, 158, 128, 762, 'wf-box wf-hot');
-  t(958, 188, 'The gate'); t(958, 206, 'one function', 'wf-s');
+  t(958, 188, 'Gate'); t(958, 206, 'one function', 'wf-s');
   ['Claimed', 'Route on', 'Do-not-contact', 'Breakers closed', 'Under limits', 'No holds', 'My approval'].forEach((step, i) => {
     o.push(cell(954, 226 + i * 56, 104, 40, step));
     o.push(`<path class="wf-line wf-thin" d="M1006 ${266 + i * 56} V${282 + i * 56}"/>`);
@@ -365,7 +365,7 @@ function system(view = null, title = null) {
   y = cluster(1097, y, 272, 4, 'BUILD', [['Linear', 'linear.png'], ['Coding agents'], ['Pull requests', 'github.png'], ['Deploys', 'vercel.svg']]);
   // a computer
   o.push(`<rect class="wf-box wf-hot" x="1098" y="672" width="270" height="238" rx="14"/>`);
-  k(1112, 694, 'A COMPUTER: ANYTHING WITH NO API');
+  k(1112, 694, 'COMPUTER: ANYTHING WITH NO API');
   o.push(`<rect class="wf-box wf-screen" x="1112" y="704" width="118" height="66" rx="8"/><path class="wf-line wf-thin2" d="M1112 716 H1230"/><rect class="wf-head2" x="1122" y="725" width="50" height="6" rx="3"/><rect class="wf-type" x="1122" y="738" width="80" height="6" rx="3"/><rect class="wf-type" x="1122" y="750" width="60" height="6" rx="3"/><path class="wf-cursor" transform="translate(1196 748) scale(.8)" d="M0 0 V17 L4.6 12.8 L7.8 20 L10.6 18.8 L7.5 11.8 H13.6 Z"/>`);
   ['a real desktop', 'on the server:', 'a real browser', 'on a real screen'].forEach((line, i) => t(1244, 720 + i * 14, line, 'wf-x'));
   ['Signed in once, by me, and kept', 'A screenshot in, one action out', 'I can watch live and take the mouse', 'Every step is kept as a trace', 'It still stops at the gate', 'Ten at once: in progress'].forEach((line, i) => {
@@ -375,7 +375,7 @@ function system(view = null, title = null) {
   /* Memory */
   panel(20, 936, 1360, 112);
   t(40, 966, 'Memory'); t(40, 984, 'what it keeps', 'wf-s');
-  ['People and companies', 'Every conversation', 'Signals', 'Drafts waiting', 'The ledger', 'Posts in the space', 'Dossiers', 'Knowledge', 'Market map', 'Target accounts', 'Investor map', 'Traces', 'Facts, hourly', 'Weekly scorecard']
+  ['People and companies', 'Every conversation', 'Signals', 'Drafts waiting', 'Ledger', 'Posts in the space', 'Dossiers', 'Knowledge', 'Market map', 'Target accounts', 'Investor map', 'Traces', 'Facts, hourly', 'Weekly scorecard']
     .forEach((n, i) => chip(206 + i * 86, 982, n));
 
   /* Reflexes */
@@ -417,7 +417,7 @@ function computer() {
     `<path id="cu-cursor" class="wf-cursor" transform="translate(126 284)" d="M0 0 V17 L4.6 12.8 L7.8 20 L10.6 18.8 L7.5 11.8 H13.6 Z"/>`,
     label(245, 336, 'A real desktop on the server. I sign in once, by hand.'),
     // the model and the loop
-    box(650, 104, 290, 130, 'The model', ['looks at the screen', 'chooses one action']),
+    box(650, 104, 290, 130, 'Model', ['looks at the screen', 'chooses one action']),
     arrow('M470 138 H642'), label(556, 128, 'a screenshot'),
     arrow('M650 200 H478', true), label(564, 220, 'one action: click, type, scroll'),
     label(556, 172, 'again, until the task is done'),
@@ -431,8 +431,8 @@ function computer() {
 /* ------------------------------------------------- 11. Three ways to build it */
 function spectrum() {
   return svg(960, 300, 'Three ways to build an automated company, from a workflow where the process is drawn in code, to a harness where a model decides inside a box, to goals where a model reads everything and decides. In all three the limits stay code.', [
-    box(20, 30, 290, 118, '1. A workflow', ['you draw every step', 'a model fills in one of them', 'the ceiling is your flowchart']),
-    box(335, 30, 290, 118, '2. A harness', ['rules route each job to a boxed model', 'it decides, inside the box', 'the ceiling is your rules']),
+    box(20, 30, 290, 118, '1. Workflow', ['you draw every step', 'a model fills in one of them', 'the ceiling is your flowchart']),
+    box(335, 30, 290, 118, '2. Harness', ['rules route each job to a boxed model', 'it decides, inside the box', 'the ceiling is your rules']),
     box(650, 30, 290, 118, '3. Goals', ['a model reads everything', 'agents get a goal and every tool', 'the ceiling is the model'], 'ink'),
     arrow('M40 186 H920', true),
     label(480, 178, 'MORE IS DECIDED BY THE MODEL'),

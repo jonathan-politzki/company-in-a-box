@@ -28,13 +28,13 @@ There are three ways to build the brain. I went back and forth between them.
 
 ::fig spectrum | The question is how much the model decides, and how much you decided for it in advance.
 
-**A workflow.** You draw the steps and a model fills in one of them. Cheap and predictable. It does only what you drew.
+**Workflow.** You draw the steps and a model fills in one of them. Cheap and predictable. It does only what you drew.
 
-**A harness.** Rules route each job to a model in a box: this skill, these tools, 40 calls, 1 dollar. Safe and easy to measure. Every new kind of work is new code.
+**Harness.** Rules route each job to a model in a box: this skill, these tools, 40 calls, 1 dollar. Safe and easy to measure. Every new kind of work is new code.
 
 **Goals.** A model reads everything. Agents get a goal and every tool, and they decide what to do. It costs more and it is harder to predict. It is also the only one that gets better by itself.
 
-| | A workflow | A harness | Goals |
+| | Workflow | Harness | Goals |
 |---|---|---|---|
 | Who decides what to do | You, in advance | Your rules, then the model | The model |
 | Cost per decision | Lowest | Low, and capped | Highest |
@@ -106,7 +106,7 @@ rewards.jsonl  delayed business outcomes: a confirmed send, my edit, a reply
 
 I first built my own browser agent. The model maker's own computer-use tool was better, so the engine uses that. It was the same mistake in miniature.
 
-| | A tool | A computer |
+| | Tool | Computer |
 |---|---|---|
 | What it can reach | One system, one action | Anything on a screen |
 | To add a new thing | Write and test code | Describe the task |
