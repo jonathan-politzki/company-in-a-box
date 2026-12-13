@@ -141,8 +141,13 @@ export async function settleInvoice(payload: unknown): Promise<{ settled: boolea
     log.warn('billing.settle_refused', { invoiceId: inv.id, why });
     return { settled: false, invoiceId: inv.id as string };
   };
-  // The session CompanyOS created for this invoice, when it created one, is the only session that can settle it.
-  if (inv.stripe_session_id && sessionId !== inv.stripe_session_id) return refuse('the event is for a different checkout session than the one created for this invoice');
+  // Revenue is live money only, the same rule as a Payment Link (recordPayment): a test-mode event settles nothing.
+  if (ev.livemode !== true) return refuse('the event is not from live mode');
+  // Only an invoice that was sent to Stripe can be paid there: not a voided one, and not one with no session yet.
+  if (inv.status !== 'invoiced' || !inv.stripe_session_id) return refuse(`the invoice is ${inv.status}, with ${inv.stripe_session_id ? 'a' : 'no'} checkout session`);
+  // The session created for this invoice is the only session that can settle it.
+  if (sessionId !== inv.stripe_session_id) return refuse('the event is for a different checkout session than the one created for this invoice');
+  if (typeof obj.metadata?.pivot_test_id === 'string' && obj.metadata.pivot_test_id !== inv.test_id) return refuse('the event names a different company than the invoice');
   if (Number(obj.amount_total) !== Number(inv.amount_cents)) return refuse('the amount paid is not the invoice amount');
   if (String(obj.currency ?? '').toLowerCase() !== String(inv.currency).toLowerCase()) return refuse('the currency paid is not the invoice currency');
 

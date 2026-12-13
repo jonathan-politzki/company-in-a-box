@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
+import { closeDb } from '../db';
 import { CircuitOpenError, breakerOpenUntil } from '../http';
 import { EXA_PROVIDER, makeExa, normalizeUrl, readLog, readPageTool, wasRead, webSearchTool, type ExaClient, type ExaResponse } from './exa';
 import { fakeFetch, sink, useProviders } from './testkit';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 useProviders(EXA_PROVIDER);
 

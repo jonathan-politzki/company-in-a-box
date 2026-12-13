@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
+import { closeDb } from '../db';
 import { resetBreaker } from '../http';
 import { JEAN_PROVIDER, JeanCreditError, apiBase, jeanConfigProblem, makeJean, resultsSource, type JeanDesign } from './jean';
 import { fakeFetch, useProviders } from './testkit';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 useProviders(JEAN_PROVIDER);
 

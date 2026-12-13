@@ -497,6 +497,7 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
   const eventPayload = JSON.stringify({
     id: 'evt_1',
     type: 'checkout.session.completed',
+    livemode: true,
     data: {
       object: {
         id: 'cs_test_1',
@@ -519,12 +520,21 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
 
   // Only money that arrived settles an invoice: an unpaid checkout, a wrong amount and a wrong currency are all refused.
   const session = JSON.parse(eventPayload).data.object;
-  const event = (type: string, over: Record<string, unknown>) => ({ type, data: { object: { ...session, ...over } } });
+  const event = (type: string, over: Record<string, unknown>, livemode = true) => ({ type, livemode, data: { object: { ...session, ...over } } });
+  // An invoice with no checkout session yet cannot be paid through Stripe, whatever an event's metadata says.
+  assert.equal((await settleInvoice(JSON.parse(eventPayload))).settled, false, 'a pending invoice is not settled');
+  await run("UPDATE billing_invoices SET status = 'invoiced', stripe_session_id = 'cs_test_1' WHERE id = ?", inv.id);
   const statusOf = async () => (await one<{ status: string }>('SELECT status FROM billing_invoices WHERE id = ?', inv.id))?.status;
-  for (const bad of [{ payment_status: 'unpaid' }, { payment_status: undefined }, { amount_total: 100 }, { currency: 'eur' }]) {
+  const other = { metadata: { pivot_invoice_id: inv.id, pivot_test_id: 't_someone_else' } };
+  for (const bad of [{ payment_status: 'unpaid' }, { payment_status: undefined }, { amount_total: 100 }, { currency: 'eur' }, { id: 'cs_test_other' }, other]) {
     assert.deepEqual(await settleInvoice(event('checkout.session.completed', bad)), { settled: false, invoiceId: inv.id }, JSON.stringify(bad));
-    assert.equal(await statusOf(), 'pending');
+    assert.equal(await statusOf(), 'invoiced');
   }
+  // Test-mode money is not revenue, and a voided invoice stays void.
+  assert.equal((await settleInvoice(event('checkout.session.completed', {}, false))).settled, false, 'test mode');
+  await run("UPDATE billing_invoices SET status = 'void' WHERE id = ?", inv.id);
+  assert.equal((await settleInvoice(JSON.parse(eventPayload))).settled, false, 'void');
+  await run("UPDATE billing_invoices SET status = 'invoiced' WHERE id = ?", inv.id);
   assert.equal(await count("SELECT COUNT(*)::int AS n FROM above_line_alerts WHERE test_id = ? AND kind = 'payment_paid'", t.id), 0, 'no revenue is announced for an unpaid checkout');
 
   const settled = await settleInvoice(JSON.parse(eventPayload));
@@ -535,9 +545,10 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
 
   // A bank debit completes the checkout unpaid; the later async_payment_succeeded event is what settles it.
   const slow = await createCompanyInvoice(t.id, { title: 'ACH pilot', description: 'Paid by bank debit', amountCents: 20_000 });
+  await run("UPDATE billing_invoices SET status = 'invoiced', stripe_session_id = 'cs_test_2' WHERE id = ?", slow.id);
   const slowSession = { id: 'cs_test_2', amount_total: 20_000, currency: 'usd', metadata: { pivot_invoice_id: slow.id } };
-  assert.equal((await settleInvoice({ type: 'checkout.session.completed', data: { object: { ...slowSession, payment_status: 'unpaid' } } })).settled, false);
-  assert.equal((await settleInvoice({ type: 'checkout.session.async_payment_succeeded', data: { object: { ...slowSession, payment_status: 'paid' } } })).settled, true);
+  assert.equal((await settleInvoice({ type: 'checkout.session.completed', livemode: true, data: { object: { ...slowSession, payment_status: 'unpaid' } } })).settled, false);
+  assert.equal((await settleInvoice({ type: 'checkout.session.async_payment_succeeded', livemode: true, data: { object: { ...slowSession, payment_status: 'paid' } } })).settled, true);
   const crmPaid = await one<{ warmth: string; deal_value_cents: number }>('SELECT warmth, deal_value_cents FROM company_crm_contacts WHERE test_id = ?', t.id);
   assert.equal(crmPaid?.warmth, 'customer');
   assert.equal(crmPaid?.deal_value_cents, 75_000);

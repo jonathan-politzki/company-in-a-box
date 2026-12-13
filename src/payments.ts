@@ -48,7 +48,7 @@ export async function recordPayment(input: unknown) {
  * session carries `payment_link`, an invoice session carries the invoice id CompanyOS put in its metadata.
  */
 export async function ingestStripeEvent(input: unknown): Promise<void> {
-  await recordPayment(input);
+  if (await recordPayment(input)) return;
   await settleInvoice(input);
 }
 export async function paymentUrl(token: string) {

@@ -1,7 +1,12 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { backoffMs, claim, complete, enqueue, enqueueStage, fail, heartbeat, onDead, queueStats, LeaseLostError, type Job } from './jobs';
-import { insert, now, one, run, tx } from './db';
+import { closeDb, insert, now, one, run, tx } from './db';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 let seq = 0;
 async function makeTest(): Promise<string> {

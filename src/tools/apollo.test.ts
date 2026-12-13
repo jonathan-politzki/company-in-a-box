@@ -1,9 +1,15 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
+import { closeDb } from '../db';
 import assert from 'node:assert/strict';
 import { isDefiniteFailure } from '../effects';
 import { HttpError, resetBreaker } from '../http';
 import { ApolloAuthError, icpToFilter, makeApollo } from './apollo';
 import { fakeFetch, ICP, useProviders } from './testkit';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 useProviders('apollo');
 

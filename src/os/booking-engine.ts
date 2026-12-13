@@ -320,8 +320,8 @@ export async function bookCompanyCall(
   }
 
   const hyp = await getActiveHypothesis(test.id);
-  const priorOutreach = await one<{ variant_id: string | null }>(
-    `SELECT m.variant_id FROM messages m JOIN prospects pr ON pr.id = m.prospect_id AND pr.test_id = m.test_id
+  const priorOutreach = await one<{ variant_id: string | null; prospect_id: string | null }>(
+    `SELECT m.variant_id, m.prospect_id FROM messages m JOIN prospects pr ON pr.id = m.prospect_id AND pr.test_id = m.test_id
       WHERE m.test_id = ? AND m.direction = 'out' AND m.status = 'sent' AND lower(pr.email) = ?
       ORDER BY m.sent_at DESC LIMIT 1`,
     test.id,
@@ -365,6 +365,8 @@ export async function bookCompanyCall(
       uid: bookingId,
       test_id: test.id,
       variant_id: priorOutreach?.variant_id ?? null,
+      // The person who was written to, so the call counts toward booked prospects and the signal score.
+      prospect_id: priorOutreach?.prospect_id ?? null,
       starts_at: startIso,
       changed_at: now(),
       state: 'booked',

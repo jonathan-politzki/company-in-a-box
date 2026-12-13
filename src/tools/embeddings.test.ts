@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { all } from '../db';
+import { after, test } from 'node:test';
+import { all, closeDb } from '../db';
 import { EMBEDDING_DIMS, EMBEDDING_MODEL, EMBEDDINGS_PROVIDER, embeddingCost, EmbeddingsUnavailableError, makeEmbeddings, normalize } from './embeddings';
 import { fakeFetch, sink, useProviders } from './testkit';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 useProviders(EMBEDDINGS_PROVIDER);
 

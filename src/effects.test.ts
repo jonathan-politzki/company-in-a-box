@@ -1,7 +1,12 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effect, resolveEffect, EffectInFlightError, UncertainEffectError } from './effects';
-import { one, run } from './db';
+import { closeDb, one, run } from './db';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 const base = { kind: 'instantly.campaign.create', provider: 'instantly' };
 const status = async (key: string) => (await one<{ status: string }>('SELECT status FROM effects WHERE idempotency_key = ?', key))?.status;

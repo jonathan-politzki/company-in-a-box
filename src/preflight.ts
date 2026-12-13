@@ -120,13 +120,16 @@ const Schema = z.object({
   PIVOT_APOLLO_CREDIT_USD: numeric('PIVOT_APOLLO_CREDIT_USD', { min: 0, max: 100 }),
   PIVOT_CRUSTDATA_CREDIT_USD: numeric('PIVOT_CRUSTDATA_CREDIT_USD', { min: 0, max: 100 }),
   PUBLIC_BASE_URL: webUrl('PUBLIC_BASE_URL'),
+  PIVOT_LLM_BASE_URL: webUrl('PIVOT_LLM_BASE_URL'),
+  OPENAI_COMPATIBLE_BASE_URL: webUrl('OPENAI_COMPATIBLE_BASE_URL'),
+  OLLAMA_BASE_URL: webUrl('OLLAMA_BASE_URL'),
   PIVOT_DASHBOARD_URL: webUrl('PIVOT_DASHBOARD_URL'),
   PIVOT_DASHBOARD_TOKEN: text,
   PIVOT_SLACK_WEBHOOK_URL: url('PIVOT_SLACK_WEBHOOK_URL', ['https:'], 'a Slack incoming webhook URL starting with https://'),
 });
 
 /** Keys of the other model providers. Listed as configured when set; never as missing, since one provider is enough. */
-const OTHER_MODEL_KEYS = ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'PIVOT_LLM_API_KEY'];
+const OTHER_MODEL_KEYS = ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'PIVOT_LLM_API_KEY', 'OPENAI_COMPATIBLE_API_KEY'];
 
 /** Names whose values are credentials. The summary says only whether each is set. */
 const SECRETS = [

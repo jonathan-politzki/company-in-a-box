@@ -97,6 +97,17 @@ export async function getUnifiedSwipeDeck(workspaceId: string, limit = 50): Prom
   return cards.slice(0, limit);
 }
 
+/**
+ * The same rule as the dashboard (POST /api/approvals/:id/approve), for every way a card can be approved here:
+ * spending and a playbook change are shared by every workspace, so only the operator approves them, and never
+ * from a phone link, a text or a call. Saying no is always allowed, as it is in the dashboard.
+ */
+function mayApprove(kind: string, operator: boolean): void {
+  if (kind === 'send_batch') return;
+  if (!operator) throw new Error(`Only the operator can approve a ${kind.replace('_', ' ')}. Approve it in the dashboard.`);
+  if (kind === 'spend' && !studyModeLive()) throw new Error('Set PIVOT_STUDY_MODE=live to recruit real people.');
+}
+
 /** Execute a swipe decision (`approve`, `skip`, or `later`) and train company memory on edits or skip reasons! */
 export async function decideSwipeCard(
   workspaceId: string,
@@ -113,12 +124,7 @@ export async function decideSwipeCard(
     );
     if (!ap) throw new Error(`No approval ${approvalId}`);
     if (decision === 'later') return { id: cardId, status: 'later' as const };
-    // The same rule as the dashboard (POST /api/approvals/:id/approve): spending and a playbook change are shared
-    // by every workspace, so only the operator approves them, and never from a phone link, a text or a call.
-    if (decision === 'approve' && ap.kind !== 'send_batch') {
-      if (!opts.operator) throw new Error(`Only the operator can approve a ${ap.kind.replace('_', ' ')}. Approve it in the dashboard.`);
-      if (ap.kind === 'spend' && !studyModeLive()) throw new Error('Set PIVOT_STUDY_MODE=live to recruit real people.');
-    }
+    if (decision === 'approve') mayApprove(ap.kind, opts.operator === true);
     await decide(approvalId, decision === 'approve' ? 'approved' : 'rejected', opts.reason?.trim() || undefined);
     if (decision === 'skip' && opts.reason?.trim() && ap.test_id) {
       await insert('company_memories', {
@@ -145,6 +151,12 @@ export async function decideSwipeCard(
     // Move created_at slightly earlier so it drops to the bottom of the current deck without losing waiting status.
     await update('swipe_items', item.id, { created_at: new Date(0).toISOString() });
     return { id: item.id, status: 'waiting' as const, deferred: true };
+  }
+
+  // A card tied to an approval decides that approval too, so it answers to the same rule, before anything is written.
+  if (item.approval_id && decision === 'approve') {
+    const linked = await one<{ kind: string }>('SELECT kind FROM approvals WHERE id = ?', item.approval_id);
+    if (linked) mayApprove(linked.kind, opts.operator === true);
   }
 
   const agent = item.agent_id ? await one<{ id: string; slug: string }>('SELECT id, slug FROM company_agents WHERE id = ?', item.agent_id) : undefined;

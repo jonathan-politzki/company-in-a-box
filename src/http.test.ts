@@ -1,6 +1,12 @@
-import { test, beforeEach } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
+import { closeDb } from './db';
 import assert from 'node:assert/strict';
 import { CircuitOpenError, HttpError, breakerOpenUntil, deps, request, resetBreaker } from './http';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
 let calls = 0;

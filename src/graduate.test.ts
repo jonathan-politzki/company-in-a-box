@@ -1,11 +1,16 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTest } from './engine';
 import { graduate } from './graduate';
-import { insert, newId, now } from './db';
+import { closeDb, insert, newId, now } from './db';
+
+// Close the embedded database, or the process can stay alive after the last test and stall the run.
+after(async () => {
+  await closeDb();
+});
 
 test('graduating exports a self-contained company workspace', async () => {
   const t = await createTest('Scheduling for mobile dog groomers');
