@@ -43,9 +43,9 @@ Between the two is a gap. You bridge it with whatever you have: cold outbound, a
 
 Here is where my company stands. **The right side we can automate.** We can hold intelligence on every company and every person in the market. You start with hundreds of thousands of companies. You filter to the ones that would buy. Then you filter to the right people inside them.
 
-**The left side we can automate too.** We can build almost anything.
+**The left side we can automate too.** With software today we can build almost anything. And the left side is the part we control. We cannot control the market or what other companies do. We can control our own company.
 
-The hardest part is the bridge. Getting in front of those people at scale. Getting a meeting with a human being. Then moving the sale forward on a call.
+So what is left is reaching the people on the other side. That bridge is the hardest part. Getting in front of those people at scale. Getting a meeting with a human being. Then moving the sale forward on a call.
 
 ## Agents on the bridge
 
