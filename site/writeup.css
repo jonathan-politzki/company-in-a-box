@@ -148,3 +148,32 @@ ol.wu-list { list-style: decimal; }
   .wu-stats dl > div:nth-child(even) { border-left: 1px solid var(--line-soft); }
   .wu-code pre code { font-size: 12px; }
 }
+
+/* The companies of the market map, and the agents of the handoff figure. */
+.wf-co-all { fill: var(--line); }
+.wf-co-mid { fill: var(--ink-3); }
+.wf-co-hot { fill: var(--accent); }
+
+/* Every arm of the company: a tab for each department, and the same three columns under it.
+   Without the script every department is shown, one under another. */
+.wu-arms { margin-top: 30px; margin-bottom: 34px; font-family: var(--body); }
+.wu-arms-tabs { display: none; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.js .wu-arms-tabs { display: flex; }
+.wu-arms-tabs button { appearance: none; cursor: pointer; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: none; font-size: 14.5px; color: var(--ink-2); transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.wu-arms-tabs button:hover { color: var(--ink); border-color: var(--ink-3); }
+.wu-arms-tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.wu-arm { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); margin-bottom: 12px; }
+.js .wu-arm { display: none; margin-bottom: 0; }
+.js .wu-arm.on { display: block; }
+.wu-arm h3 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin-bottom: 16px; color: var(--ink); }
+.js .wu-arm h3 { display: none; }
+.wu-arm-flow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; align-items: stretch; }
+.wu-arm-flow > div { padding: 16px 18px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line-soft); }
+.wu-arm-flow > .wu-arm-brain { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.wu-arm-k { display: block; margin-bottom: 10px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+.wu-arm-brain .wu-arm-k { color: var(--bg); opacity: .6; }
+.wu-arm ul { display: grid; gap: 7px; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.wu-arm-brain p { font-family: var(--serif); font-size: 20px; line-height: 1.35; }
+.wu-arm-me { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--accent); font-size: 15px; color: var(--ink); }
+.wu-arm-me .wu-arm-k { margin: 0; color: var(--accent); }
+@media (max-width: 760px) { .wu-arm-flow { grid-template-columns: 1fr; } }

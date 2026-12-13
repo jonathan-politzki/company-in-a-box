@@ -396,6 +396,65 @@ function system(view = null, title = null) {
 }
 const crop = (x, y, w, h, title) => system(`${x} ${y} ${w} ${h}`, title);
 
+/* ------------------------------------------------------- 15. Where to start: four steps */
+function ladder() {
+  const steps = [['1. Read', ['everything in one place', 'that agents can read']], ['2. Read and write', ['agents can change it,', 'not only look at it']], ['3. Run of the house', ['agents go anywhere in it,', 'with goals and not steps']], ['4. Self-improve', ['it rewrites its own', 'instructions']]];
+  const o = [];
+  steps.forEach(([title, subs], i) => {
+    const x = 20 + i * 236, y = 168 - i * 44;
+    o.push(box(x, y, 212, 84, title, subs, i === 3 ? 'hot' : ''));
+    if (i < 3) o.push(arrow(`M${x + 212} ${y + 30} C${x + 228} ${y + 30} ${x + 224} ${y - 2} ${x + 236} ${y - 2}`, i === 2));
+  });
+  o.push(label(20, 286, 'MOST COMPANIES ARE HERE', 'start'), label(940, 30, 'THE LAST STEP, NOT THE FIRST', 'end'));
+  return svg(960, 300, 'Four steps to a company agents can run: read, read and write, run of the house, self-improve', o.join(''));
+}
+
+/* ------------------------------------- 16. Company on the left, market on the right */
+function market() {
+  const o = [];
+  // left: the company
+  o.push(`<rect class="wf-ink" x="20" y="34" width="220" height="352" rx="16"/>`, `<text class="wf-t wf-inv" x="38" y="64">Company</text>`, `<text class="wf-s wf-inv" x="38" y="82">we can build almost anything</text>`);
+  ['Product', 'Code', 'Data', 'Finances', 'Brain'].forEach((n, i) => {
+    o.push(`<rect class="wf-tile wf-tile-inv" x="38" y="${104 + i * 54}" width="184" height="42" rx="10"/>`, `<text class="wf-c wf-inv wf-b" x="130" y="${130 + i * 54}" text-anchor="middle">${n}</text>`);
+  });
+  // right: the market, as a field of companies narrowing to the people to reach
+  o.push(`<rect class="wf-box" x="640" y="34" width="300" height="352" rx="16"/>`, `<text class="wf-t" x="658" y="64">Market</text>`, `<text class="wf-s" x="658" y="82">we can know every company and person</text>`);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let r = 0; r < 12; r++) for (let c = 0; c < 17; c++) {
+    const x = 662 + c * 16, y = 108 + r * 16, v = rnd();
+    // nearer the bridge (the left edge), more of them are worth reaching
+    const near = 1 - c / 17, kind = v < 0.05 + near * 0.1 ? 'hot' : v < 0.2 + near * 0.3 ? 'mid' : 'all';
+    o.push(`<circle class="wf-co wf-co-${kind}" cx="${x}" cy="${y}" r="${kind === 'hot' ? 4 : 3}"/>`);
+  }
+  o.push(`<circle class="wf-co wf-co-all" cx="664" cy="330" r="3"/>`, label(674, 334, 'every company', 'start'), `<circle class="wf-co wf-co-mid" cx="664" cy="348" r="3"/>`, label(674, 352, 'would buy', 'start'), `<circle class="wf-co wf-co-hot" cx="664" cy="367" r="4"/>`, label(674, 371, 'the people to reach', 'start'));
+  // the bridge
+  o.push(`<text class="wf-t" x="440" y="58" text-anchor="middle">Bridge</text>`, `<text class="wf-s" x="440" y="76" text-anchor="middle">the hard part</text>`);
+  o.push(`<text class="wf-k" x="272" y="104">TODAY</text>`);
+  ['Outbound, written for one person', 'Advertising', 'Content and social', 'Conferences', 'A call with me'].forEach((n, i) => o.push(cell(270, 112 + i * 40, 340, 32, n)));
+  o.push(`<text class="wf-k" x="272" y="330">NEXT: AGENTS ON THE BRIDGE</text>`);
+  o.push(cell(270, 338, 166, 34, 'Self-serve, in Claude', 'hot'), cell(444, 338, 166, 34, 'An agent on the call', 'hot'));
+  o.push(arrow('M240 210 H264'), arrow('M610 210 H634', true));
+  return svg(960, 410, 'A map: the company on the left, the whole market on the right as a field of companies narrowing to the people worth reaching, and the bridge between them: outbound, advertising, content, conferences and calls today, agents next', o.join(''));
+}
+
+/* ------------------------------------------------- 17. One job handed to an agent */
+function handoff() {
+  const steps = [['Week 1', ['I do the job myself', 'every step goes in a log']], ['Hand off', ['an agent takes it over', 'I check in every day']], ['Weekly', ['it runs by itself', 'I check in once a week']], ['Monthly', ['about once a month', 'it keeps improving']]];
+  const o = [];
+  steps.forEach(([title, subs], i) => {
+    const x = 20 + i * 236;
+    o.push(box(x, 30, 212, 86, title, subs, i === 3 ? 'hot' : i === 0 ? 'ink' : ''));
+    if (i < 3) o.push(arrow(`M${x + 212} 73 H${x + 230}`, i === 2));
+  });
+  o.push(`<text class="wf-k" x="20" y="162">THEN MORE OF THEM</text>`);
+  const dots = (x0, y0, cols, n) => Array.from({ length: n }, (_, i) => `<circle class="wf-co wf-co-hot" cx="${x0 + (i % cols) * 14}" cy="${y0 + Math.floor(i / cols) * 14}" r="4"/>`).join('');
+  o.push(dots(28, 190, 1, 1), label(20, 262, 'one agent', 'start'));
+  o.push(dots(256, 183, 3, 6), label(250, 262, 'a department', 'start'));
+  o.push(dots(492, 176, 10, 30), label(486, 262, 'tens', 'start'));
+  o.push(dots(728, 176, 15, 60), label(722, 262, 'hundreds', 'start'));
+  return svg(960, 280, 'One job handed to an agent: the owner does it for a week while a log records every step, an agent takes it over with a daily check-in, then weekly, then monthly; then the same with a department, tens and hundreds of agents', o.join(''));
+}
+
 /* ------------------------------------------------------------ 13. Computer use */
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
 // The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
@@ -455,6 +514,8 @@ export const TOURS = {
     { x: 104, y: 390, box: null }, { x: 104, y: 188, box: null } ] },
   system: { loop: 9, dot: true, stops: [
     { x: 185, y: 540, box: [20, 158, 330, 762] }, { x: 646, y: 540, box: [366, 158, 560, 762] }, { x: 1006, y: 540, box: [942, 158, 128, 762] }, { x: 1233, y: 540, box: [1086, 158, 294, 762] }, { x: 1420, y: 540, box: null } ] },
+  ladder: { loop: 7, dot: false, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 210 - i * 44, box: [20 + i * 236, 168 - i * 44, 212, 84] })).concat([{ x: 1100, y: 78, box: null }]) },
+  handoff: { loop: 8, dot: true, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 73, box: [20 + i * 236, 30, 212, 86] })) },
   gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
   breaker: { loop: 8, dot: false, stops: [
     { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },
@@ -467,6 +528,6 @@ export const TOURS = {
     { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
 };
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(),
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum(), map: map(), computer: computer(), system: system(), ladder: ladder(), market: market(), handoff: handoff(),
   brain: crop(356, 148, 580, 782, 'The brain, larger: the harness built first, the goals being built, what both draw on, and the models'),
   hands: crop(932, 148, 458, 782, 'The gate and the hands, larger: seven checks, then every way the company acts, with a computer for anything with no API') };

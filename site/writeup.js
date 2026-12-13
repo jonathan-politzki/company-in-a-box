@@ -7,6 +7,16 @@
 // It uses Motion (motion.dev) from a CDN, pinned. If that fails to load, or the reader asked for
 // reduced motion, nothing moves and nothing is hidden.
 
+// The departments: one shown at a time, chosen by its tab. This part needs no library and no motion.
+document.documentElement.classList.add('js');
+for (const arms of document.querySelectorAll('.wu-arms')) {
+  const tabs = [...arms.querySelectorAll('[role="tab"]')], panels = [...arms.querySelectorAll('.wu-arm')];
+  for (const tab of tabs) tab.addEventListener('click', () => {
+    for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
+    for (const p of panels) p.classList.toggle('on', p.dataset.arm === tab.dataset.arm);
+  });
+}
+
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SVG = 'http://www.w3.org/2000/svg';
 

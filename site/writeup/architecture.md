@@ -1,50 +1,79 @@
 ---
 title: The Architecture of an Automated Company
-deck: Build the company so it gets better every time the models do. The map, the choice underneath it, and why computer use matters.
+deck: Every company is built backwards, around old processes. This is how to build one around agents instead, and exactly what we built.
 author: Jonathan Politzki
 date: 2026-12-13
 slug: architecture-of-an-automated-company
 ---
 
-On December 1 I wrote [How I Automated My Entire Company](https://www.jeantechnologies.com/blog/how-i-automated-my-entire-company). That essay had one simple picture of the company. This is the same picture opened up: everything that is actually inside it, and what I learned building it.
+## Every company is built backwards
 
-My goal is to never open a piece of legacy software again. I want to work with the whole company the way I work with a codebase. I say what I want, agents do it, and I review what they did.
+Every company today is built around old processes. A process exists because one person ran out of time and handed part of the job to someone else. Do that for long enough and you get a hierarchy.
 
-**The way to get there is to build the company so that when the models get better, the company gets better.** Hand the model as much of the deciding as you can, and write as few rules as you can. In AI research this is called the bitter lesson. I think it is now the right way to design a company.
+I think everything in a company is going to be code, files and data. Agents sit on top of that data and do the work. **Almost everyone is going to have to rebuild their company from scratch.**
 
-An open version you can run is [Company in a Box](https://github.com/jonathan-politzki/company-in-a-box). It is in progress, and contributions are welcome.
+My own goal is simple. I never want to open a piece of legacy software again. I want to work with my whole company the way I work with a codebase. I say what I want, agents do it, and I review what they did.
 
-## The whole system
+## Why this cannot wait
+
+This change is big enough to eat into your margins. A service business feels it first, but it reaches every type of company.
+
+It is a huge advantage for a new, nimble team. Everyone is plugged into the same brain and has access to the same thing. Information moves across the whole stack at once. The agents know everything that is going on, and they can carry out most tasks about as well as you can.
+
+What is left is speed and iteration. **You automate nearly everything, and you keep people out of the loop as much as you can.**
+
+## Where to start
+
+If you are not close to this, the first step is simple. Everything needs to be in your codebase. At the very minimum it needs to be in a knowledge base, up and ready for agents to read.
+
+::fig ladder | Four steps. Most companies are not yet on the first.
+
+1. **Read.** Everything the company knows is in one place that agents can read.
+2. **Read and write.** Agents can change it, not only look at it.
+3. **Run of the house.** Agents move around the whole thing as if it were their own house, with goals and not steps.
+4. **Self-improve.** The system reads what happened and rewrites its own instructions. This is the last step, not the first.
+
+## Company on the left, market on the right
+
+Picture a map. Your company is on the left. It is its own box: the product, the code, the finances. On the right is the entire market. Every other company, the people who work in them, and how those companies are organized.
+
+::fig market | The two sides can be automated. The bridge between them is the hard part.
+
+Between the two is a gap. You bridge it with whatever you have: cold outbound, advertising, content, conferences.
+
+Here is where my company stands. **The right side we can automate.** We can hold intelligence on every company and every person in the market. You start with hundreds of thousands of companies. You filter to the ones that would buy. Then you filter to the right people inside them.
+
+**The left side we can automate too.** We can build almost anything.
+
+The hardest part is the bridge. Getting in front of those people at scale. Getting a meeting with a human being. Then moving the sale forward on a call.
+
+## Agents on the bridge
+
+Right now I do sales as a person. I do not think that lasts.
+
+Not everyone wants to talk to another person. A lot of people do not even want new software. They say: just connect it to my Claude. So the product is self-serve, and it plugs straight into the assistant a buyer already uses.
+
+I am also considering putting my voice agent on calls. Nobody wants to talk to a salesperson unless that person can give them real value. If you already know you want to try the product, I can send demo credits and a video, or an agent that walks you through it on a call. That is feasible at scale.
+
+## What we built
+
+That is the idea. This is the system.
 
 ::fig system | Everything on it is running today, except the part marked as being built.
 
-Read it left to right. The **senses** hear what happens: 39 kinds of event, from a sign-up to a competitor's review. The **brain** decides what each one means. Whatever it wants to do outward goes through **the gate**. The **hands** carry it out, across 251 tools and, for anything with no API, a computer. **Memory** keeps every person, every conversation and everything that was done. Under all of it are the **reflexes** that stop it.
+Read it left to right. **Senses** are how it knows the right side of the map: 39 kinds of event, from a sign-up to a competitor's review. **Brain** decides what each one means. Whatever it wants to do outward goes through **Gate**. **Hands** are the bridge: 251 tools and, for anything with no API, a computer. **Memory** keeps every person, every conversation and everything that was done. Under all of it are the **reflexes** that stop it.
 
-The senses and the memory are plumbing. The two hard questions are in the middle and on the right: **how the brain decides, and what the hands can reach.** The rest of this is about those two.
+## Brain and memory
 
-## How the brain decides
+At the core is the brain, its memory, and the fact that it improves itself.
 
-There are three ways to build the brain. I went back and forth between them.
+The unglamorous part comes first. The data has to be whole and clean, because everything else sits on it.
+
+Then there is a choice about how the brain decides. There are three ways to build it, and I went back and forth.
 
 ::fig spectrum | The question is how much the model decides, and how much you decided for it in advance.
 
-**Workflow.** You draw the steps and a model fills in one of them. Cheap and predictable. It does only what you drew.
-
-**Harness.** Rules route each job to a model in a box: this skill, these tools, 40 calls, 1 dollar. Safe and easy to measure. Every new kind of work is new code.
-
-**Goals.** A model reads everything. Agents get a goal and every tool, and they decide what to do. It costs more and it is harder to predict. It is also the only one that gets better by itself.
-
-| | Workflow | Harness | Goals |
-|---|---|---|---|
-| Who decides what to do | You, in advance | Your rules, then the model | The model |
-| Cost per decision | Lowest | Low, and capped | Highest |
-| A case nobody planned for | Dropped | Dropped or misrouted | Handled |
-| When a better model ships | Nothing changes | A little better | The whole company gets better |
-| What you maintain | The flowchart | The rules and the boxes | The goals and the limits |
-
-## What I built first, and where it stopped
-
-I built the harness. An event routes to a skill. Each job runs as one boxed session with a tool-call cap, a dollar budget and no browser. It works, and it runs 90 scheduled jobs.
+I built the harness first. An event routes to a skill. Each job runs as one boxed session with a tool-call cap, a dollar budget and no browser. It works, and it runs 90 scheduled jobs.
 
 ::stats December 1 to December 13, 2026. Counted from the repository.
 31,000 | 82,000 | lines of engine code
@@ -53,17 +82,11 @@ I built the harness. An event routes to a skill. Each job runs as one boxed sess
 45 | 90 | scheduled jobs
 ::end
 
-I used to read those numbers as progress. Now I read the first one as the problem. Every new kind of work was a new module. Leads were graded by rules I wrote. A brief was a few excerpts I picked. **The model was never what held it back. My rules were.**
+I used to read those numbers as progress. Now I read the first one as the problem. Every new kind of work was a new module. **The model was never what held it back. My rules were.**
 
-The clearest sign came from outside the engine. Claude in its own desktop app, with a browser, was doing real work that my engine's sessions could not do, because I had boxed them into 40 tool calls and no screen.
+So I am rebuilding the middle. Everything the company sees goes into one log, whole. A cheap model reads every item, with no sampling. Agents get a goal and every tool. A goal says what to achieve and how success shows up in the log. It does not say how.
 
-> A harness is a bet that the model will stay as weak as it is today.
-
-## What I am building now
-
-::fig brain | The brain, from the drawing above. The harness is the top lane. The goals are the lane under it.
-
-Everything the company sees goes into one log, whole. A cheap model reads every item, with no sampling. Then agents get a goal and every tool. A goal says what to achieve and how success shows up in the log. It does not say how.
+::fig brain | Brain, from the drawing above. The harness is the top lane. The goals are the lane under it.
 
 ```md file="core/house/goals/replies.md" label="A goal file"
 # Goal: replies
@@ -79,23 +102,32 @@ Every person who writes to Jean gets a good answer within minutes, in the owner'
 - Nothing answered twice, and nothing answered that the owner had already answered himself.
 ```
 
-When a better model ships, nothing here is rewritten. The same goals get done better.
+The principle is the bitter lesson from AI research. Hand the model as much of the deciding as you can, and write as few rules as you can. **Then when the models get better, your company gets better.**
 
 ::note Where this stands on December 13, 2026. This rebuild is on a branch. Its tests pass on invented records. It has not yet run on live data, and the old jobs keep running beside it until it has.
 
-## What the hands can reach: computer use
+## Every arm of the company
 
-An API lets an agent do what someone decided in advance to allow. **A computer lets it do anything an API cannot.**
+Every department follows the same structure. Something comes in, the brain decides, something goes out, and I am asked only where it matters. The details differ, so press one.
 
-This is the part that gets me to my goal. If an agent can use the software, I never have to.
+::arms
+Engineering | Alerts from GitHub, Vercel and Google Cloud; Errors people hit in the product; What I ask for in Slack | Reads the error, finds the cause in the code and writes the fix | A ticket in Linear; A pull request from a coding agent; Checks, then the deploy | I approve the merge
+Sales | A sign-up; A booked call; A reply; Someone engaging with a post; A new role or a hiring post at a target account | Checks who they are against who we sell to, researches them and drafts the first note | A dossier on the person and company; A record in the CRM; A draft email or note; A brief before the call | I approve what is sent, and I take the call
+Marketing | How each post did; What the market is talking about; New papers; What competitors publish | Plans the week, writes for each channel and makes the pictures and video | Posts on X, LinkedIn, YouTube, Instagram, TikTok and Substack; Paper videos; Decks | I approve a new format once
+Advertising | Spend and results from Google, LinkedIn and ChatGPT ads; Competitors' ad libraries | Compares every ad with the current best and proposes a challenger | A new ad, created paused; The losing ad switched off; All of it under a hard total | I say start
+Customers | A sign-up; A study started; A draft abandoned; A study launched; An error in someone's session | Works out where the person is stuck and what would help | A welcome; Help finishing a first study; A follow-up; A bug handed to engineering | I take the calls that matter
+Inbox | My email; My calendar; Notes from my calls | Answers questions about my mail and writes the reply | A draft reply in my own mailbox; A booking link; A brief before each meeting | I press send
+::end
 
-Most of the software a company touches has no API for the thing you need that day. Fill in a vendor's form. Set up an ad account. Post somewhere that only has a website. Use a tool we pay for that never built an integration. Each of those used to wait on me.
+## Computer use on a server
 
-I wrote 251 tools by hand. Each one is a small harness: one system, one action, decided in advance. Computer use is the general version. It is the same lesson, for the hands this time.
+I think a computer-use agent on a server is the future. You can have a ton of them running, and each one can do basically anything on the web that a person could.
+
+An API lets an agent do what someone decided in advance to allow. **A computer lets it do anything an API cannot.** This is what gets me to my goal. If an agent can use the software, I never have to.
 
 ::fig computer | The agent sees the screen and chooses one action. Then it looks again.
 
-Each agent gets a real desktop on the server, with a real browser on a real screen. I sign in once, by hand, and the sign-in is kept. The model is sent a screenshot and answers with one action: click here, type this, scroll. I can watch it live and take the mouse. Anything that reaches a person still stops at the send gate. Every step is kept.
+Each agent gets a real desktop on the server, with a real browser on a real screen. I sign in once, by hand, and the sign-in is kept. The model is sent a screenshot and answers with one action: click here, type this, scroll. I can watch it live and take the mouse. Anything that reaches a person still stops at the gate. Every step is kept.
 
 ```text file="<engine home>/trajectories/<day>/<run id>/" label="What one run leaves behind"
 meta.json      run identity, task, model, cost, outcome, reward, trainable
@@ -103,8 +135,6 @@ steps.jsonl    timestamped actions, arguments, observations, URLs, frame hashes
 frames/        content-addressed screenshots, deduplicated
 rewards.jsonl  delayed business outcomes: a confirmed send, my edit, a reply
 ```
-
-I first built my own browser agent. The model maker's own computer-use tool was better, so the engine uses that. It was the same mistake in miniature.
 
 | | Tool | Computer |
 |---|---|---|
@@ -114,70 +144,29 @@ I first built my own browser agent. The model maker's own computer-use tool was 
 | Cost | Close to nothing | A model call per step |
 | When a better model ships | Nothing changes | Faster and more reliable |
 
-So the order is simple. A tool when one exists. A computer when one does not. And when the same computer task keeps coming back, the agent writes a tool for it and tests it.
-
-```js file="core/tools/exa.mjs" label="A whole tool: the web search"
-export default {
-  name: "exa", kind: "tool",
-  about: "Web search for a skill: one recent, true, specific fact about a company.",
-  env: [{ name: "EXA_API_KEY", required: true, about: "dashboard.exa.ai, API keys." }],
-  reads: ["search", "recent"],
-  actions: {
-    /** { query, n? } -> up to 5 results, each with a title, an address, a date and its first 700 characters. */
-    async search(input, ctx) {
-      const query = str(input.query);
-      if (!query) throw new Error("search needs { query }");
-      const r = await call(ctx, {
-        url: "https://api.exa.ai/search", method: "POST",
-        keyEnv: "EXA_API_KEY", fixtureName: "exa.search",
-        headers: { "x-api-key": env("EXA_API_KEY") },
-        body: { query, numResults: Math.min(Number(input.n) || 4, 5), contents: { text: { maxCharacters: 700 } } },
-      });
-      return (r.results || []).map((x) => ({
-        title: x.title, url: x.url, published: x.publishedDate, text: String(x.text || "").slice(0, 700),
-      }));
-    },
-  },
-};
-```
+I wrote 251 tools by hand. Each one is a small harness: one system, one action, decided in advance. Computer use is the general version of all of them.
 
 ::note Where this stands. One task on one desktop works. Ten desktops at once is what I am working on now.
 
 ## What stays code
 
-One kind of rule survives all of this: a limit. How many messages go out. Who must never be contacted. What the dollar ceiling is. When everything stops.
+One kind of rule survives all of this: a limit. How many messages go out. Who must never be contacted. What the dollar ceiling is. When everything stops. A smarter model does more, so limits matter more.
 
-A smarter model does not make limits unnecessary. It does more, so they matter more. And an agent that keeps going will in time talk itself past a limit written in prose.
+::fig hands | Gate and Hands, from the drawing above. Every outward action, on every channel, passes this one function.
 
-::fig hands | The gate and the hands, from the drawing above. Every outward action, on every channel, passes this one function.
+An agent never sends. It proposes, and the gate checks: the do-not-contact list, the limits for that channel, the circuit breakers, and my approval. My approval starts on every action, then only on an action unlike what I have approved before, then on none.
 
-- **The send gate.** An agent never sends. It proposes, and the gate checks.
-- **One ledger of limits** for every channel and account, by day, by hour and by the gap between actions.
-- **Circuit breakers** in front of every outside service. 3 failures in 10 minutes and it stops calling.
-- **A stop switch** that holds everything.
-- **My approval,** which starts on every action, then only on an action unlike what I have approved before, then on none.
+## A hierarchy of agents
 
-An agent that reads the internet can be talked into things. So it never holds a key, and the only thing it can do outward is ask the gate.
+As a person you could never do all of this work yourself. So you delegated to other people, and they took tasks inside the company.
 
-```js file="core/engine/breakers.mjs" label="What happens when a call fails"
-export const RULES = { failures: 3, window_minutes: 10, cooldown_minutes: 5, max_cooldown_minutes: 360 };
+The agents are now good enough that I think about it differently. I think about how to organize a hierarchy of agents.
 
-/** A call failed. Counts toward opening; leaves a breaker a person must reset exactly as it is. */
-fail(name, message) {
-  return this.change(name, (b) => {
-    if (b.manual) return null;
-    const now = this.now(), recent = b.lastFailureAt && now - new Date(b.lastFailureAt) < RULES.window_minutes * 60_000;
-    const failures = (b.state === "closed" && !recent ? 0 : b.failures || 0) + 1;
-    if (b.state === "half-open" || failures >= RULES.failures) {
-      const trips = (b.trips || 0) + 1;
-      const minutes = Math.min(RULES.cooldown_minutes * 2 ** (trips - 1), RULES.max_cooldown_minutes);
-      return { state: "open", failures, trips, reason: String(message).slice(0, 200),
-               openedAt: now.toISOString(), retryAt: new Date(now.getTime() + minutes * 60_000).toISOString() };
-    }
-    return { ...b, state: "closed", failures, lastFailureAt: now.toISOString() };
-  });
-}
-```
+::fig handoff | One job handed off. Then a department. Then hundreds.
+
+I cannot do every job forever. But I can do one for a week. While I do it, every step goes into a log, so the system learns how to do it reasonably well. Then an agent takes it over. I check in every day at first, then every week, then about once a month. After that it runs, and it keeps improving by itself.
+
+**That is the future of an organization.** Do it with a few agents in one department. Then with tens. Then with hundreds. It takes a lot of time to set up. But it is all code, so you can steer the ship.
 
 ## Run it yourself: Company in a Box
 
@@ -194,9 +183,7 @@ companyos up --auto
 | Models read everything, agents get goals | The rebuild, on a branch | `src/house/` |
 | Hands for anything with no API | Desktops on the server | A computer-use seat, `src/house/computer-seat.ts` |
 | No outside action happens twice | A draft is claimed before it sends | The effects ledger, `src/core/effects.ts` |
-| Nothing leaves without authority | The send gate | One approval rule, `src/core/gate.ts` |
-
-The effects ledger is the part I would copy first. Before any call to the outside world, a row is written under a key that names the exact action. A retry with the same key returns the stored result and does nothing. When a process dies in the middle of a send, the ledger marks it uncertain and stops until a person has looked. **It never guesses about a send.**
+| Nothing leaves without authority | Gate | One approval rule, `src/core/gate.ts` |
 
 ```ts file="src/core/effects.ts" label="The effects ledger" link="https://github.com/jonathan-politzki/company-in-a-box/blob/main/src/core/effects.ts"
 export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>): Promise<T> {
@@ -220,14 +207,14 @@ export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>
 }
 ```
 
-It is not finished. Its [architecture document](https://github.com/jonathan-politzki/company-in-a-box/blob/main/docs/ARCHITECTURE.md) lists the seams that are still open, and that list is a good place to start.
-
 **Contributions are welcome,** in two forms. Build a company, export it as a `company.yaml` with no personal data and no keys, and publish it for others to fork. Or work on the core. The [contributing guide](https://github.com/jonathan-politzki/company-in-a-box/blob/main/.github/CONTRIBUTING.md) has the rules, and the [issues](https://github.com/jonathan-politzki/company-in-a-box/issues) are open.
 
 ::details How this was made
-The code under each drop-down marked `core/` is from Jean's private repository as it stood on December 13, 2026, trimmed and lightly simplified for length. The logic is unchanged. The code marked `src/` is from Company in a Box and links to the public file.
+The words are the founder's, dictated on December 13, 2026 and tidied. The first essay is [How I Automated My Entire Company](https://www.jeantechnologies.com/blog/how-i-automated-my-entire-company).
 
-The counts compare the last commit before noon on December 1 with the main branch on December 13. Lines of engine code are every `.mjs` file under `core/`, tests included. Outside systems are the integrations named in the engine's config. Tools are counted by the engine's own `tools` command.
+The code under each drop-down marked `core/` is from Jean's private repository as it stood that day, trimmed and lightly simplified for length. The code marked `src/` is from Company in a Box and links to the public file.
 
-The rebuild is described from its branch and its design document. It has not run on live data.
+The counts compare the last commit before noon on December 1 with the main branch on December 13. Lines of engine code are every `.mjs` file under `core/`, tests included. Tools are counted by the engine's own `tools` command.
+
+The voice agent on sales calls is an idea, not something running. The rebuild of the brain is on a branch and has not run on live data.
 ::end
