@@ -107,4 +107,141 @@ function house() {
   return svg(960, 204, 'The house: sources fill one log, a reader model reads every event into notes, residents with goals act through the same send gate, and what happens goes back into the log', parts.join(''));
 }
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house() };
+/** A cell of plain words in a box: for matrices and chips, where a bold title would shout. */
+function cell(x, y, w, h, text, kind = '') {
+  const cls = kind === 'ink' ? 'wf-ink' : kind === 'hot' ? 'wf-box wf-hot' : kind === 'dash' ? 'wf-box wf-dash' : 'wf-box';
+  return `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text class="wf-c${kind === 'ink' ? ' wf-inv' : ''}" x="${x + w / 2}" y="${y + h / 2 + 4.5}" text-anchor="middle">${esc(text)}</text>`;
+}
+const head = (x, y, text, sub) => `<text class="wf-t" x="${x}" y="${y}" text-anchor="middle">${esc(text)}</text>` + (sub ? `<text class="wf-s" x="${x}" y="${y + 17}" text-anchor="middle">${esc(sub)}</text>` : '');
+
+/* ------------------------------------------- 5. Tools, and who may call each kind */
+function kinds() {
+  const cols = [[330, 'Read', '172 tools: looks something up'], [560, 'Write', '54 tools: changes our records'], [790, 'Send', '25 tools: reaches a person']];
+  const rows = [
+    ['Anyone', ['every read', '', '']],
+    ['A session doing a job', ['every read', 'the writes on its list', 'never: it writes a draft']],
+    ['The send gate', ['', '', 'every send, after its checks']],
+    ['You, the owner', ['everything', 'everything', 'through the gate']],
+  ];
+  const parts = cols.map(([x, t, sub]) => head(x + 100, 30, t, sub));
+  rows.forEach(([name, cells], r) => {
+    const y = 72 + r * 54;
+    parts.push(`<text class="wf-t" x="20" y="${y + 26}">${esc(name)}</text>`);
+    cells.forEach((text, c) => {
+      const hot = r === 2 && c === 2;
+      parts.push(text ? cell(cols[c][0], y, 200, 42, text, hot ? 'hot' : '') : `<rect class="wf-box wf-dash wf-faint" x="${cols[c][0]}" y="${y}" width="200" height="42" rx="10"/>`);
+    });
+  });
+  return svg(1010, 300, 'Three kinds of tool, and who may call each: anyone may read, a session may make the writes on its list, only the send gate sends, the owner may do everything', parts.join(''));
+}
+
+/* --------------------------------------------------------- 6. One job, one session */
+function session() {
+  const ins = ['One signal', 'A skill: one page of Markdown', 'The cards: who we look for', 'The tools its policy allows'];
+  const parts = [];
+  ins.forEach((t, i) => {
+    const y = 36 + i * 54;
+    parts.push(cell(20, y, 240, 42, t));
+    parts.push(arrow(`M260 ${y + 21} C300 ${y + 21} 300 138 334 138`));
+  });
+  parts.push(box(342, 62, 290, 152, 'One session', ['40 tool calls  ·  1 dollar  ·  15 minutes', 'no shell, no files, no web', 'none of my own settings'], 'ink'));
+  parts.push(arrow('M632 138 H684'));
+  parts.push(box(692, 78, 248, 120, 'One JSON block', ['skip, or drafts to approve,', 'notes for the CRM, a next step']));
+  parts.push(label(20, 290, 'THE MODEL IS A SETTING', 'start'));
+  parts.push(cell(342, 268, 96, 36, 'Claude Code', 'dash'));
+  parts.push(cell(446, 268, 186, 36, 'any OpenAI-style endpoint', 'dash'));
+  parts.push(`<path class="wf-line wf-thin" d="M487 268 V214"/>`);
+  return svg(960, 320, 'One job runs as one boxed session: a signal, a skill, the cards and the allowed tools go in, and one JSON block comes out. The model that runs it is a setting.', parts.join(''));
+}
+
+/* ------------------------------------------------------------- 7. The control arm */
+function control() {
+  return svg(960, 250, 'The control arm: a hash of the skill and the person sends 80 percent of qualified signals on to a session and holds 20 percent back, and the scorecard compares who came back', [
+    box(20, 85, 190, 80, 'Qualified signals', ['would start a job']),
+    arrow('M210 125 H262'),
+    box(270, 85, 200, 80, 'A hash decides', ['of the skill and the person', 'never chance'], 'dash'),
+    arrow('M470 110 C505 110 505 65 532 65'),
+    arrow('M470 140 C505 140 505 185 532 185', true),
+    box(540, 30, 190, 70, '80%: acted on', ['a session, a draft']),
+    box(540, 150, 190, 70, '20%: held back', ['no session, no draft'], 'hot'),
+    arrow('M730 65 C765 65 765 110 782 110'),
+    arrow('M730 185 C765 185 765 140 782 140', true),
+    box(790, 85, 150, 80, 'Scorecard', ['who came back?'], 'ink'),
+  ].join(''));
+}
+
+/* ------------------------------------------------ 8. Three layers for stranger text */
+function layers() {
+  return svg(960, 220, 'Text from a stranger passes three layers before it can reach the world: it is marked as data, the agent holds no keys, and anything outward goes through the send gate', [
+    box(20, 50, 180, 84, 'A stranger\'s text', ['a post, an email, a page']),
+    arrow('M200 92 H232'),
+    box(240, 50, 160, 84, '1. Marked', ['read as data,', 'never as an instruction']),
+    arrow('M400 92 H432'),
+    box(440, 50, 160, 84, '2. No keys', ['tools run in a process', 'the agent cannot reach']),
+    arrow('M600 92 H632', true),
+    box(640, 50, 160, 84, '3. The gate', ['all it can do is', 'write a draft'], 'hot'),
+    arrow('M800 92 H832', true),
+    box(840, 50, 100, 84, 'The world', []),
+    label(480, 180, 'An agent that has been fully talked around can still only write a draft.'),
+  ].join(''));
+}
+
+/* --------------------------------------------- 9. Propose, then your yes: any channel */
+function propose() {
+  const chans = ['Your own Claude', 'Slack', 'A text', 'A phone call'];
+  const parts = [];
+  chans.forEach((t, i) => {
+    const y = 26 + i * 52;
+    parts.push(cell(20, y, 160, 40, t));
+    parts.push(arrow(`M180 ${y + 20} C214 ${y + 20} 214 124 236 124`));
+  });
+  parts.push(box(244, 76, 196, 96, 'The agent proposes', ['one of your commands,', 'exactly as you would type it'], 'dash'));
+  parts.push(arrow('M440 124 H472'));
+  parts.push(box(480, 76, 176, 96, 'The channel asks you', ['its code asks,', 'never the model alone']));
+  parts.push(arrow('M656 124 H688', true));
+  parts.push(box(696, 90, 104, 68, 'Your yes', [], 'hot'));
+  parts.push(arrow('M800 124 H832', true));
+  parts.push(box(840, 76, 100, 96, 'It runs', ['same code', 'as typed'], 'ink'));
+  parts.push(label(568, 206, 'Anything else you say drops it. A proposal lasts 10 minutes.'));
+  return svg(960, 246, 'On every channel an agent may only propose a command. The channel asks the owner, and only the owner\'s yes runs it, through the same code as a typed command.', parts.join(''));
+}
+
+/* ------------------------------------------------ 10. Three ways a thing gets done */
+function ways() {
+  return svg(960, 200, 'Three ways a thing gets done, in order of preference: a tool, a script another folder already has, and a computer for anything with no API', [
+    box(20, 30, 270, 84, '1. A tool', ['an API call: fast, cheap, tested']),
+    arrow('M290 72 H337'),
+    label(314, 62, 'if none'),
+    box(345, 30, 270, 84, '2. A script', ['one that another folder already has']),
+    arrow('M615 72 H662'),
+    label(639, 62, 'if none'),
+    box(670, 30, 270, 84, '3. A computer', ['a desktop on the server, for no API']),
+    cell(20, 144, 270, 38, 'The forge: agents write new tools', 'dash'),
+    `<path class="wf-line wf-thin" d="M155 144 V114"/>`,
+    cell(670, 144, 270, 38, 'Every run is kept as a trace', 'dash'),
+    `<path class="wf-line wf-thin" d="M805 144 V114"/>`,
+  ].join(''));
+}
+
+/**
+ * What moves, for a page that wants motion: a signal's route through a figure. Each stop is a
+ * point the signal passes and, when it is a part of the system, the box that lights as it gets
+ * there. Same coordinates as the drawing. A site with no script shows the still figure.
+ */
+const row = (n, x0, w, gap, y, h) => Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap) + w / 2, y: y + h / 2, box: [x0 + i * (w + gap), y, w, h] }));
+export const TOURS = {
+  shape: { loop: 9, dot: true, stops: [
+    { x: 104, y: 188, box: [20, 132, 168, 112] }, { x: 282, y: 188, box: [220, 132, 124, 112] }, { x: 480, y: 188, box: [376, 132, 208, 112] },
+    { x: 678, y: 188, box: [616, 132, 124, 112] }, { x: 856, y: 188, box: [772, 132, 168, 112] }, { x: 856, y: 390, box: [772, 360, 168, 60] },
+    { x: 104, y: 390, box: null }, { x: 104, y: 188, box: null } ] },
+  gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
+  breaker: { loop: 8, dot: false, stops: [
+    { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },
+  house: { loop: 10, dot: true, stops: [...row(7, 20, 114, 22, 40, 72), { x: 893, y: 166, box: null }, { x: 213, y: 166, box: null }, { x: 213, y: 112, box: null }] },
+  layers: { loop: 7, dot: true, stops: [
+    { x: 110, y: 92, box: [20, 50, 180, 84] }, { x: 320, y: 92, box: [240, 50, 160, 84] }, { x: 520, y: 92, box: [440, 50, 160, 84] }, { x: 720, y: 92, box: [640, 50, 160, 84] }, { x: 890, y: 92, box: [840, 50, 100, 84] } ] },
+  ways: { loop: 7, dot: true, stops: [
+    { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
+};
+
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways() };
