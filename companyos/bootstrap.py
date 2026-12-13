@@ -378,7 +378,7 @@ def ensure_setup(
     prefer_docker: bool = False,
     local_ai: bool = False,
     remote_access: bool = False,
-    borrow_sibling_keys: bool = True,
+    borrow_sibling_keys: bool = False,
     install_mcp: bool = False,
     build_web: bool = True,
     run_migrations: bool = True,
@@ -417,14 +417,10 @@ def ensure_setup(
         shutil.copy2(template_path, env_path)
 
     if borrow_sibling_keys and node_bin and (app_dir / "scripts" / "borrow-keys.mjs").is_file():
-        subprocess.run(
-            [node_bin, "scripts/borrow-keys.mjs"],
-            cwd=str(app_dir),
-            env=run_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        # Only when asked for (--borrow-keys): copies API keys found in the .env files of neighbouring projects.
+        # Its output (names only, never values) is shown, so nothing is copied without the person seeing it.
+        log("-> Copying API keys from neighbouring projects' .env files (--borrow-keys)...")
+        subprocess.run([node_bin, "scripts/borrow-keys.mjs"], cwd=str(app_dir), env=run_env, check=False)
 
     existing = parse_env_file(env_path)
     updates: dict[str, str] = {}

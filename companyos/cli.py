@@ -121,6 +121,7 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         local_ai=args.local_ai,
         remote_access=args.remote,
         install_mcp=args.install_mcp,
+        borrow_sibling_keys=getattr(args, "borrow_keys", False),
         extra_env=extra_env,
     )
 
@@ -144,6 +145,7 @@ def _cmd_up(args: argparse.Namespace) -> int:
         local_ai=args.local_ai,
         remote_access=args.remote or args.host not in ("127.0.0.1", "localhost"),
         install_mcp=args.install_mcp,
+        borrow_sibling_keys=getattr(args, "borrow_keys", False),
     )
     app_dir = res.app_dir
     env_map = parse_env_file(app_dir / ".env")
@@ -305,6 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_setup.add_argument("--docker", action="store_true", help="Configure for Docker Compose execution.")
     s_setup.add_argument("--local-ai", action="store_true", help="Configure $0 local Ollama inference.")
     s_setup.add_argument("--remote", action="store_true", help="Generate PIVOT_DASHBOARD_TOKEN for phone/LAN/VPS access.")
+    s_setup.add_argument("--borrow-keys", action="store_true", help="Copy API keys from the .env files of projects next to this one (off by default; prints the names it copied).")
     s_setup.add_argument("--install-mcp", action="store_true", help="Auto-register CompanyOS MCP in Claude Desktop & Cursor.")
 
     s_up = sub.add_parser("up", help="Self-setup (if needed) and launch Company-in-a-Box Studio.")
@@ -316,6 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_up.add_argument("--port", type=int, default=None, help="HTTP port (default 4747).")
     s_up.add_argument("--auto", action="store_true", help="Full-autonomy throwaway mode: run companies end-to-end without manual approval gates.")
     s_up.add_argument("--no-open", action="store_true", help="Do not open browser automatically.")
+    s_up.add_argument("--borrow-keys", action="store_true", help="Copy API keys from the .env files of projects next to this one (off by default; prints the names it copied).")
     s_up.add_argument("--install-mcp", action="store_true", help="Also wire CompanyOS MCP into Claude Desktop & Cursor.")
 
     s_down = sub.add_parser("down", help="Stop background CompanyOS daemon or Docker stack.")
@@ -399,11 +403,11 @@ def main(argv: list[str] | None = None) -> int:
             cmd.extend(["--localize", args.localize])
         return _run_pivot(cmd)
     if args.cmd == "dump":
-        return _run_pivot(["company", "brain-dump", args.text, "--max", str(args.max)])
+        return _run_pivot(["company", "dump", args.text, "--max", str(args.max)])
     if args.cmd == "spawn":
         return _run_pivot(["import", args.file, "--budget", str(args.budget)])
     if args.cmd == "hunt":
-        cmd = ["population", "hunt", args.population]
+        cmd = ["population", args.population]
         if args.geo:
             cmd.extend(["--geo", args.geo])
         return _run_pivot(cmd)
