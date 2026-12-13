@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, getToken, setToken, usePoll } from './api';
+import { ApiError, getToken, post, setToken, usePoll } from './api';
 import type { Status } from './api';
 import { Review } from './views/Review';
 import { Companies } from './views/Companies';
+import { CompanyBoxStudio } from './views/CompanyBoxStudio';
 import { Board, Launch } from './views/Home';
 import { Approvals } from './views/Approvals';
 import { TestDetailView } from './views/TestDetail';
@@ -12,11 +13,11 @@ import { Ideas } from './views/Ideas';
 import { Repos } from './views/Repos';
 import { Form, Meter } from './ui';
 
-type View = 'review' | 'companies' | 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
+type View = 'studio' | 'review' | 'companies' | 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
 type Route = { view: View } | { view: 'test'; id: string; tab: string };
 
 /** The first part of the address, for each view that has one. */
-const PATHS: Record<string, View> = { review:'review',companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
+const PATHS: Record<string, View> = { studio: 'studio', review:'review',companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
 
 function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -54,22 +55,83 @@ function OwnerSignIn() {
 }
 
 function TokenGate({ error }: { error: ApiError }) {
+  const [mode, setMode] = useState<'account' | 'register' | 'token'>('token');
   const [value, setValue] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submitAccount = async () => {
+    setBusy(true);
+    setAuthError(null);
+    try {
+      const path = mode === 'register' ? '/auth/register' : '/auth/login';
+      const body = mode === 'register'
+        ? { email: email.trim(), password, displayName: displayName.trim() || undefined, workspaceName: workspaceName.trim() || undefined }
+        : { email: email.trim(), password };
+      const res = await post<{ token: string }>(path, body);
+      setToken(res.token);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (error.status === 401) {
     return (
       <main className="page page-narrow">
-        <h1>Enter your token</h1>
+        <h1>Sign in to Pivot / CompanyOS</h1>
         <p className="lede">
-          This Pivot server requires the owner's dashboard token, or an API token for your workspace. It is kept in this browser only.
+          Sign in with your operator token or your CompanyOS workspace account. Credentials stay in this browser only.
           {getToken() ? ' The saved token was not accepted.' : ''}
         </p>
-        <Form className="stack" onSubmit={() => setToken(value.trim())}>
-          <label className="field">
-            <span>Token</span>
-            <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
-          </label>
-          <div><button className="btn btn-primary" type="submit" disabled={!value.trim()}>Open dashboard</button></div>
-        </Form>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <button type="button" className={`btn btn-small ${mode === 'token' ? 'btn-primary' : ''}`} onClick={() => setMode('token')}>Operator Token</button>
+          <button type="button" className={`btn btn-small ${mode === 'account' ? 'btn-primary' : ''}`} onClick={() => setMode('account')}>Account Sign-In</button>
+          <button type="button" className={`btn btn-small ${mode === 'register' ? 'btn-primary' : ''}`} onClick={() => setMode('register')}>Create Workspace</button>
+        </div>
+        {authError && <p className="offline" role="alert">{authError}</p>}
+        {mode === 'token' ? (
+          <Form className="stack" onSubmit={() => setToken(value.trim())}>
+            <label className="field">
+              <span>Token</span>
+              <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+            </label>
+            <div><button className="btn btn-primary" type="submit" disabled={!value.trim()}>Open dashboard</button></div>
+          </Form>
+        ) : (
+          <Form className="stack" onSubmit={() => void submitAccount()}>
+            {mode === 'register' && (
+              <>
+                <label className="field">
+                  <span>Your Name</span>
+                  <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Founder" />
+                </label>
+                <label className="field">
+                  <span>Workspace Name</span>
+                  <input value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} placeholder="My Company Studio" />
+                </label>
+              </>
+            )}
+            <label className="field">
+              <span>Email</span>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <div>
+              <button className="btn btn-primary" type="submit" disabled={busy || !email.trim() || password.length < 8}>
+                {busy ? 'Signing in…' : mode === 'register' ? 'Create Workspace & Sign In' : 'Sign In'}
+              </button>
+            </div>
+          </Form>
+        )}
       </main>
     );
   }
@@ -167,6 +229,7 @@ function StatusArea({ status }: { status: Status }) {
 
 /** The main navigation: where each link goes and the view it is current for. */
 const NAV: [string, string, View][] = [
+  ['#/studio', 'Company-in-a-Box', 'studio'],
   ['#/', 'New test', 'home'],
   ['#/companies', 'Companies', 'companies'],
   ['#/tests', 'Tests', 'board'],
@@ -191,6 +254,7 @@ export function App() {
   const blocked = error && (error.status === 401 || error.status === 403 || (!status && error.status === 0));
   const current = route.view === 'test' ? 'board' : route.view;
   const views: Record<View, () => JSX.Element> = {
+    studio: () => <CompanyBoxStudio status={status} />,
     review: () => <Review status={status}/>,
     companies: () => <Companies status={status} />,
     home: () => <Launch status={status} />,

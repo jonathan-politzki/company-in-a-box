@@ -1,7 +1,6 @@
 // Earned automatic approval. At thousands of tests a person cannot approve every batch, so a class of batch
-// can earn the right to go without one. Ported from the owner's engine: the autonomy bar and control arm
-// (platform/core/engine/control.mjs), the rule that an automatic send needs standing (sending.mjs), and the
-// send breaker that only a person's later approvals can close again (breakers.mjs).
+// can earn the right to go without one: requires standing from clean person-approved batches, holds a fixed
+// deterministic control share for human review, and trips a send breaker that only new approvals can close.
 //
 // The rules:
 //   - OFF unless PIVOT_AUTO_APPROVE=earned. Off, nothing here decides anything: every batch waits for a person.

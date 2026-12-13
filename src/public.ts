@@ -17,6 +17,10 @@ import { bookCall, bookingForm, nativeReady } from './native-calendar';
 import { paymentUrl,recordPayment,signedByStripe,stripeSecret } from './payments';
 import { calendarReady, ingestBooking, signedByCal } from './calendar';
 import { companyPage } from './company-runtime';
+import { ingestStripeWebhookEvent, renderPublicInvoicePage } from './os/billing';
+import { bookCompanyCall, renderPublicBookingPage } from './os/booking-engine';
+import { renderFreeWorkBriefByToken } from './os/free-work';
+import { createCompanyOsPublicRoutes } from './os/router';
 import { isIP } from 'node:net';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -726,12 +730,16 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.get('/r/:messageId', guard((c) => followLink(c, c.req.param('messageId') ?? '', null)));
   app.post('/p/:slug/signup', guard(async (c) => signUp(c, await slugPage(c), false)));
   app.get('/briefs/:token',guard(async c=>{
-    const html=await publicBrief(c.req.param('token')??'',c.req.method==='GET'&&!isBot(c.req));
+    const active = c.req.method==='GET'&&!isBot(c.req);
+    const html = (await publicBrief(c.req.param('token')??'',active)) ?? (await renderFreeWorkBriefByToken(c.req.param('token')??'', { isBot: !active }));
     return html ? sendHtml(c,html) : notFound(c);
   }));
   app.get('/pay/:token',guard(async c=>{
-    const url=await paymentUrl(c.req.param('token')??'');
-    return url ? c.redirect(url,302) : notFound(c);
+    const tok = c.req.param('token')??'';
+    const url=await paymentUrl(tok);
+    if (url) return c.redirect(url,302);
+    const invoiceHtml = await renderPublicInvoicePage(tok);
+    return invoiceHtml ? sendHtml(c, invoiceHtml) : notFound(c);
   }));
   app.post('/webhooks/stripe',guard(async c=>{
     if(!stripeSecret())return notFound(c);
@@ -742,21 +750,43 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     let input:unknown;
     try{input=JSON.parse(body)}catch{return c.json({ok:false},400)}
     await recordPayment(input);
+    await ingestStripeWebhookEvent(input);
     return c.json({ok:true});
   }));
   app.get('/book/:slug',guard(async c=>{
-    if(!nativeReady())return notFound(c);
     if(!(await limiter.hit('calendar-read',await addressToken(c),VIEW_RULE)).allowed)return c.text('Try again later.',429);
+    if(!nativeReady()) {
+      const osHtml = await renderPublicBookingPage(c.req.param('slug')??'');
+      return osHtml ? sendHtml(c, osHtml) : notFound(c);
+    }
     const html=await bookingForm(c.req.param('slug')??'');
     return html?sendHtml(c,html):notFound(c);
   }));
   app.post('/book/:slug',guard(async c=>{
-    if(!nativeReady())return notFound(c);
     if(c.req.header('sec-fetch-site')==='cross-site')return c.text('Open the calendar page first.',403);
     if(!(await limiter.hit('calendar-write',await addressToken(c),SIGNUP_RULE)).allowed)return c.text('Try again later.',429);
     const body=await readBody(c,SIGNUP_MAX_BYTES);
     if(body===null)return c.text('Too large',413);
     const fields=parseFields(c,body);
+    if(!nativeReady()) {
+      const slug = c.req.param('slug')??'';
+      try {
+        const booked = await bookCompanyCall(slug, {
+          startIso: String(fields.startIso ?? ''),
+          name: String(fields.name ?? 'Guest'),
+          email: String(fields.email ?? ''),
+          company: fields.company ? String(fields.company) : undefined,
+          notes: fields.notes ? String(fields.notes) : undefined,
+        });
+        if (isJson(c)) return c.json({ ok: true, booking: booked });
+        const osHtml = await renderPublicBookingPage(slug, { bookedTime: booked.humanTime });
+        return osHtml ? sendHtml(c, osHtml) : c.text('Booked.', 200);
+      } catch (e: any) {
+        if (isJson(c)) return c.json({ ok: false, error: e?.message || 'Booking failed' }, 400);
+        const osHtml = await renderPublicBookingPage(slug, { error: e?.message || 'Could not complete booking.' });
+        return osHtml ? sendHtml(c, osHtml, 400) : c.text('Check your details.', 400);
+      }
+    }
     const email=cleanEmail(fields.email);
     if(!email)return c.text('Check your email address.',400);
     const booked=await bookCall(c.req.param('slug')??'',Number(fields.slot),email);
@@ -777,6 +807,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.post('/webhooks/cal',calWebhook);
   app.post('/webhooks/calcom',calWebhook);
   app.post('/webhooks/instantly', guard(instantlyWebhook));
+  app.route('/', createCompanyOsPublicRoutes());
 
   // Used when this app is served on its own (`pivot public`).
   app.notFound((c) => {

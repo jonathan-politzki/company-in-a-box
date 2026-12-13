@@ -7,6 +7,7 @@ import { bookingDraft, review } from './review';
 import { explorationList, explorationSchema, loadProposals, queueExploration } from './explorations';
 import { companies, launchCompanies, launchSchema, publish, publishSchema } from './companies';
 import { companyPage, expired } from './company-runtime';
+import { createAuthRoutes, createCompanyOsApi } from './os/router';
 import { studyEvidence, studyModeLive, type SpendPayload } from './studies';
 import { jeanConfigProblem } from './tools/jean';
 import { generateJson } from './llm';
@@ -2327,6 +2328,9 @@ function createApi(): Hono<Env> {
     return c.json(done);
   });
 
+  // ----- CompanyOS: drag-and-drop Mini-Company Studio, Architect, Population Funnel, Swipe Deck & MCP
+  api.route('/os', createCompanyOsApi());
+
   // Unknown API paths end here rather than falling through to the public routes or the UI.
   api.all('*', (c) => c.json({ error: 'Not found' }, 404));
   return api;
@@ -2357,6 +2361,8 @@ export function createApp(opts: { mode?: 'api' | 'serve' } = {}): Hono {
     return c.text(await metricsText(), 200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
   });
 
+  // /api/auth (sign-up, sign-in, Google OAuth, session lookup) before the /api auth wall.
+  app.route('/api/auth', createAuthRoutes());
   // /api first, so nothing mounted later can answer for it.
   app.route('/api', createApi());
   app.get('/review',c=>c.redirect('/#/review'));

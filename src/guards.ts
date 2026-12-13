@@ -2,7 +2,6 @@
 // Nothing here calls the network. Outreach runs them when it drafts; send runs every one again on every
 // message just before it sends. The daily cap is a reservation (reserveSendSlots): a slot is a row in the
 // effects ledger, taken under a database lock, so no number of workers can pass the cap between them.
-// Ported from the owner's engine (platform/marketing/outbound/guards.mjs, platform/core/engine/sending.mjs).
 
 import { config, type SendMode, type SharedSender } from './config';
 import { all, count, insertIfAbsent, isSuppressed, newId, one, run, tx } from './db';

@@ -6,8 +6,7 @@ How to run Pivot for real. `docs/ARCHITECTURE.md` says how it is built;
 Nothing in this document has been run against a cloud account. The image, the
 compose file, the migration, the backup and the restore were run on a
 developer machine; the cloud steps are written from the tools' documentation
-and from how the owner's other engine is hosted
-(`platform/core/deploy/HOSTING.md`). Read each command before running it.
+and from standard single-VM Docker + Caddy deployments. Read each command before running it.
 
 ## The processes
 

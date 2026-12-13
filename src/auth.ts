@@ -17,18 +17,23 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Context } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { all, insert, insertIfAbsent, newId, now, one, run } from './db';
 
 export const DEFAULT_WORKSPACE = 'ws_default';
+export const SESSION_COOKIE = 'pivot_session';
 
 export interface Principal {
   workspaceId: string;
-  via: 'loopback' | 'dashboard_token' | 'api_token' | 'viewer';
-  /** A visitor to a public dashboard: may read what is shown to anyone, and change nothing. */
+  via: 'loopback' | 'dashboard_token' | 'api_token' | 'viewer' | 'session';
+  /** A visitor to a public dashboard or a 'viewer' member: may read what is shown, and change nothing. */
   readOnly?: boolean;
   /** May see and change what is shared by every workspace: the queue, circuit breakers, the stop switch, playbooks. */
   operator: boolean;
   tokenId?: string;
+  userId?: string;
+  userEmail?: string;
+  role?: 'owner' | 'admin' | 'member' | 'viewer';
 }
 
 export interface Refusal {
@@ -135,16 +140,55 @@ const NEED_TOKEN = 'A valid token is required.';
 /** PIVOT_PUBLIC_VIEW=1: anyone may read the dashboard without a token. Only together with a dashboard token, so there is an owner. */
 export const publicView = (): boolean => process.env.PIVOT_PUBLIC_VIEW === '1' && !!dashboardToken();
 
+async function findSessionPrincipal(rawToken: string): Promise<Principal | null> {
+  if (!rawToken || !rawToken.startsWith('pvs_') || rawToken.length > 512) return null;
+  const h = hashToken(rawToken);
+  const ses = await one<{
+    id: string;
+    user_id: string;
+    workspace_id: string;
+    token_hash: string;
+    expires_at: string;
+    revoked_at: string | null;
+  }>('SELECT * FROM os_sessions WHERE token_hash = ?', h).catch(() => undefined);
+  if (!ses || ses.revoked_at || ses.expires_at <= now() || !secretsEqual(ses.token_hash, h)) return null;
+  const member = await one<{ role: 'owner' | 'admin' | 'member' | 'viewer'; email: string }>(
+    `SELECT m.role, u.email
+       FROM os_workspace_members m JOIN os_users u ON u.id = m.user_id
+      WHERE m.workspace_id = ? AND m.user_id = ?`,
+    ses.workspace_id,
+    ses.user_id,
+  );
+  if (!member) return null;
+  const isViewer = member.role === 'viewer';
+  return {
+    workspaceId: ses.workspace_id,
+    via: 'session',
+    readOnly: isViewer || undefined,
+    operator: ses.workspace_id === DEFAULT_WORKSPACE && (member.role === 'owner' || member.role === 'admin'),
+    tokenId: ses.id,
+    userId: ses.user_id,
+    userEmail: member.email,
+    role: member.role,
+  };
+}
+
 /** Who is asking, or why they are refused. */
 export async function authenticate(c: Context): Promise<Answer> {
   const header = c.req.header('authorization') ?? '';
-  const given = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim() ?? '';
+  const cookieToken = getCookie(c, SESSION_COOKIE)?.trim() ?? '';
+  const given = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim() || cookieToken;
   const owner = dashboardToken();
   let principal: Principal | null = null;
 
   if (given) {
     if (owner && secretsEqual(given, owner)) {
       principal = { workspaceId: DEFAULT_WORKSPACE, via: 'dashboard_token', operator: true };
+    } else if (given.startsWith('pvs_')) {
+      principal = await findSessionPrincipal(given);
+      if (principal?.readOnly && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+        return refuse(403, 'Your workspace role is view-only.');
+      }
     } else {
       const row = await findToken(given);
       if (row) principal = { workspaceId: row.workspace_id, via: 'api_token', operator: false, tokenId: row.id };

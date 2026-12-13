@@ -13,3 +13,11 @@ companies/
 .vercel/
 .vercel
 .env*
+!.env.example
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.venv/
+.claude/

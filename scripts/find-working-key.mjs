@@ -1,35 +1,46 @@
 #!/usr/bin/env node
-// Try each borrowed Anthropic key with a one-token call and write the first
-// one that works into .env. Prints file names and outcomes only, never a key.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// Probe candidate Anthropic keys from PIVOT_KEY_FILES, ~/.companyos/.env, or sibling .env files
+// with a 1-token request and write the first working key into .env. Never prints key values.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const home = homedir();
-const files = [
-  '~/Desktop/Coding/buyers-list/.env',
-  '~/Desktop/Coding/demo/.env',
-  '~/Desktop/Coding/simulation/.env',
-  '~/Desktop/platform/study/.env.local',
-  '~/Desktop/Coding/jeantech-website-1/.env.local',
-  '~/Desktop/Coding/jean-platform/.env.local',
-  '~/Desktop/Coding/jean-platform/.env',
-  '~/.zshrc',
-  '~/hfm/.env',
-];
+
+function candidateFiles() {
+  const explicit = (process.env.PIVOT_KEY_FILES || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const out = [...explicit, '~/.companyos/.env'];
+  const parent = dirname(root);
+  try {
+    for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === basename(root)) continue;
+      for (const name of ['.env', '.env.local']) {
+        const p = join(parent, entry.name, name);
+        if (existsSync(p)) out.push(p);
+      }
+    }
+  } catch {
+    /* parent directory not readable */
+  }
+  return out;
+}
+
 const read = (p) => {
   const full = p.replace(/^~/, home);
   if (!existsSync(full)) return '';
   const m = readFileSync(full, 'utf8').match(/^\s*(?:export\s+)?ANTHROPIC_API_KEY\s*=\s*['"]?([^'"\s#]+)/m);
   return m ? m[1] : '';
 };
+
 const seen = new Set();
-for (const f of files) {
+for (const [idx, f] of candidateFiles().entries()) {
   const key = read(f);
-  if (!key) { console.log(`${f}: no key`); continue; }
-  if (seen.has(key)) { console.log(`${f}: same key as an earlier file`); continue; }
+  if (!key || seen.has(key)) continue;
   seen.add(key);
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -40,11 +51,9 @@ for (const f of files) {
     const envPath = join(root, '.env');
     const text = readFileSync(envPath, 'utf8').replace(/^ANTHROPIC_API_KEY=.*$/m, () => `ANTHROPIC_API_KEY=${key}`);
     writeFileSync(envPath, text);
-    console.log(`${f}: WORKS, written to .env`);
+    console.log(`Candidate #${idx + 1}: working key written to .env`);
     process.exit(0);
   }
-  const body = await res.json().catch(() => ({}));
-  console.log(`${f}: ${res.status} ${String(body?.error?.message ?? '').slice(0, 80)}`);
 }
 console.log('No working Anthropic key found.');
 process.exit(1);

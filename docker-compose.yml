@@ -110,6 +110,7 @@ services:
       - "127.0.0.1:${PIVOT_API_PORT:-4747}:4747"
     volumes:
       - playbooks:/app/playbooks
+      - companies:/app/companies
     depends_on: *after-migrate
     stop_grace_period: 20s
     deploy:
@@ -148,6 +149,7 @@ services:
       <<: *pivot-env
     volumes:
       - playbooks:/app/playbooks
+      - companies:/app/companies
     depends_on: *after-migrate
     # Longer than the worker's own 30 seconds of grace, so a stage that is
     # nearly done can finish before the container is killed.
@@ -158,6 +160,36 @@ services:
           cpus: "2.0"
           memory: 1g
 
+  # Optional air-gapped local LLM server (`docker compose --profile local-ai up -d`).
+  # Point PIVOT_LLM_PROVIDER=openai_compatible and PIVOT_LLM_BASE_URL=http://ollama:11434/v1.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 8g
+
+  # Optional zero-config Let's Encrypt HTTPS reverse proxy (`docker compose --profile tls up -d`).
+  # Set PIVOT_PUBLIC_DOMAIN=pages.yourdomain.com in .env for instant TLS on any Linux VPS.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${PIVOT_PUBLIC_DOMAIN:-localhost}", "--to", "public:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - public
+
 volumes:
   # The database. Back it up (scripts/backup.sh); losing it loses every test.
   pgdata:
@@ -165,3 +197,8 @@ volumes:
   # workers (which read it). Starts as a copy of the image's playbooks and is
   # NOT replaced by a new image: see "Playbooks in containers" in docs/DEPLOY.md.
   playbooks:
+  # Graduated & exported Open-Source Mini-Companies (`company.yaml` + product code).
+  companies:
+  ollama_models:
+  caddy_data:
+  caddy_config:

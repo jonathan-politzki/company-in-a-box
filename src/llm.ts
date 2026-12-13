@@ -10,6 +10,7 @@ import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import { config } from './config';
+import { callCompatibleModel, detectVendor } from './model-gateway';
 import { currentPlaybook } from './playbooks';
 import { insert, newId, now } from './db';
 import { CircuitOpenError, breakerOpenUntil, recordFailure, recordSuccess } from './http';
@@ -92,6 +93,18 @@ const PRICES: [prefix: string, price: Price][] = [
   ['claude-sonnet-4', { input: 3, output: 15, cacheRead: 0.3 }],
   ['claude-haiku-5-5', { input: 0.1, output: 0.5, cacheRead: 0.01 }],
   ['claude-haiku-4-5', { input: 1, output: 5, cacheRead: 0.1 }],
+  ['gpt-4.1-mini', { input: 0.4, output: 1.6, cacheRead: 0.1 }],
+  ['gpt-4.1', { input: 2, output: 8, cacheRead: 0.5 }],
+  ['gpt-4o-mini', { input: 0.15, output: 0.6, cacheRead: 0.075 }],
+  ['gpt-4o', { input: 2.5, output: 10, cacheRead: 1.25 }],
+  ['o3-mini', { input: 1.1, output: 4.4, cacheRead: 0.55 }],
+  ['o3', { input: 2, output: 8, cacheRead: 0.5 }],
+  ['gemini-2.5-flash', { input: 0.15, output: 0.6, cacheRead: 0.04 }],
+  ['gemini-2.5-pro', { input: 1.25, output: 10, cacheRead: 0.31 }],
+  ['gemini-', { input: 0.5, output: 3, cacheRead: 0.1 }],
+  ['ollama:', { input: 0, output: 0, cacheRead: 0 }],
+  ['local:', { input: 0, output: 0, cacheRead: 0 }],
+  ['vllm:', { input: 0, output: 0, cacheRead: 0 }],
 ];
 /** Claude Haiku 5.5's second rate card, for prompts over 100K tokens. */
 const HAIKU_55_LONG: Price = { input: 0.5, output: 2.5, cacheRead: 0.05 };
@@ -129,15 +142,15 @@ const shown = (topics: LearningTopic[], playbooks: string[]) => playbooks.map((p
 
 /** Which global learnings each playbook is shown; one not listed sees all. Checks and role-play get none: they judge only what they are handed. */
 const PLAYBOOK_TOPICS: Record<string, LearningTopic[]> = Object.fromEntries([
-  ...shown(ALL_TOPICS, ['learn']),
-  ...shown([], ['verify-demand', 'triage-demand', 'split-note', 'distill-demand', 'intake', 'prospect-fit', 'panel-interview', 'sender-check', 'reply-triage', 'discovery-triage', 'brain', 'capability-card']),
+  ...shown(ALL_TOPICS, ['learn', 'brain-dump', 'company-architect']),
+  ...shown([], ['verify-demand', 'triage-demand', 'split-note', 'distill-demand', 'intake', 'prospect-fit', 'panel-interview', 'sender-check', 'reply-triage', 'discovery-triage', 'brain', 'capability-card', 'population-triage']),
   ...shown(['market', 'icp', 'process'], ['research', 'research-market-map', 'research-buyers', 'research-changes', 'research-building-blocks']),
   ...shown(['icp', 'market', 'messaging'], ['hypothesize', 'hypothesize-repo']),
-  ...shown(['icp', 'market', 'sourcing'], ['screen']),
+  ...shown(['icp', 'market', 'sourcing'], ['screen', 'population-distill']),
   ...shown(['market', 'icp'], ['memo', 'research-brief', 'research-repo', 'panel-personas']),
   ...shown(['icp', 'sourcing'], ['prospects', 'discovery-segment']),
-  ...shown(['icp', 'messaging'], ['outreach', 'study-design']),
-  ...shown(['page', 'messaging'], ['page']),
+  ...shown(['icp', 'messaging'], ['outreach', 'study-design', 'free-work', 'booking-reply']),
+  ...shown(['page', 'messaging'], ['page', 'mvp-builder']),
   ...shown(['messaging'], ['discovery-outreach']),
   ...shown(['market'], ['discovery-harvest', 'repo-gap']),
 ]);
@@ -280,6 +293,8 @@ interface CallState {
   ctx: CostSink;
   label: string;
   model: string;
+  vendor?: string;
+  baseUrl?: string;
   effort: Effort;
   system: Anthropic.Beta.BetaTextBlockParam[];
   /** sha256 of the system prompt as sent. */
@@ -343,7 +358,10 @@ async function call(state: CallState, params: CreateParams): Promise<Message> {
 
     const started = Date.now();
     try {
-      const message = await getClient().beta.messages.create(params, { timeout: deps.timeoutMs });
+      const useCompatible = !client && detectVendor(state.model, state.vendor, state.baseUrl) !== 'anthropic';
+      const message = useCompatible
+        ? await callCompatibleModel(params, { vendor: state.vendor, baseUrl: state.baseUrl, timeoutMs: deps.timeoutMs })
+        : await getClient().beta.messages.create(params, { timeout: deps.timeoutMs });
       await recordSuccess(LLM_PROVIDER);
       await record(state, message.model || state.model, message.usage, message.stop_reason !== 'refusal', started);
       return message;
@@ -432,6 +450,12 @@ interface CallOptions<T> {
   schema: z.ZodType<T>;
   /** Default 'smart'. */
   model?: ModelTier;
+  /** Optional explicit model name, vendor, or baseUrl override (e.g. per-company Gemini, OpenAI, or local Ollama). */
+  modelOverride?: string;
+  vendorOverride?: string;
+  baseUrlOverride?: string;
+  /** Optional inline system prompt (for custom user-designed CompanyOS agents that are not static playbooks/ files). */
+  systemPromptOverride?: string;
   /** How hard the model works on it. Default 'medium'; use 'high' where a wrong answer is expensive. */
   effort?: Effort;
 }
@@ -441,12 +465,14 @@ async function newState<T>(opts: CallOptions<T>, maxTokens: number): Promise<{ s
   const stage = opts.ctx as Partial<StageContext>;
   const context = log.context();
   const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-  const text = await loadPlaybook(opts.playbook, stage.test?.workspace_id ?? 'ws_default');
+  const text = opts.systemPromptOverride ?? (await loadPlaybook(opts.playbook, stage.test?.workspace_id ?? 'ws_default'));
   const schema = toJsonSchema(opts.schema);
   const state: CallState = {
     ctx: opts.ctx,
     label: opts.playbook,
-    model: opts.model === 'fast' ? config.modelFast : config.modelSmart,
+    model: opts.modelOverride?.trim() || (opts.model === 'fast' ? config.modelFast : config.modelSmart),
+    vendor: opts.vendorOverride,
+    baseUrl: opts.baseUrlOverride,
     effort: opts.effort ?? 'medium',
     system: [{ type: 'text', text, cache_control: { type: 'ephemeral' } }],
     hash: playbookHash(text),

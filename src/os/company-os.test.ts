@@ -1,0 +1,775 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { loginWithGoogle, loginWithPassword, registerAccount, resolveSessionToken } from '../accounts';
+import { createApp } from '../server';
+import { publicApp } from '../public';
+import { all, closeDb, one, run } from '../db';
+import { createTest } from '../engine';
+import { detectVendor, resolveTarget, toOpenAiMessages } from '../model-gateway';
+import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from './architect';
+import { createCompanyInvoice, ingestStripeWebhookEvent, verifyStripeWebhookSignature } from './billing';
+import { bookCompanyCall, getAvailableBookingSlots } from './booking-engine';
+import { buildCompanyProductArtifact } from './builder';
+import {
+  addCanvasBlock,
+  buildCompanyAgentFacts,
+  connectCanvasNodes,
+  ensureMiniCompany,
+  getMiniCompanyGraph,
+  moveCanvasNode,
+} from './catalog';
+import { buildFreeWorkBrief } from './free-work';
+import { exportOpenSourceCompanyRepo, forkOpenSourceCompany, listExampleCompanyTemplates } from './genome';
+import {
+  checkBreadcrumbOpener,
+  chooseOpeningStyle,
+  classifyContactPage,
+  gradeSignalEvidence,
+  isGloballySuppressed,
+} from './gtm';
+import { handleMcpRpc } from './mcp-server';
+import { launchMiniCompanyFromWedge, runPopulationHunt } from './population';
+import { assertSafeOutboundUrl, buildCompanyDnsPlan, configureCompanyConnector, probeExternalMcpConnector, sanitizeRemoteForkSource } from './provisioner';
+import {
+  harvestSignalsToIdeaCandidates,
+  prepareIncorporationPacket,
+  provisionCloudflareDnsRecords,
+  provisionGitHubCompanyRepository,
+  provisionStripeConnectAccount,
+  provisionStripePaymentLink,
+} from './stack-apis';
+import {
+  buildExecutiveDigest,
+  decideSwipeCard,
+  getUnifiedSwipeDeck,
+  signMobileSwipeToken,
+  verifyMobileSwipeToken,
+} from './swipe-and-digest';
+
+after(async () => {
+  await closeDb();
+});
+
+test('1. Accounts, password/Google sign-in, workspace roles, and HTTP auth work end-to-end', async () => {
+  const reg = await registerAccount({
+    email: 'Founder@Studio.example',
+    password: 'super-secure-password-123',
+    name: 'Alex',
+    workspaceName: 'Venture Studio',
+  });
+  assert.ok(reg.token.startsWith('pvs_'));
+  assert.equal(reg.session.user.email, 'founder@studio.example');
+  assert.equal(reg.session.role, 'owner');
+
+  const relogin = await loginWithPassword({ email: 'founder@studio.example', password: 'super-secure-password-123' });
+  assert.equal(relogin.session.workspaceId, reg.session.workspaceId);
+  await assert.rejects(() => loginWithPassword({ email: 'founder@studio.example', password: 'wrong-pass' }), /Invalid email or password/);
+
+  const googleLogin = await loginWithGoogle('fake-id-token', async () => ({
+    sub: 'google_sub_12345',
+    email: 'founder@studio.example',
+    name: 'Alex P',
+    picture: null,
+  }));
+  assert.equal(googleLogin.session.user.id, reg.session.user.id);
+
+  const resolved = await resolveSessionToken(reg.token);
+  assert.ok(resolved);
+  assert.equal(resolved.workspaceId, reg.session.workspaceId);
+
+  const app = createApp();
+  const meRes = await app.request('http://127.0.0.1:4747/api/auth/me', {
+    headers: { authorization: `Bearer ${reg.token}` },
+  });
+  assert.equal(meRes.status, 200);
+  const meBody = (await meRes.json()) as any;
+  assert.equal(meBody.session.user.email, 'founder@studio.example');
+});
+
+test('2. Multi-model gateway detects Anthropic, OpenAI, Gemini, and local Ollama cleanly', () => {
+  assert.equal(detectVendor('claude-opus-5-5'), 'anthropic');
+  assert.equal(detectVendor('gpt-4.1'), 'openai');
+  assert.equal(detectVendor('gemini-2.5-pro'), 'gemini');
+  assert.equal(detectVendor('ollama:qwen2.5-coder:32b'), 'openai_compatible');
+  assert.equal(detectVendor('llama3.3', undefined, 'http://127.0.0.1:11434/v1'), 'openai_compatible');
+
+  const translated = toOpenAiMessages(
+    [{ type: 'text', text: 'You are Chief of Staff.' }],
+    [
+      { role: 'user', content: 'Check pipeline' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Checking...' },
+          { type: 'tool_use', id: 'tu_1', name: 'list_calls', input: { days: 7 } },
+        ] as any,
+      },
+      {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: '{"calls":3}' }] as any,
+      },
+    ],
+  );
+  assert.equal(translated[0]?.role, 'system');
+  assert.equal(translated[2]?.role, 'assistant');
+  assert.equal(translated[3]?.role, 'tool');
+});
+
+test('3. Mini-Company Drag-and-Drop Canvas mutations sync runtime reporting lines & NANDA AgentFacts', async () => {
+  const t = await createTest('Autonomous dispatch & quoting coordinator for multi-location HVAC contractors', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'DispatchBox AI', buildMode: 'interactive_demo' });
+
+  const { node: added } = await addCanvasBlock(t.id, { kind: 'agent', subtype: 'content_creator', posX: 480, posY: 440, label: 'Instagram & X Growth Agent' });
+  assert.equal(added.kind, 'agent');
+
+  await moveCanvasNode(t.id, added.id, 515, 455);
+  const graph1 = await getMiniCompanyGraph(t.id);
+  const movedNode = graph1.canvas.nodes.find((n) => n.id === added.id);
+  assert.equal(movedNode?.pos_x, 515);
+  assert.equal(movedNode?.pos_y, 455);
+
+  const cosAgent = graph1.agents.find((a) => a.department === 'executive')!;
+  const cosNode = graph1.canvas.nodes.find((n) => n.ref_id === cosAgent.id)!;
+  const senseNode = graph1.canvas.nodes.find((n) => n.kind === 'sense')!;
+
+  await connectCanvasNodes(t.id, cosNode.id, added.id, 'reports_to');
+  await connectCanvasNodes(t.id, senseNode.id, added.id, 'signal');
+
+  const graph2 = await getMiniCompanyGraph(t.id);
+  const newAgent = graph2.agents.find((a) => a.id === added.ref_id)!;
+  assert.equal(newAgent.reports_to_id, cosAgent.id);
+  assert.ok(JSON.parse(newAgent.subscribe_signals_json).includes(senseNode.subtype));
+
+  const facts = await buildCompanyAgentFacts(t.id);
+  assert.ok(facts);
+  assert.equal(facts.protocol, 'nanda-agentfacts/1.0');
+
+  const pubRes = await publicApp.request(`http://127.0.0.1:4748/c/${t.slug}/agent-facts.json`);
+  assert.equal(pubRes.status, 200);
+  const pubJson = (await pubRes.json()) as any;
+  assert.equal(pubJson.name, 'DispatchBox AI');
+});
+
+test('4. Sloppy Brain-Dump Decomposer, Talk-to-Architect, and Budget-Enforced Agent Execution', async () => {
+  const dump = await decomposeBrainDump(
+    'ws_default',
+    'Long messy founder brain dump: first I want an AI rebuild studio for legacy logistics companies, second I want an automated speed-to-lead intake concierge for Chicago dental groups.',
+    {
+      maxCompanies: 2,
+      deskOnly: true,
+      generateJson: (async () => ({
+        summary: 'Extracted 2 focused Mini-Companies.',
+        companies: [
+          {
+            displayName: 'FreightRebuild OS',
+            tagline: 'Replace manual carrier check-calls and POD reconciliation with an agent team.',
+            idea: 'Autonomous back-office rebuild for 20-to-200 seat freight brokerages drowning in check-calls and invoice matching.',
+            northStar: 'Book 5 architecture calls per week with freight brokerage COOs.',
+            styleGuide: 'Crisp logistics terminology, <=55 words, zero AI buzzwords.',
+            buildMode: 'interactive_demo' as const,
+            targetCalls: 5,
+            days: 7,
+            customAgents: [
+              {
+                slug: 'pod-auditor',
+                name: 'Freight Ops Teardown Agent',
+                title: 'Logistics Analyst',
+                department: 'research' as const,
+                reportsToSlug: 'chief-of-staff',
+                roleSummary: 'Audits public carrier portals and TMS job postings.',
+                instructions: 'Find brokerages hiring >=2 carrier sales/tracking coordinators.',
+                subscribeSignals: ['web_search'],
+                produceActions: ['free_work_brief'],
+                connectors: ['web_search'],
+                budgetUsd: 2.5,
+                autonomy: 'approval_required' as const,
+              },
+            ],
+          },
+        ],
+      })) as any,
+    },
+  );
+  assert.equal(dump.companies.length, 1);
+  const cid = dump.companies[0]!.testId;
+
+  await architectMiniCompany(cid, 'Switch model provider to gemini and add a LinkedIn thought-leadership agent', {
+    generateJson: (async () => ({
+      rationale: 'Updated model runner to Gemini and added LinkedIn agent.',
+      displayName: null,
+      tagline: null,
+      northStar: null,
+      styleGuide: null,
+      modelProvider: 'gemini',
+      modelSmart: 'gemini-2.5-pro',
+      buildMode: null,
+      autonomyMode: null,
+      upsertAgents: [
+        {
+          slug: 'linkedin-publisher',
+          name: 'LinkedIn Freight Publisher',
+          title: 'Content Lead',
+          department: 'marketing',
+          reportsToSlug: 'chief-of-staff',
+          roleSummary: 'Drafts data-backed freight margin breakdowns.',
+          instructions: 'Publish 3 teardown posts/week.',
+          subscribeSignals: ['grade_a_signal'],
+          produceActions: ['social_post'],
+          connectors: ['linkedin'],
+          budgetUsd: 1.5,
+          autonomy: 'approval_required',
+        },
+      ],
+      disableAgentSlugs: [],
+      addConnectors: [{ provider: 'linkedin', label: 'Company LinkedIn', accountHandle: '@freightrebuild' }],
+    })) as any,
+  });
+
+  const graph = await getMiniCompanyGraph(cid);
+  assert.equal(graph.blueprint.model_provider, 'gemini');
+  assert.ok(graph.agents.some((a) => a.slug === 'linkedin-publisher'));
+
+  // Run the new agent and verify it queues a swipe card
+  const execRes = await executeCompanyAgent(cid, 'linkedin-publisher', {
+    directive: 'Draft one teardown post on carrier check-call automation',
+    generateJson: (async () => ({
+      summary: 'Drafted 1 LinkedIn post and 1 internal note.',
+      memoryLearned: 'Freight COOs care about detention recovery and check-call labor.',
+      actions: [
+        {
+          kind: 'social_post',
+          channel: 'linkedin',
+          recipient: '@freightrebuild',
+          title: 'Why 40% of brokerage headcount still chases check-calls',
+          body: 'We audited 30 mid-market brokerages this week. Here is the 3-handoff bottleneck...',
+          why: 'Drives inbound COO curiosity.',
+          evidenceUrl: 'https://example.com/freight-study',
+        },
+      ],
+    })) as any,
+  });
+  assert.equal(execRes.queuedSwipeIds.length, 1);
+
+  // Exhaust budget and verify hard budget cap refuses execution
+  await run("UPDATE company_agents SET spent_usd = budget_usd WHERE test_id = ? AND slug = 'linkedin-publisher'", cid);
+  await assert.rejects(() => executeCompanyAgent(cid, 'linkedin-publisher'), /budget limit/i);
+});
+
+test('5. Population-Backwards Needle Funnel strips hallucinated URLs and launches Grade-A Mini-Companies', async () => {
+  const hunt = await runPopulationHunt(
+    'ws_default',
+    {
+      populationQuery: 'Chicago multi-location commercial HVAC contractors',
+      geography: 'Chicago, IL',
+      entities: [
+        { name: 'WindyCity Mechanical', domain: 'windycitymech.example.com', contactEmail: 'ops@windycitymech.example.com' },
+        { name: 'Lakefront Controls', domain: 'lakefront.example.com' },
+      ],
+    },
+    {
+      exaApiKey: 'fake-exa-key',
+      exa: {
+        search: async (q: string) => ({
+          costUsd: 0.005,
+          results: q.includes('WindyCity')
+            ? [{ url: 'https://windycitymech.example.com/careers/dispatcher', title: 'Dispatcher Opening', text: 'Hiring manual after-hours dispatchers for commercial HVAC queue' }]
+            : [{ url: 'https://lakefront.example.com/about', title: 'About Lakefront', text: 'Commercial HVAC contractor serving Chicago since 1998' }],
+        }),
+      } as any,
+      generateJson: (async (opts: any) => {
+        if (opts.playbook === 'population-triage') {
+          return {
+            entities: [
+              {
+                name: 'WindyCity Mechanical',
+                domain: 'windycitymech.example.com',
+                category: 'Commercial HVAC',
+                location: 'Chicago, IL',
+                triageHypothesis: 'Hiring multiple manual phone dispatchers',
+                searchQuery: 'WindyCity Mechanical dispatcher careers',
+              },
+              {
+                name: 'Lakefront Controls',
+                domain: 'lakefront.example.com',
+                category: 'Commercial HVAC',
+                location: 'Chicago, IL',
+                triageHypothesis: 'Slow service quote form',
+                searchQuery: 'Lakefront Controls service quote',
+              },
+            ],
+          };
+        }
+        // Stage 3 distill: deliberately return a hallucinated URL for entity 2 to verify code downgrades it!
+        const ents = opts.input.entities_with_web_evidence as { entityId: string; name: string }[];
+        return {
+          verdicts: [
+            {
+              entityId: ents[0]!.entityId,
+              verdict: 'needle_found',
+              needleSummary: 'Actively hiring manual after-hours phone dispatchers on careers page.',
+              sourceUrl: 'https://windycitymech.example.com/careers/dispatcher',
+              sourceTitle: 'Dispatcher Opening',
+              blatancyScore: 88,
+              deliverabilityScore: 92,
+              bespokeHook: 'Saw your open after-hours HVAC dispatcher role in Chicago.',
+            },
+            {
+              entityId: ents[1]!.entityId,
+              verdict: 'needle_found',
+              needleSummary: 'Hallucinated claim with unverified URL',
+              sourceUrl: 'https://invented-url-not-in-exa.example.org/fake',
+              sourceTitle: 'Fake',
+              blatancyScore: 95,
+              deliverabilityScore: 95,
+              bespokeHook: 'Fake hook',
+            },
+          ],
+          wedges: [
+            {
+              name: 'Chicago HVAC After-Hours Dispatch AI',
+              tagline: 'Turn missed commercial HVAC emergency calls into dispatched jobs in 60 seconds.',
+              offer: 'AI emergency intake & dispatch coordinator for commercial HVAC fleets.',
+              targetCustomer: 'GMs and Service Directors at Chicago commercial HVAC contractors',
+              whyNow: 'Acute dispatcher shortage across Chicagoland mechanical contractors.',
+              matchingEntityIds: [ents[0]!.entityId],
+              avgBlatancy: 88,
+              avgDeliverability: 92,
+            },
+          ],
+        };
+      }) as any,
+    },
+  );
+
+  assert.equal(hunt.needles_count, 1, 'hallucinated URL must be downgraded out of needle_found');
+  const windy = hunt.entities.find((e: any) => e.name === 'WindyCity Mechanical');
+  const lake = hunt.entities.find((e: any) => e.name === 'Lakefront Controls');
+  assert.equal(windy.verdict, 'needle_found');
+  assert.equal(lake.verdict, 'weak_signals_only');
+  assert.equal(lake.source_url, null);
+
+  const launched = await launchMiniCompanyFromWedge('ws_default', hunt.id, 0, { deskOnly: true });
+  const signals = await all<any>('SELECT * FROM company_signals WHERE test_id = ?', launched.testId);
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].grade, 'A');
+});
+
+test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/book/:slug), and Stripe Billing (/pay/:token)', async () => {
+  const t = await createTest('Automated lease-renewal & maintenance triage for Chicago property managers', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'PropFlow Chicago' });
+
+  const brief = await buildFreeWorkBrief(
+    t.id,
+    {
+      targetOrg: 'Lakeshore Residential',
+      targetPerson: 'Dana Cruz',
+      targetEmail: 'dana@lakeshoreres.example.com',
+      targetDomain: 'lakeshoreres.example.com',
+    },
+    {
+      generateJson: (async () => ({
+        headline: 'Lakeshore Residential: Cutting Maintenance Triage from 14 Hours to 4 Minutes',
+        subheadline: 'Prepared for Dana Cruz · 4-Slide Operational Blueprint',
+        ctaLabel: 'Book 15-Min Walkthrough',
+        slides: [
+          { kicker: '01 · Observation', title: 'Public Portal Audit', summary: 'Observed 3 manual intake steps.', bullets: ['PDF form', 'No SLA'], callout: '48h delay' },
+          { kicker: '02 · Bottleneck', title: 'Coordinator Load', summary: 'High manual triage volume.', bullets: ['Phone tag', 'Vendor dispatch'], callout: null },
+          { kicker: '03 · Architecture', title: 'AI Triage Flow', summary: 'Instant classification & vendor routing.', bullets: ['SMS/Portal intake', 'Auto-schedule'], callout: '7-day pilot' },
+          { kicker: '04 · Pilot Plan', title: 'Zero-IT Rollout', summary: 'Live on 1 building in 48 hours.', bullets: ['No PMS migration', 'Human approval gate'], callout: '15-min call' },
+        ],
+        citedUrls: [],
+      })) as any,
+    },
+  );
+
+  // Viewing the public /briefs/:token route upgrades CRM warmth from 'gifted' -> 'warm'!
+  const crmBefore = await one<{ warmth: string }>('SELECT warmth FROM company_crm_contacts WHERE test_id = ?', t.id);
+  assert.equal(crmBefore?.warmth, 'gifted');
+
+  const briefRes = await publicApp.request(`http://127.0.0.1:4748/briefs/${brief.token}`, {
+    headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15' },
+  });
+  assert.equal(briefRes.status, 200);
+  const html = await briefRes.text();
+  assert.match(html, /Lakeshore Residential/);
+
+  const crmAfter = await one<{ warmth: string }>('SELECT warmth FROM company_crm_contacts WHERE test_id = ?', t.id);
+  assert.equal(crmAfter?.warmth, 'warm');
+
+  // Native self-hosted booking (/book/:slug)
+  const fixedMondayMorning = Date.parse('2027-03-08T14:00:00.000Z');
+  const avail = await getAvailableBookingSlots(t.slug, { nowMs: fixedMondayMorning });
+  assert.ok(avail && avail.slots.length > 0);
+  const chosenSlot = avail.slots[0]!;
+
+  const booked = await bookCompanyCall(t.slug, {
+    startIso: chosenSlot.startIso,
+    name: 'Dana Cruz',
+    email: 'dana@lakeshoreres.example.com',
+    company: 'Lakeshore Residential',
+    notes: 'Read the 4-slide brief, ready to pilot on 400 units.',
+    nowMs: fixedMondayMorning,
+  });
+  assert.ok(booked.bookingId.startsWith('nbk_'));
+
+  // Verify sync into company_calls, CRM 'call_booked', and Above-the-Line alert!
+  const calls = await all<any>('SELECT * FROM company_calls WHERE test_id = ?', t.id);
+  assert.equal(calls.length, 1);
+  const crmBooked = await one<{ warmth: string }>('SELECT warmth FROM company_crm_contacts WHERE test_id = ?', t.id);
+  assert.equal(crmBooked?.warmth, 'call_booked');
+
+  // Double-booking the exact same slot is refused!
+  await assert.rejects(
+    () =>
+      bookCompanyCall(t.slug, {
+        startIso: chosenSlot.startIso,
+        name: 'Another Buyer',
+        email: 'other@buyer.example.com',
+        nowMs: fixedMondayMorning,
+      }),
+    /slot was just taken|outside booking hours/i,
+  );
+
+  // Product MVP builder (/app/:slug) + DNS plan
+  const artifact = await buildCompanyProductArtifact(t.id, {
+    tier: 'interactive_demo',
+    generateJson: (async () => ({
+      productTitle: 'PropFlow Triage Simulator',
+      headline: 'Simulate Automated Maintenance Triage',
+      subheadline: 'Estimate coordinator hours saved across your portfolio.',
+      widgetTitle: 'Portfolio Triage Calculator',
+      widgetDescription: 'Enter units and monthly work orders.',
+      inputs: [
+        { key: 'units', label: 'Managed Units', defaultValue: 500, unit: 'units' },
+        { key: 'tickets', label: 'Monthly Work Orders', defaultValue: 180, unit: 'tickets/mo' },
+        { key: 'mins', label: 'Minutes per Manual Dispatch', defaultValue: 22, unit: 'min' },
+      ],
+      outputUnit: 'coordinator hours saved / month',
+      steps: [
+        { title: 'Tenant Request Arrives', detail: 'Classified by urgency & trade in 4 seconds.' },
+        { title: 'Vendor Slot Confirmed', detail: 'Dispatched with owner spend cap.' },
+      ],
+      sampleChecklist: ['Emergency leak escalation rules', 'Preferred vendor rate cards', 'Morning swipe digest'],
+      ctaLabel: 'Book 15-Min Pilot Setup',
+    })) as any,
+  });
+  const appPageRes = await publicApp.request(`http://127.0.0.1:4748/app/${artifact.slug}`);
+  assert.equal(appPageRes.status, 200);
+  assert.match(await appPageRes.text(), /PropFlow Triage Simulator/);
+
+  const dnsPlan = buildCompanyDnsPlan('PropFlowChicago.com');
+  assert.equal(dnsPlan.length >= 4, true);
+
+  // Billing invoice (/pay/:token) + HMAC Stripe webhook settlement
+  const inv = await createCompanyInvoice(t.id, {
+    title: '7-Day Building Pilot',
+    description: 'Turnkey maintenance triage rollout on 400 units',
+    amountCents: 75_000,
+  });
+  const payRes = await publicApp.request(`http://127.0.0.1:4748/pay/${inv.token}`);
+  assert.equal(payRes.status, 200);
+  assert.match(await payRes.text(), /\$750\.00/);
+
+  const secret = 'whsec_test_secret_company_os';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const eventPayload = JSON.stringify({
+    id: 'evt_1',
+    type: 'checkout.session.completed',
+    data: {
+      object: {
+        id: 'cs_test_1',
+        metadata: { pivot_invoice_id: inv.id, pivot_test_id: t.id },
+        customer_details: { email: 'dana@lakeshoreres.example.com' },
+      },
+    },
+  });
+  const sig = createHmac('sha256', secret).update(`${nowSec}.${eventPayload}`, 'utf8').digest('hex');
+  assert.equal(verifyStripeWebhookSignature(eventPayload, `t=${nowSec},v1=${sig}`, secret, nowSec), true);
+  assert.equal(verifyStripeWebhookSignature(eventPayload, `t=${nowSec},v1=${'0'.repeat(64)}`, secret, nowSec), false);
+
+  const settled = await ingestStripeWebhookEvent(JSON.parse(eventPayload));
+  assert.equal(settled.settled, true);
+  const crmPaid = await one<{ warmth: string; deal_value_cents: number }>('SELECT warmth, deal_value_cents FROM company_crm_contacts WHERE test_id = ?', t.id);
+  assert.equal(crmPaid?.warmth, 'customer');
+  assert.equal(crmPaid?.deal_value_cents, 75_000);
+});
+
+test('7. GTM Guardrails: Intent Grader, 60-Word Zero-Hedge Breadcrumbs, Thompson Sampling & Safe CAPTCHA-Refusing Form Classifier', async () => {
+  assert.equal(
+    gradeSignalEvidence({
+      evidenceQuote: 'We are looking for an automated dispatch system to replace manual spreadsheets.',
+      sourceUrl: 'https://acme.example.com/rfp',
+    }).grade,
+    'A',
+  );
+  assert.equal(
+    gradeSignalEvidence({
+      evidenceQuote: 'Acme is a 40-person HVAC contractor in Chicago.',
+      sourceUrl: null,
+      fitsIcp: true,
+    }).grade,
+    'C',
+  );
+
+  const goodOpener = 'Hi Dana — saw Lakeshore hiring two maintenance coordinators on your careers page. Built a 4-slide triage audit for your 400-unit portfolio: https://example.com/briefs/abc. Worth 15 min Thursday? Reply "no" to opt out.';
+  assert.deepEqual(checkBreadcrumbOpener(goodOpener), []);
+
+  const hedgedOpener = "Hi Dana, hope this finds you well! I don't know if you need our revolutionary AI synergy platform.";
+  const problems = checkBreadcrumbOpener(hedgedOpener);
+  assert.ok(problems.length >= 2, 'must catch hedges, filler, hype, and missing opt-out');
+
+  const style = chooseOpeningStyle({
+    evidence_first: { sent: 10, conversions: 3 },
+    free_work_gift: { sent: 10, conversions: 4 },
+    sharp_question: { sent: 10, conversions: 1 },
+  });
+  assert.ok(['evidence_first', 'free_work_gift', 'sharp_question'].includes(style));
+
+  // Contact form compliance checks
+  assert.equal(
+    classifyContactPage({
+      pageUrl: 'https://smb.example.com/contact',
+      robotsTxt: 'User-agent: *\nDisallow: /contact\n',
+      html: '<form><input name="email"></form>',
+    }).status,
+    'robots_disallowed',
+  );
+  assert.equal(
+    classifyContactPage({
+      pageUrl: 'https://smb.example.com/contact',
+      robotsTxt: 'User-agent: *\nAllow: /\n',
+      html: '<form class="cf-turnstile" data-sitekey="123"><input name="email"></form>',
+    }).status,
+    'captcha_blocked',
+  );
+  const cleanForm = classifyContactPage({
+    pageUrl: 'https://smb.example.com/contact',
+    robotsTxt: 'User-agent: *\nAllow: /\n',
+    html: '<a href="mailto:hello@smb.example.com">Email</a><form><input name="name"><textarea name="message"></textarea></form>',
+  });
+  assert.equal(cleanForm.status, 'usable');
+  assert.equal(cleanForm.mailtoEmail, 'hello@smb.example.com');
+  assert.deepEqual(cleanForm.fields, ['name', 'message']);
+});
+
+test('8. Morning Tinder-Swipe Deck trains taste memory, signed mobile /os/review link is 2-step safe, and MCP JSON-RPC works', async () => {
+  const deckBefore = await getUnifiedSwipeDeck('ws_default');
+  assert.ok(deckBefore.length >= 1);
+  const top = deckBefore[0]!;
+
+  // Swipe left with a skip reason -> writes directly into company_memories!
+  const skipped = await decideSwipeCard('ws_default', top.id, 'skip', {
+    reason: 'Never mention headcount cuts in cold outreach; frame around faster customer SLA.',
+  });
+  assert.equal(skipped.status, 'skipped');
+
+  if (top.testId) {
+    const mems = await all<any>("SELECT * FROM company_memories WHERE test_id = ? AND kind = 'swipe_feedback'", top.testId);
+    assert.ok(mems.some((m) => m.rule_text.includes('faster customer SLA')));
+  }
+
+  // Signed mobile link verification
+  const exp = Date.now() + 60_000;
+  const sig = signMobileSwipeToken('ws_default', exp)!;
+  assert.ok(sig);
+  assert.equal(verifyMobileSwipeToken('ws_default', exp, sig), true);
+  assert.equal(verifyMobileSwipeToken('ws_default', Date.now() - 1000, sig), false);
+
+  const mobilePage = await publicApp.request(`http://127.0.0.1:4748/os/review?ws=ws_default&exp=${exp}&sig=${encodeURIComponent(sig)}`);
+  assert.equal(mobilePage.status, 200);
+  assert.match(await mobilePage.text(), /Morning Swipe Deck/);
+
+  // Digest & MCP server
+  const digest = await buildExecutiveDigest('ws_default');
+  assert.ok(digest.totals.bookedCalls >= 1);
+  assert.ok(digest.totals.revenueUsd >= 750);
+
+  const toolsList = (await handleMcpRpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'ws_default')) as any;
+  assert.ok(toolsList.result.tools.length >= 10);
+
+  const statusCall = (await handleMcpRpc(
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'portfolio_status', arguments: {} } },
+    'ws_default',
+  )) as any;
+  assert.equal(Boolean(statusCall.result.isError), false);
+
+  const readOnlyBlocked = (await handleMcpRpc(
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'create_mini_company', arguments: { idea: 'Blocked write' } } },
+    'ws_default',
+    true,
+  )) as any;
+  assert.equal(readOnlyBlocked.result.isError, true);
+});
+
+test('9. Forkable Open-Source Companies (examples/ + Dockerized zero-PII export + localized fork in review mode)', async () => {
+  const templates = listExampleCompanyTemplates();
+  assert.ok(templates.length >= 3, 'all 3 flagship examples/ templates parse cleanly');
+  const ids = templates.map((t) => t.id);
+  assert.ok(ids.includes('ai-native-rebuild'));
+  assert.ok(ids.includes('chicago-smb-automation'));
+  assert.ok(ids.includes('oss-cloud-commercializer'));
+
+  // Fork chicago-smb-automation localized for Austin, TX
+  const forked = await forkOpenSourceCompany('ws_default', 'chicago-smb-automation', {
+    localize: 'Austin, TX Commercial Plumbing',
+    deskOnly: true,
+  });
+  assert.match(forked.displayName, /Austin, TX/);
+
+  const forkedGraph = await getMiniCompanyGraph(forked.testId);
+  assert.equal(forkedGraph.blueprint.autonomy_mode, 'review', 'forks always reset to safe human-review mode');
+  assert.ok(forkedGraph.agents.length >= 4);
+  assert.ok(forkedGraph.canvas.nodes.length >= 8);
+
+  // Export to temporary directory and verify Docker files + zero PII
+  const tmp = mkdtempSync(join(tmpdir(), 'company-os-export-'));
+  try {
+    const exported = await exportOpenSourceCompanyRepo(forked.testId, { outDir: tmp, overwrite: true });
+    assert.ok(exported.files.includes('company.yaml'));
+    assert.ok(exported.files.includes('gtm-client.yaml'));
+    assert.ok(exported.files.includes('Dockerfile'));
+    assert.ok(exported.files.includes('docker-compose.yml'));
+    assert.ok(exported.files.includes('NORTH_STAR.md'));
+    assert.ok(exported.files.includes('STYLE.md'));
+
+    const yamlText = readFileSync(join(tmp, 'company.yaml'), 'utf8');
+    assert.doesNotMatch(yamlText, /dana@lakeshoreres\.example\.com/);
+    assert.match(readFileSync(join(tmp, 'Dockerfile'), 'utf8'), /FROM node:22-bookworm-slim/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('10. Programmatic Company Stack APIs (Stripe Connect, Payment Links, Atlas/Firstbase Formation Packet, Cloudflare DNS, GitHub Repo) execute idempotently', async () => {
+  const t = await createTest('AI back-office invoice reconciliation for specialty construction subcontractors', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'SubLedger AI' });
+
+  let httpCalls = 0;
+  const fakeHttp = (async (_provider: string, url: string) => {
+    httpCalls++;
+    if (url.endsWith('/v1/accounts')) return { id: 'acct_connect_sub123' };
+    if (url.endsWith('/v1/account_links')) return { url: 'https://connect.stripe.com/setup/e/acct_connect_sub123', expires_at: 1999999999 };
+    if (url.endsWith('/v1/products')) return { id: 'prod_sub123' };
+    if (url.endsWith('/v1/prices')) return { id: 'price_sub123' };
+    if (url.endsWith('/v1/payment_links')) return { id: 'plink_sub123', url: 'https://buy.stripe.com/test_sub123' };
+    if (url.includes('/zones/zone_abc/dns_records')) return { success: true, result: { id: `dns_${httpCalls}` } };
+    if (url.endsWith('/user/repos')) return { full_name: 'founder/subledger-ai', html_url: 'https://github.com/founder/subledger-ai', clone_url: 'https://github.com/founder/subledger-ai.git' };
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as any;
+
+  // 1. Stripe Connect Sub-Account + Idempotent Retry check
+  const connect1 = await provisionStripeConnectAccount(t.id, { country: 'US' }, { stripeKey: 'sk_test_fake', httpRequest: fakeHttp });
+  assert.equal(connect1.accountId, 'acct_connect_sub123');
+  assert.match(connect1.onboardingUrl, /connect\.stripe\.com/);
+  const callsAfterFirst = httpCalls;
+  const connect2 = await provisionStripeConnectAccount(t.id, { country: 'US' }, { stripeKey: 'sk_test_fake', httpRequest: fakeHttp });
+  assert.equal(connect2.accountId, 'acct_connect_sub123');
+  assert.equal(httpCalls, callsAfterFirst, 'effects ledger memoizes completed external calls so retries make zero duplicate HTTP requests');
+
+  // 2. Stripe Product + Price + Payment Link
+  const plink = await provisionStripePaymentLink(
+    t.id,
+    { title: '14-Day Subcontractor Pilot', amountCents: 99_000, stripeAccountId: connect1.accountId },
+    { stripeKey: 'sk_test_fake', httpRequest: fakeHttp },
+  );
+  assert.equal(plink.url, 'https://buy.stripe.com/test_sub123');
+
+  // 3. Delaware C-Corp Formation Packet + Stripe Atlas Computer-Use Trajectory
+  const packet = await prepareIncorporationPacket(t.id, { provider: 'stripe_atlas', structure: 'delaware_c_corp' });
+  assert.equal(packet.proposedLegalNames[0], 'SubLedger AI, Inc.');
+  assert.equal(packet.computerUseTrajectory.hardStopGate, 'officer_kyc_identity_and_signature');
+  const taskRow = await one<any>('SELECT * FROM operator_tasks WHERE id = ?', packet.operatorTaskId);
+  assert.equal(taskRow?.kind, 'account_setup');
+  assert.equal(taskRow?.target_url, 'https://dashboard.stripe.com/atlas');
+
+  // 4. Cloudflare DNS Automation
+  const dns = await provisionCloudflareDnsRecords(
+    t.id,
+    { domain: 'subledgerai.com', zoneId: 'zone_abc' },
+    { cloudflareToken: 'cf_test_fake', httpRequest: fakeHttp },
+  );
+  assert.equal(dns.recordsCreated.length, 4);
+
+  // 5. GitHub Repository Provisioner
+  const tmp = mkdtempSync(join(tmpdir(), 'company-os-gh-'));
+  try {
+    const gh = await provisionGitHubCompanyRepository(
+      t.id,
+      { repoName: 'subledger-ai', exportDir: tmp },
+      { githubToken: 'ghp_test_fake', httpRequest: fakeHttp },
+    );
+    assert.equal(gh.repoFullName, 'founder/subledger-ai');
+    assert.ok(gh.exportedFiles.includes('gtm-client.yaml'));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('11. Security Boundaries (SSRF, Credential Isolation, Path Sandboxing) & Demand-Signal / Suppression Bridges', async () => {
+  // SSRF blocks AWS/GCP metadata & wildcard addresses
+  assert.throws(() => assertSafeOutboundUrl('http://169.254.169.254/latest/meta-data/'), /metadata|link-local/i);
+  assert.throws(() => assertSafeOutboundUrl('http://metadata.google.internal/computeMetadata/v1/'), /metadata/i);
+  assert.throws(() => assertSafeOutboundUrl('file:///etc/passwd'), /http/i);
+
+  // Custom OpenAI-compatible base URL never receives server OPENAI_API_KEY
+  const prevOpenAi = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'sk-openai-secret-do-not-leak';
+  try {
+    const compatTarget = resolveTarget('qwen2.5-coder', { vendor: 'openai_compatible', baseUrl: 'https://custom-vllm.example.org/v1' });
+    assert.notEqual(compatTarget.apiKey, 'sk-openai-secret-do-not-leak');
+    assert.throws(() => resolveTarget('llama3', { vendor: 'openai_compatible', baseUrl: 'http://169.254.169.254/v1' }), /metadata/i);
+  } finally {
+    if (prevOpenAi === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = prevOpenAi;
+  }
+
+  // Remote fork source path-traversal guard
+  assert.throws(() => sanitizeRemoteForkSource('../../etc/passwd'), /template slug/i);
+  assert.throws(() => sanitizeRemoteForkSource('/var/private/secret/company.yaml'), /template slug/i);
+  assert.equal(sanitizeRemoteForkSource('chicago-smb-automation'), 'chicago-smb-automation');
+
+  // External MCP connector cannot exfiltrate non-MCP_BEARER_* secrets (e.g. ANTHROPIC_API_KEY)
+  const mcpCompany = await createTest('MCP credential isolation check company', { deskOnly: true });
+  await ensureMiniCompany(mcpCompany.id);
+  const mcpCon = await configureCompanyConnector(mcpCompany.id, {
+    provider: 'mcp_server',
+    label: 'Custom MCP',
+    mcpUrl: 'https://mcp.partner.example/rpc',
+    secretRef: 'ANTHROPIC_API_KEY',
+  });
+  assert.notEqual(mcpCon.secret_ref, 'ANTHROPIC_API_KEY');
+  const probed = await probeExternalMcpConnector(mcpCompany.id, mcpCon.id, async () => ({
+    result: { tools: [{ name: 'ping_crm', description: 'Check CRM' }] },
+  }));
+  assert.equal(probed.tools.length, 1);
+
+  // Public Buy signals -> idea_candidates
+  const harvested = await harvestSignalsToIdeaCandidates('ws_default', [
+    {
+      title: 'Automated COA Verification for Food Distributors',
+      problem: 'QA teams manually check supplier Certificate of Analysis PDFs against spec sheets on every truckload.',
+      buyerWho: 'VP Quality & Operations at mid-market food distributors',
+      suggestedOffer: 'Email/EDI intake agent that validates supplier COAs in 10 seconds before dock receiving.',
+      sourceUrl: 'https://example.com/rfp/food-coa-automation',
+      quote: 'Looking for software to automate Certificate of Analysis PDF checks at receiving.',
+    },
+  ]);
+  assert.equal(harvested.createdIds.length, 1);
+
+  // External suppression list check
+  const tmp = mkdtempSync(join(tmpdir(), 'company-os-shield-'));
+  try {
+    const shieldFile = join(tmp, 'suppress.json');
+    writeFileSync(shieldFile, JSON.stringify(['warm-friend@existingpartner.example.com']));
+    const blocked = await isGloballySuppressed('Warm-Friend@ExistingPartner.example.com', 'ws_default', { extraPaths: [shieldFile] });
+    assert.equal(blocked.suppressed, true);
+    const allowed = await isGloballySuppressed('new-prospect@cleancompany.example.com', 'ws_default', { extraPaths: [shieldFile] });
+    assert.equal(allowed.suppressed, false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

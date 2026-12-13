@@ -4,6 +4,11 @@
 
 import { companyYaml, readPlan, planSchema } from './company-plan';
 import { launchCompanies } from './companies';
+import { decomposeBrainDump } from './os/architect';
+import { exportOpenSourceCompanyRepo, forkOpenSourceCompany, listExampleCompanyTemplates } from './os/genome';
+import { serveMcpStdio } from './os/mcp-server';
+import { launchMiniCompanyFromWedge, runPopulationHunt } from './os/population';
+import { buildExecutiveDigest } from './os/swipe-and-digest';
 import { studyModeLive } from './studies';
 import { generateJson } from './llm';
 import { memoNow, QUESTIONS, recommendationName } from './memo';
@@ -129,7 +134,17 @@ Access
   pivot token list
   pivot token revoke <token-id>
 
-Processes
+Processes & CompanyOS
+  pivot company templates                   list built-in forkable open-source company templates
+  pivot company export <test> [--out dir]   export a Mini-Company as a forkable, Dockerized Git repo (company.yaml)
+  pivot company fork <path-or-template> [--localize city] [--budget N] [--desk]
+                                            fork an Open-Source Company into a live Mini-Company
+  pivot company dump "<brain dump>" [--max N]
+                                            decompose a messy note/transcript into 1..10 Mini-Companies
+  pivot population "<who>" [--geo city] [--max N] [--launch]
+                                            run the Population-Backwards ("Follow the Money") needle funnel
+  pivot digest                              print the 08:45 Above-the-Line daily executive digest
+  pivot mcp                                 run the CompanyOS MCP server over stdio (Claude Desktop / Cursor)
   pivot fork <company.yaml> [--localize city] [--budget N]    start a fresh desk check from a local plan
   pivot publish <test> --out <folder>       stage a local company.yaml for review (no upload)
   pivot serve                               API, dashboard, public edge and a worker in one process (local use)
@@ -144,7 +159,7 @@ Processes
 export class UsageError extends Error {}
 
 /** Flags that never take a value. */
-const BOOLEAN_FLAGS = new Set(['uncertain', 'needs', 'takeoff', 'all', 'help', 'desk', 'license-reviewed']);
+const BOOLEAN_FLAGS = new Set(['uncertain', 'needs', 'takeoff', 'all', 'help', 'desk', 'license-reviewed', 'launch']);
 
 /** Splits argv into positionals and --flags. A flag takes the next word as its value, unless it is a yes/no flag. */
 export function parseArgs(argv: string[]): { args: string[]; flags: Record<string, string> } {
@@ -1080,6 +1095,75 @@ async function command(name: string, args: string[], flags: Record<string, strin
       out(`Sent today ${s.sends.today} of ${s.sends.cap}.  Spend today ${money(s.spend.todayUsd)}, in total ${money(s.spend.totalUsd)}.  Model calls ${s.llm.calls} (${money(s.llm.costUsd)}).`);
       if (s.queue) out(`Queue: ${s.queue.queued} waiting (${s.queue.due} due), ${s.queue.running} running, ${s.queue.dead} dead.`);
       out(`Outside actions with an unknown outcome: ${s.uncertain.length}.  Open circuit breakers: ${s.breakers?.filter((b) => b.open).length ?? 0}.`);
+    },
+
+    digest: async () => {
+      const d = await buildExecutiveDigest(who.workspaceId);
+      out(d.markdown);
+    },
+
+    mcp: async () => {
+      await serveMcpStdio(who.workspaceId);
+    },
+
+    population: async () => {
+      const query = args.join(' ').trim();
+      if (!query) throw new UsageError('Usage:  pivot population "<population to study>" [--geo "Chicago, IL"] [--max 10] [--launch]');
+      const hunt = await runPopulationHunt(who.workspaceId, {
+        populationQuery: query,
+        geography: flags.geo,
+        maxEntities: flags.max ? Number(flags.max) : undefined,
+      });
+      out(`Population hunt "${hunt.name}" finished: ${hunt.needles_count} verified needles across ${hunt.entity_count} entities.`);
+      for (const [i, w] of hunt.wedges.entries()) {
+        out(`  ${i + 1}. ${w.name} (blatancy ${w.blatancyAvg}, deliverability ${w.deliverabilityAvg}): ${w.tagline}`);
+      }
+      if (flags.launch && hunt.wedges.length > 0) {
+        const launched = await launchMiniCompanyFromWedge(who.workspaceId, hunt.id, 0);
+        out(`Launched Mini-Company "${launched.wedgeName}" (${launched.slug}) with ${launched.seededNeedles} Grade-A signals.`);
+      }
+    },
+
+    company: async () => {
+      const [sub, ...subArgs] = args;
+      if (sub === 'templates' || !sub) {
+        const list = listExampleCompanyTemplates();
+        if (!list.length) return out('No open-source company templates found in examples/.');
+        for (const t of list) out(`  ${t.id.padEnd(28)} ${t.displayName} — ${t.tagline} (${t.agentsCount} agents)`);
+        return;
+      }
+      if (sub === 'export') {
+        if (!subArgs[0]) throw new UsageError('Usage:  pivot company export <test-id-or-slug> [--out <folder>]');
+        const t = await findTest(who.workspaceId, subArgs[0]);
+        if (!t) throw new UsageError(`No company ${subArgs[0]}`);
+        const exp = await exportOpenSourceCompanyRepo(t.id, { outDir: flags.out ? resolve(flags.out) : undefined, overwrite: true });
+        out(`Exported forkable Open-Source Company "${exp.genome.displayName}" to ${exp.dir} (${exp.files.length} files, Docker-ready).`);
+        return;
+      }
+      if (sub === 'fork') {
+        if (!subArgs[0]) throw new UsageError('Usage:  pivot company fork <template-or-path> [--localize "City/Niche"] [--budget N] [--desk]');
+        const forked = await forkOpenSourceCompany(who.workspaceId, subArgs[0], {
+          localize: flags.localize,
+          displayName: flags.name,
+          budgetUsd: flags.budget ? Number(flags.budget) : undefined,
+          deskOnly: flags.desk ? true : undefined,
+        });
+        out(`Forked "${forked.displayName}" (${forked.slug}) from ${forked.forkedFrom}.`);
+        return;
+      }
+      if (sub === 'dump') {
+        const raw = subArgs.join(' ').trim();
+        if (!raw) throw new UsageError('Usage:  pivot company dump "<raw brain dump>" [--max 5]');
+        const res = await decomposeBrainDump(who.workspaceId, raw, {
+          maxCompanies: flags.max ? Number(flags.max) : undefined,
+          budgetUsdEach: flags.budget ? Number(flags.budget) : undefined,
+          deskOnly: true,
+        });
+        out(res.summary);
+        for (const c of res.companies) out(`  - ${c.displayName} (${c.slug}, ${c.buildMode}): ${c.tagline}`);
+        return;
+      }
+      throw new UsageError('Usage:  pivot company templates | export <test> | fork <source> | dump "<note>"');
     },
   };
 

@@ -1,157 +1,219 @@
-# Pivot
+# CompanyOS (`Pivot`) — An Open-Source Company-in-a-Box
 
-Pivot is an autonomous market tester. You drop in business ideas, one or a thousand. For each one it researches the space, writes a hypothesis with a kill criterion, and scores it from the desk. The best-scoring ideas are taken to market: a landing page, real prospects, several outreach pitches. Nothing is emailed until a person approves the batch. Pivot then reads replies, clicks and sign-ups, and keeps, sharpens, pivots or kills the hypothesis. A test whose real responses cross the bar has **taken off**, and that is what you are told about.
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 
-An idea of your own is one of four ways in. A **desk check** stops after research, a hypothesis, a synthetic panel and a score: it costs cents, sends nothing, and gives you a report to read. A **discovery** test starts with no idea: it asks a kind of person what their problems are, and what they name comes back as ideas. And an **open-source project** people already use can be taken to market as its own company. All four are in [docs/PATHS.md](docs/PATHS.md).
+CompanyOS is a self-hosted runtime for designing, testing, forking, and operating autonomous **Mini-Companies**.
 
-Why it exists is in [VISION.md](VISION.md). How it is built is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Running it in production is in [docs/RUNBOOK.md](docs/RUNBOOK.md).
+Give it an unstructured founder brain dump, a target population to work backwards from, an under-sold permissive open-source repository, or a `company.yaml` manifest. It stands up an isolated Mini-Company with its own `NORTH_STAR.md`, voice rules (`STYLE.md`), budgeted agent org chart, interactive product prototype (`/app/:slug`), cited 4-slide executive brief (`/briefs/:token`), timezone-exact calendar booking engine (`/book/:slug`), Stripe checkout (`/pay/:token`), and human-gated outreach.
 
-## Quick start (one machine, nothing to install but Node)
+The design goal is operational leverage without losing taste or control: **running 10 companies in parallel should take 5 minutes each morning from a phone.**
 
-Needs Node 22.5 or newer.
+---
+
+## Install in Two Commands (`pip` or Docker)
+
+The Python package (`company-in-a-box`, pure Python 3.9+ stdlib, zero Python dependencies) bootstraps the entire stack automatically—installing a SHA-256-verified portable Node 22 LTS runtime into `~/.companyos/runtime` if your machine does not have Node >= 22.5, configuring `.env` (or detecting local **Ollama** for \$0 local inference), running SQL migrations on embedded Postgres, building the web UI, and starting the server:
 
 ```sh
-npm install
-npm --prefix web install   # the dashboard's own dependencies
-npm run keys               # fills the API keys in .env from your other repos (or copy .env.example to .env)
-npm run web:build          # builds the dashboard into web/dist
-npm run serve              # everything in one process
+pip install .
+companyos up
 ```
 
-Open http://127.0.0.1:4747.
+Or run anywhere as a container stack:
 
-With no `DATABASE_URL`, Pivot uses an embedded Postgres stored under `data/`. It is the same SQL as a real server, but only one process can open it. So while `npm run serve` is running, use the dashboard; a second `pivot` command will tell you the database is held rather than open it. To run commands and processes side by side, use Postgres (next section).
+```sh
+cp .env.example .env
+docker compose up -d --build
+# With local air-gapped Ollama:  docker compose --profile local-ai up -d --build
+# With automatic Caddy HTTPS:    PUBLIC_DOMAIN=box.example.com docker compose --profile tls up -d --build
+```
 
-`serve` refuses to start if its configuration is wrong (a worker needs `ANTHROPIC_API_KEY`, for example) and says which variable to fix.
+Open **`http://127.0.0.1:4747/#/studio`**.
 
-## The processes
+---
 
-Pivot is three kinds of process sharing one Postgres database. Nothing else is shared, so you can run as many of each as you need.
+## Architecture: `0 -> 1` Venture Search + `1 -> N` Autonomous Company Runtime
 
-| Command | What it is | Listens on |
+Most "AI company" demos fail for predictable systems reasons: they confuse LLM sycophancy with buyer demand, blast static job-title lists from a shared domain, retry non-idempotent API calls after a crash, and stop at generating a landing page.
+
+CompanyOS combines two tightly coupled engines over a single PostgreSQL database (embedded PGlite locally; standard Postgres 16+ with `pgvector` in production):
+
+```text
+  [ENTRY PATHS: 0 -> 1 SEARCH]                 [MINI-COMPANY RUNTIME: 1 -> N EXECUTION]
+  1. Unstructured Brain-Dump Decomposer ─┐
+  2. Population-Backwards Needle Funnel ─┼──► Mini-Company (NORTH_STAR.md + STYLE.md + Budgets)
+  3. Permissive OSS Repo Commercializer ─┤        │
+  4. Public Buy-Signal / RFP Inbox      ─┤        ├─► Senses (Exa, GitHub, Jean Panels, Custom MCPs)
+  5. Forkable `company.yaml` Templates  ─┘        ├─► Intent Grader ("Fit != Intent", URL-verified A/B/C)
+                                                  ├─► Agent Org Chart (`reports_to`, USD caps, BYO webhooks)
+                                                  ├─► Morning Swipe Gate (left-swipe trains taste memory)
+                                                  └─► Hands & Public Surfaces:
+                                                        ├─ /briefs/:token  (4-slide cited "Free Work")
+                                                        ├─ /app/:slug      (interactive MVP prototype)
+                                                        ├─ /book/:slug     (native Calendar / Meet slots)
+                                                        ├─ /pay/:token     (HMAC Stripe Checkout & Connect)
+                                                        └─ Outbound Email / Safe Contact Forms / Social
+```
+
+### Core Systems Invariants
+
+1. **Idempotent Effects Ledger (`src/effects.ts`).** Every state-changing call to the outside world (sending an email, creating a calendar event, provisioning a Stripe Connect sub-account or Payment Link, creating a GitHub repo, writing Cloudflare DNS records) is recorded in `effects` under a deterministic idempotency key *before* execution. If a worker crashes mid-flight on a non-repeatable call (`repeatable: false`), CompanyOS marks the effect **`uncertain`**, halts that company, and surfaces what to verify—never guessing and never double-sending or double-charging.
+2. **Strict Fence Around Synthetic Evidence (`src/studies.ts`).** You can pressure-test offers against synthetic personas and **Jean** digital twins (`JEAN_API_KEY`) for cents before going live, or run recruited human studies. Synthetic responses are labeled synthetic everywhere in the schema and UI and are **mathematically excluded** from `signal_score`, Wilson lower-bound pull metrics, and takeoff verdicts.
+3. **"Fit Is Not Intent" & Preemptive Free Work (`src/os/population.ts`, `src/os/free-work.ts`, `src/os/gtm.ts`).**
+   - In the Population-Backwards funnel, Stage 1 triages candidate bottlenecks cheaply; Stage 2 fetches live public pages via Exa; code strips any model-claimed needle whose URL was not actually fetched.
+   - Cold openers are linted to <= 65 words with zero filler hedges, chosen across opening styles via Beta-Bernoulli Thompson sampling, and paired with a cited 4-slide executive teardown (`/briefs/:token`) whose human view promotes the contact in the CRM Warm Graph (`cold -> gifted -> warm -> call_booked -> customer`).
+   - Contact-form discovery parses `robots.txt` and page Terms first, and immediately marks any reCAPTCHA / hCaptcha / Turnstile page `captcha_blocked`—never attempting to solve or bypass anti-bot challenges.
+4. **Domain Isolation & Cross-Repo Relationship Shield (`src/senders.ts`, `src/os/gtm.ts`).** `PIVOT_SEND_MODE=dry_run` is the default. In live mode, each active company sends from its own warmed mailbox on an isolated domain so one experiment cannot burn another's reputation, while `isGloballySuppressed` checks workspace suppressions, CRM `do_not_contact` flags, and local relationship shields.
+5. **Two-Stage Company Formation (`src/os/stack-apis.ts`).**
+   - **Day 0–7 (Validation, \$0 legal overhead):** Programmatically spin up an isolated **Stripe Connect Express** merchant sub-account (`POST /v1/accounts` + `account_links`) and hosted Payment Link (`POST /v1/products` -> `/v1/prices` -> `/v1/payment_links`) via API.
+   - **Post-Pull (Graduation):** Once booked calls or paid pilots clear the bar, generate a Delaware C-Corp or LLC Formation Packet (cleared legal name options, NAICS, IRS Form SS-4 preview, 83(b) checklist) and queue a structured **Computer-Use browser trajectory** for **Stripe Atlas**, **Firstbase**, or **Clerky** that pre-fills the application and hard-stops at the officer KYC and signature screen, alongside programmatic GitHub repo creation, Porkbun registrar checks, Cloudflare DNS automation, and a standalone Dockerized export.
+
+---
+
+## Run From Your Phone + Claude MCP & Computer Use
+
+CompanyOS is built to be operated in 5 minutes from a phone or driven by an external agent over MCP:
+
+```sh
+# Bind for LAN / Tailscale with token auth & print your phone links
+companyos up --remote --daemon
+companyos mobile
+
+# Auto-register `companyos mcp` in Claude Desktop & Cursor
+companyos mcp-install
+```
+
+- **Installable Mobile PWA (`/#/studio` & `/#/review`) + Signed 2-Step Swipe Link (`/os/review`):** Swipe right to approve; swipe left with a 3-word skip reason (e.g., *"frame around SLA, not headcount"*) that writes directly into `company_memories` so future drafts obey your correction. `GET /os/review` only previews (safe against email/Slack link scanners); `POST` commits the decision.
+- **Above-the-Line Notification Discipline:** Instant alerts fire *only* when a call lands on your calendar, a real prospect replies positively, a Stripe payment settles, or an uncertain effect trips. Everything else rolls into one **08:45 America/Chicago** daily digest (`companyos digest`).
+- **Built-in JSON-RPC 2.0 MCP Server (`companyos mcp` stdio & `POST /api/os/mcp`) + MIT NANDA Discovery (`/.well-known/agent-facts.json`):** Connect Claude Desktop, Claude Mobile, Cursor, or a Computer-Use agent to create companies, hunt populations, run custom agents, provision Stripe/DNS/GitHub APIs, and execute supervised browser handoffs.
+
+---
+
+## Forkable Open-Source Companies (`company.yaml`)
+
+Just as Git made code forkable, `company.yaml` captures an entire Mini-Company's operational genome (`NORTH_STAR.md`, `STYLE.md`, agent org chart with reporting lines and budgets, required connectors, and visual canvas topology) with **zero PII and zero secrets**.
+
+Three starter templates ship in [`examples/`](examples/):
+
+- [`examples/ai-native-rebuild`](examples/ai-native-rebuild/company.yaml) — **AI-Native Enterprise Rebuild Studio** (audits human-heavy mid-market coordination bottlenecks into 4-slide rebuild briefs and books COO architecture calls).
+- [`examples/chicago-smb-automation`](examples/chicago-smb-automation/company.yaml) — **Chicago SMB Dispatch & Intake Automation** (works backwards from local multi-location operators losing jobs to slow quote/dispatch turnaround).
+- [`examples/oss-cloud-commercializer`](examples/oss-cloud-commercializer/company.yaml) — **Open-Source -> Managed Cloud Commercializer** (turns fast-growing permissive `MIT`/`Apache-2.0` repos with self-hosting friction into managed cloud + SLA offerings, with strict upstream attribution).
+
+```sh
+# Fork and localize for any city or vertical (always resets autonomy to human-review mode)
+companyos fork chicago-smb-automation --localize "Austin, TX Commercial HVAC"
+
+# Export any company you build as a standalone, git-ready, Dockerized repo (zero PII)
+companyos pivot company export <company-slug>
+```
+
+Every exported company includes `company.yaml`, `NORTH_STAR.md`, `STYLE.md`, `agents/*.md`, `gtm-client.yaml`, `product/server.mjs`, `Dockerfile`, and `docker-compose.yml` so it runs standalone on any VPS, Fly.io, or Railway node.
+
+---
+
+## Python SDK
+
+Installing the package (`pip install .`) also exposes a zero-dependency Python client:
+
+```python
+from companyos import CompanyOS
+
+client = CompanyOS()  # defaults to http://127.0.0.1:4747
+
+# 1. Decompose an unstructured founder note into distinct Mini-Companies
+spawned = client.brain_dump("""
+We should build an automated carrier check-call & POD reconciliation back-office
+for 50-seat freight brokerages, and separately test after-hours emergency intake
+for commercial HVAC contractors in Chicago.
+""", max_companies=2)
+
+company_id = spawned["companies"][0]["testId"]
+
+# 2. Reshape the company's org chart or voice in plain English
+client.architect(company_id, "Add a LinkedIn teardown agent under Chief of Staff with a $2 budget")
+
+# 3. Generate a cited 4-slide Free-Work brief & interactive MVP prototype
+brief = client.free_work(company_id, "Midwest Freight Group", target_person="VP Operations")
+mvp = client.build_product(company_id, tier="interactive_demo")
+
+# 4. Read the 08:45 executive scoreboard
+print(client.digest()["markdown"])
+```
+
+---
+
+## Multi-Model & Local Air-Gapped Inference
+
+Each Mini-Company chooses its own model provider (`company_blueprints.model_provider`):
+
+| Provider | Environment Variable | Example Models |
 | --- | --- | --- |
-| `pivot api` | The dashboard and its API. Never reachable by strangers. | `PORT` (4747) |
-| `pivot public` | The public edge: landing pages, sign-up, tracked links, provider webhooks. The only part strangers reach. No `/api`, no dashboard. | `PUBLIC_PORT` (4748) |
-| `pivot worker` | Runs the stages of every test from the job queue. Add workers to go faster. | nothing |
-| `pivot serve` | All three in one process, for local use. | `PORT` |
-| `pivot migrate` | Connects, applies migrations, exits. | nothing |
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-opus-5-5`, `claude-haiku-5-5` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4.1`, `o3` |
+| Google Gemini | `GEMINI_API_KEY` | `gemini-2.5-pro`, `gemini-2.5-flash` |
+| Local / OpenAI-Compatible | `OPENAI_COMPATIBLE_BASE_URL` / `OLLAMA_BASE_URL` | `ollama:qwen2.5-coder:32b`, `ollama:llama3.3`, vLLM |
 
-Against Postgres:
+Custom per-company base URLs are isolated from cloud credentials (`OPENAI_API_KEY` is never forwarded to custom `openai_compatible` hosts) and guarded against link-local/metadata SSRF.
+
+---
+
+## Process Architecture & CLI Reference
+
+For production deployments against PostgreSQL (`DATABASE_URL=postgres://...`), the runtime splits into three stateless process roles (`pivot serve` / `companyos up` runs all three in one process for single-node use):
+
+| Process | Role | Default Port |
+| --- | --- | --- |
+| `pivot api` | Private dashboard (`#/studio`, `#/companies`, `#/tests`), `/api/*`, `/api/os/*`, `/metrics`. | `PORT` (`4747`) |
+| `pivot public` | Public edge: landing pages, `/app/:slug`, `/briefs/:token`, `/book/:slug`, `/pay/:token`, `/os/review`, `/.well-known/agent-facts.json`, and signed webhooks. Exposes no `/api` or dashboard. | `PUBLIC_PORT` (`4748`) |
+| `pivot worker` | Lease-fenced Postgres `FOR UPDATE SKIP LOCKED` queue worker for research, panels, sourcing, outreach, and signal grading. Scale horizontally. | none |
+
+### `companyos` Commands
 
 ```sh
-export DATABASE_URL=postgres://user:password@host:5432/pivot
-npm run migrate          # safe to run from several processes at once
-npm run api              # in one terminal
-npm run public           # in another
-npm run worker           # and as many of these as you like
+companyos setup [--yes] [--local-ai] [--remote] [--install-mcp]
+companyos up [--docker] [--local-ai] [--daemon] [--remote] [--port 4747]
+companyos down [--docker]
+companyos doctor                           # Verify runtime, keys, UI build & LAN/Tailscale IPs
+companyos mobile                           # Print phone PWA, signed /os/review & remote MCP URLs
+companyos mcp                              # Start JSON-RPC 2.0 MCP server over stdio
+companyos mcp-install                      # Register MCP server in Claude Desktop & Cursor
+companyos templates                        # List forkable open-source companies in examples/
+companyos fork <template> [--localize ..]  # Fork an open-source company in safe review mode
+companyos dump "<text|@file>" [--max N]    # Decompose a messy brain dump into 1..N companies
+companyos hunt "<population>" [--geo ..]   # Run the 2-stage Population-Backwards needle funnel
+companyos digest                           # Print the 08:45 multi-company executive digest
+companyos pivot <command...>               # Pass through to any underlying `pivot` command
 ```
 
-Each process connects to the database first, then checks its configuration, and exits with a plain message if either is wrong. Each handles `SIGTERM` and `SIGINT` the same way: stop taking new work, let the worker finish or release what it holds, close the server, close the database, exit 0. A second signal exits at once. `HOST` sets the address to listen on (default `127.0.0.1`; `PUBLIC_HOST` overrides it for the public edge).
+### `pivot` Subcommands (`companyos pivot ...` or `npm run pivot -- ...`)
 
-For containers, see the [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml). Deploying, scaling, backups and what to do when something breaks are in [docs/RUNBOOK.md](docs/RUNBOOK.md).
-
-### Health and metrics
-
-- `GET /healthz`: the process is up. No database. On the API and on the public edge.
-- `GET /readyz`: the database is reachable and fully migrated; `503` otherwise.
-- `GET /metrics` (API only): Prometheus text. Queue depth, due, running, dead, age of the oldest due job; tests by status and stage; open circuit breakers; outside actions by status, with unknown outcomes called out; sends today against the cap; whether sending is stopped; spend today and in total; model calls and cost. It follows the same access rule as `/api`.
-
-## Commands
-
-Run as `npm run pivot -- <command>` or `./bin/pivot <command>`. `<test>` is a test's id or slug.
-
-| Command | What it does |
+| Command | Description |
 | --- | --- |
-| `new "<idea>" [--budget N]` | Start a test. Its first stage is queued. |
-| `check "<idea>" [--budget N]` | A desk check only: research, hypothesis, synthetic panel, score. Costs cents and sends nothing. It queues the work: **a worker must be running**. |
-| `report <test>` | The desk report in plain text: the desk verdict and reasons, competitors with sources, the buyer, the synthetic panel (fenced off and marked synthetic), and what a real test would have to show. |
-| `promote <test>` | Send a finished desk check on to the market. Nothing is sent until you approve a batch. |
-| `discover "<who to ask>" [--budget N]` | A discovery test: ask a kind of person what their problems are. |
-| `ideas [--source discovery\|repo] [--status ..]`, `idea start <id> [--desk]`, `idea dismiss <id>` | Ideas that came from the market, with the evidence; start a test from one (`--desk` for a desk check), or dismiss it. |
-| `repos [--sort growth\|gap\|stars] [--license ..] [--min-stars N]`, `repos index` | The index of open-source projects with growth, licence class and go-to-market gap; queue a refresh of it. |
-| `repo add <owner/name\|url>`, `repo start <owner/name> [--desk] [--license-reviewed]`, `repo dismiss <owner/name>` | Add one project (reads GitHub); take a project to market as a test; take one out of the index. A project with no licence cannot be started; a restricted one needs `--license-reviewed`. |
-| `sender show`, `sender set --name .. --role .. [--company ..] --fact ".." [--fact ..]` | Who outreach is written as. Facts are your own true statements; outreach repeats them as written and adds nothing. |
-| `import <file> [--budget N] [--desk]` | Start a test for every line of a file (one idea per line; blank lines, `#` comments and repeats are skipped). `--desk` makes each a desk check. |
-| `list [--needs] [--takeoff] [--status S] [--stage S] [--kind K] [--q text] [--sort S] [--page N]` | The scoreboard: takeoffs first, then what waits on you (including finished desk checks), then by signal and desk score. |
-| `status <test>` | One test: scores, the signal in words, what it is waiting for, hypothesis, numbers per variant, recent runs. |
-| `run <test>` | Queue the test's next stage to run now. It does not run the stage itself: **a worker must be running**. |
-| `pause <test> [reason]`, `resume <test> [--add-budget N]` | Stop a test, and start it again. |
-| `conclude <test> <pull\|no_pull\|inconclusive> "<reason>"` | End a test with your verdict. Anything waiting to be sent is cancelled. |
-| `approvals`, `approve <id> [--note ..]`, `reject <id> [--note ..]` | What waits for your decision, with every email in full, and your decision. |
-| `learnings` | What Pivot has learned across tests, with the evidence. |
-| `effects [--uncertain] [--test <test>]` | The ledger of everything Pivot did outside. |
-| `resolve <key> done\|failed [--response <json>]` | Settle an action whose outcome was unknown, after checking the provider. Then resume the test. |
-| `queue` | Waiting, running and dead jobs. |
-| `breakers`, `breaker reset <provider>` | Circuit breakers per provider, and closing one after fixing the cause. |
-| `stop "<reason>"`, `start` | Stop all sending everywhere and pause running campaigns; allow sending again. |
-| `playbook list`, `playbook history <name>`, `playbook rollback <name> [--to <version-id>]` | The prompt for each stage, its versions, and going back. |
-| `suppress <email> [--reason ..]` | Never contact this address again. |
-| `forget <email>` | Never contact it again, and remove what Pivot holds about that person. Prints counts only. |
-| `graduate <test> [--out dir]` | Export a test as a company workspace (a folder). Only writes files. |
-| `domain add\|activate\|list\|remove` | Attach a custom domain to a test's page. Adding records it as pending; activating is a separate step. |
-| `token create <label> [--workspace ws_id]`, `token list`, `token revoke <id>` | API tokens for a workspace. |
+| `company create "<idea>" [--name ..] [--model ..]` | Create a Mini-Company with org chart, connectors, and visual canvas. |
+| `company architect <id> "<instruction>"` | Modify agents, reporting lines, North Star, or voice in plain English. |
+| `company build <id> [--tier ..]` | Build the interactive `/app/:slug` prototype and standalone Docker bundle. |
+| `company free-work <id> "<Target Org>"` | Generate a cited 4-slide `/briefs/:token` executive brief. |
+| `company export <id> [--out dir]` | Export a zero-PII Dockerized open-source company repository. |
+| `new "<idea>"` / `check "<idea>"` / `report <id>` | Run a full market test or a cents-only desk check (research + hypothesis + fenced synthetic panel). |
+| `discover "<who>"` / `repos` / `repo start <owner/name>` | Run discovery outreach or commercialize a permissive GitHub repository. |
+| `approvals` / `approve <id>` / `reject <id>` | Inspect full outbound batches and approve or reject with feedback. |
+| `effects [--uncertain]` / `resolve <key> done\|failed` | Audit external side effects and settle any uncertain network outcomes. |
+| `stop "<reason>"` / `start` | Global emergency kill switch across all workers and active campaigns. |
+| `suppress <email>` / `forget <email>` | Cross-company suppression and GDPR erasure. |
 
-Most commands take `--workspace ws_id` (default `ws_default`).
+---
 
-## How Pivot is kept from making mistakes
+## Development & Verification
 
-Sending to a stranger is the one thing that cannot be taken back. Five separate things stand in front of it, on every path.
-
-**Dry run is the default.** With `PIVOT_SEND_MODE=dry_run`, approving a batch records the emails as a dry run and no sending service is called. The dashboard says which mode you are in on every page and again next to the approve button, which reads "Approve dry run" or "Approve and send N real emails" (with a second confirmation).
-
-**Approval.** When outreach is drafted the test stops at "waiting for your approval". The Approvals page and `pivot approvals` show every email exactly as it would go out: recipient, subject, full body, variant, and the page it links to. Reject, and the held emails are cancelled and the test pauses; resuming redrafts with your note. Pivot also asks here before changing one of its own playbooks, with the reason and a before and after. The send stage checks every guard again on every message at send time: opt-out line and postal address present, business addresses only, nobody contacted twice in 90 days, the never-contact list, the daily cap.
-
-**The effects ledger.** Every action on the outside world is written to a ledger under a key that names it, before it happens. A retry with the same key returns the recorded result and does nothing, so a crash or a restart cannot email someone twice or buy the same data twice. If the outcome of an action that must not be repeated is unknown (a timeout, a worker that died mid-call), Pivot does not guess: it marks the action **uncertain**, stops that test, and shows it under "Needs you" with what to check at the provider. You record what you found (`pivot resolve`, or the control in the dashboard) and then resume the test.
-
-**The stop switch.** `pivot stop "<reason>"`, or "Stop all sending" in the System view, stops every send stage on every worker at once and pauses the campaigns already running at the sending provider. A banner says so on every view until you allow sending again. Tests paused by the stop are resumed by hand, one by one, on purpose.
-
-**Honest outreach.** An email says about its sender only what is in the sender profile (the System view, or `pivot sender set`): facts you entered, as you wrote them. A test that sells an open-source project never implies it speaks for the project. And what the synthetic panel said is never counted as a reply, a signal or a verdict; it is marked synthetic wherever it appears.
-
-**Limits.** `PIVOT_DAILY_SEND_CAP` emails a day across all tests, `PIVOT_BATCH_SIZE` per batch, a dollar budget per test, `PIVOT_MAX_CYCLES` cycles before a test ends as inconclusive, and `PIVOT_MAX_IN_MARKET` tests in the market at once. Bounces above 5% or two stop requests pause a test. A provider that fails three times in ten minutes is not called for five (a circuit breaker, shared by all workers).
-
-## Before real sending
-
-Set all of these. A worker refuses to start in live mode without them, and the status panel in the dashboard (top right) lists any that are missing, by name only.
+The test suite runs completely offline (`PIVOT_ENV=test`) against isolated in-memory PGlite instances per test file, never reads `.env`, and refuses live network or LLM calls:
 
 ```sh
-PIVOT_SEND_MODE=instantly
-INSTANTLY_API_KEY=...
-PIVOT_PROTECTED_DOMAINS=yourcompany.com       # your own domains: never send cold email from them
-OUTBOUND_POSTAL_ADDRESS=...                    # goes in the footer of every email
-SENDER_NAME=...                                # a real person signs the email
-PUBLIC_BASE_URL=https://pages.yourdomain.com   # where strangers reach `pivot public`; email links point here
-PIVOT_WEBHOOK_SECRET=...                       # see below
+npm run typecheck            # Strict TypeScript check (server & CompanyOS)
+npm run web:build            # Strict TypeScript check + Vite production bundle (web/dist)
+npm test                     # Offline deterministic integration & unit test suite
+python3 -m unittest discover -s tests_python   # Python bootstrap, wheel & SDK tests
 ```
 
-**One mailbox per test.** Each test sends from its own mailbox on a domain no other active test uses, so one idea's bounces cannot hurt another or your own email. Add and warm mailboxes in Instantly, then `pivot senders sync`; Pivot gives each test one (`pivot senders`, or Sending mailboxes in System). There is no shared fallback unless you set `PIVOT_SHARED_SENDER=allow` with `INSTANTLY_SENDING_ACCOUNT`.
-
-**Replies, bounces and unsubscribes by webhook.** The public edge accepts them at `POST /webhooks/instantly`, enabled by setting `PIVOT_WEBHOOK_SECRET`; point Instantly's webhook at `PUBLIC_BASE_URL/webhooks/instantly` with that secret. Without it they are only picked up by polling, so an unsubscribe takes longer to be honoured.
-
-Behind a TLS proxy, set `PIVOT_TRUST_PROXY=1` on the public edge (and only then), so rate limits and custom domains see the real client and host. `PIVOT_SLACK_WEBHOOK_URL` sends takeoffs, stopped tests, pending approvals and unknown outcomes to Slack.
-
-## Who can reach what
-
-- **The public edge** is public by design, and can only write page events and inbound messages.
-- **The API and dashboard** are not. Three ways in:
-  - With no `PIVOT_DASHBOARD_TOKEN`: only direct requests from this machine, addressed to localhost. Anything relayed by a proxy or tunnel is refused.
-  - `PIVOT_DASHBOARD_TOKEN`: the owner. Sent as `Authorization: Bearer <token>`; the dashboard asks once and keeps it in that browser. The owner also operates what every workspace shares: the queue, circuit breakers, playbooks, the stop switch, `/metrics`.
-  - **A workspace API token** (`pivot token create <label> --workspace ws_acme`): printed once, stored only as a sha256. A request with it sees and changes only that workspace's tests, approvals, learnings, contacts and ledger. A test id from another workspace is a 404. It cannot touch anything shared.
-- A request addressed to a test's own custom domain is answered by the public edge alone, on any process: never `/api`, `/metrics` or the dashboard.
-
-## Taking a test further
-
-`pivot graduate <test>` (or "Graduate" on the test's page) writes the test out as a folder that can become its own repo: the brief, the customer profile, the research with sources, the landing page as a site, the outreach, and contacts in a git-ignored `private/` folder. `pivot domain add` then `pivot domain activate` serve the test's page on a domain of its own, once its DNS points at the public edge. Buying the domain and creating its mailbox are yours to do.
-
-## Development
-
-```sh
-npm test                     # in-memory Postgres per test file; never reads .env; never calls a real service
-npm run typecheck
-npm --prefix web run dev     # dashboard on :5173 with /api proxied to the server on PORT
-```
-
-- Layout and rules for changing the code: [CLAUDE.md](CLAUDE.md).
-- The design, and what is not built yet: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- The schema: `migrations/*.sql`, applied in order at startup. Never edit an applied migration; add a new one.
-
-Runtime data, including contacts and replies, lives in `data/` and graduated companies in `companies/`. Both hold personal data and are git-ignored.
+- Engineering invariants & contributor rules: [CLAUDE.md](CLAUDE.md) & [CONTRIBUTING.md](CONTRIBUTING.md)
+- Deeper design & operations docs: [VISION.md](VISION.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PATHS.md](docs/PATHS.md), [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- License: [MIT](LICENSE)

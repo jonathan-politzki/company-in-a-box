@@ -1,0 +1,38 @@
+[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["_build_backend"]
+
+[project]
+name = "company-in-a-box"
+version = "0.2.0"
+description = "Company-in-a-Box (CompanyOS / Pivot): pip-installable self-bootstrapping autonomous Mini-Company studio, CLI, MCP server, and Python SDK."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [
+  { name = "Jonathan Politzki" }
+]
+keywords = [
+  "company-in-a-box",
+  "companyos",
+  "autonomous-agents",
+  "open-source-company",
+  "mcp",
+  "gtm",
+  "ai-agents"
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Office/Business",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.scripts]
+companyos = "companyos.cli:main"
+company-in-a-box = "companyos.cli:main"

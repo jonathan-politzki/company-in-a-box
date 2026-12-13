@@ -1,0 +1,189 @@
+# Open-Source Mini-Company Manifest (CompanyOS v1)
+# Fork & run inside CompanyOS:  pivot company fork oss-cloud-commercializer
+schemaVersion: 1
+slug: "oss-cloud-commercializer"
+displayName: "Open-Source → Managed Cloud Commercializer"
+tagline: "Turn fast-growing permissive open-source repositories into turnkey managed cloud + enterprise SLA offerings."
+idea: "Identify permissive (MIT/Apache-2.0) open-source developer & data tools with steep GitHub star velocity and recurring production-hosting pain in Issues/Discussions, spin up a single-tenant managed cloud + SOC2/SLA support wrapper, and book design-partner calls with engineering leaders already evaluating the project."
+northStar: |
+  # NORTH STAR — Open-Source → Managed Cloud Commercializer
+  1. Primary metric: Architecture & managed-hosting calls booked with VPs of Engineering, Heads of Platform, and CTOs.
+  2. Strict trademark & license honesty: Only build on permissive licenses (MIT / Apache-2.0 / BSD). State plainly that we are an independent managed hosting & support provider—never imply affiliation with the upstream maintainers unless partnered.
+  3. Lead with operational relief: Focus on zero-maintenance upgrades, SSO/VPC isolation, backups, and 24/7 SLA.
+styleGuide: |
+  # BRAND & OUTREACH STYLE
+  - Tone: Engineer-to-engineer, transparent about upstream attribution, crisp and technical.
+  - Never disparage self-hosting; position managed hosting for teams whose platform engineers don't want another stateful cluster to page on at 2am.
+modelProvider: "anthropic"
+buildMode: "full_mvp"
+requiredConnectors:
+  - "github"
+  - "web_search"
+  - "people_search"
+  - "google_calendar"
+  - "email_outreach"
+  - "x_twitter"
+  - "stripe"
+agents:
+  - slug: "cloud-gm"
+    name: "Cloud GTM Lead"
+    title: "CEO / Product Lead"
+    department: "executive"
+    reportsTo: null
+    budgetUsd: 5
+    autonomy: "approval_required"
+    roleSummary: "Selects high-gap permissive repos, enforces upstream license attribution, and manages design-partner pricing."
+    instructions: "Verify MIT/Apache-2.0 license before any work begins. Never claim upstream maintainer endorsement."
+    subscribeSignals: ["call_booked", "payment_paid"]
+    produceActions: ["pricing_approval", "digest_summary"]
+    connectors: ["github", "stripe", "google_calendar"]
+    posX: 520
+    posY: 60
+  - slug: "oss-gap-miner"
+    name: "GitHub Deployment Pain Miner"
+    title: "Developer Ecosystem Researcher"
+    department: "research"
+    reportsTo: "cloud-gm"
+    budgetUsd: 4
+    autonomy: "auto_internal"
+    roleSummary: "Mines GitHub issues, release notes, and hiring posts for teams struggling to self-host or scale the target open-source stack."
+    instructions: "Extract concrete self-hosting friction (Docker/Kubernetes scaling, upgrades, auth/SSO gaps) with exact issue/post URLs."
+    subscribeSignals: ["repo_growth_spike", "web_intent"]
+    produceActions: ["grade_a_signal"]
+    connectors: ["github", "web_search", "people_search"]
+    posX: 270
+    posY: 190
+  - slug: "control-plane-builder"
+    name: "Managed Cloud Prototype Builder"
+    title: "Staff Platform Engineer"
+    department: "product"
+    reportsTo: "cloud-gm"
+    budgetUsd: 4
+    autonomy: "auto_internal"
+    roleSummary: "Builds the interactive tenant provisioning console (/app/:slug) and 4-slide TCO comparison brief (/briefs/:token)."
+    instructions: "Ship a clean control-plane preview showing region selection, VPC peering, automated upgrades, and transparent self-host vs. managed TCO math."
+    subscribeSignals: ["grade_a_signal"]
+    produceActions: ["interactive_prototype", "free_work_brief"]
+    connectors: ["github"]
+    posX: 520
+    posY: 210
+  - slug: "devrel-outreach"
+    name: "Platform Engineering Advocate"
+    title: "Technical GTM & Community"
+    department: "sales"
+    reportsTo: "cloud-gm"
+    budgetUsd: 3
+    autonomy: "approval_required"
+    roleSummary: "Reaches out to engineering leaders and publishes technical deployment benchmarks on X/Substack."
+    instructions: "State clearly that we run an independent managed cloud for the open-source project. Offer a 15-min architecture review or sandbox trial."
+    subscribeSignals: ["free_work_brief", "interactive_prototype"]
+    produceActions: ["outreach_batch", "social_post", "booking_reply"]
+    connectors: ["email_outreach", "x_twitter", "google_calendar"]
+    posX: 520
+    posY: 360
+canvas:
+  nodes:
+    - key: "sense_gh"
+      kind: "sense"
+      subtype: "github"
+      label: "GitHub Star & Issue Friction Feed"
+      agentSlug: null
+      posX: 40
+      posY: 160
+    - key: "ag_gm"
+      kind: "agent"
+      subtype: "executive"
+      label: "Cloud GTM Lead"
+      agentSlug: "cloud-gm"
+      posX: 520
+      posY: 60
+    - key: "ag_miner"
+      kind: "agent"
+      subtype: "research"
+      label: "GitHub Deployment Pain Miner"
+      agentSlug: "oss-gap-miner"
+      posX: 270
+      posY: 190
+    - key: "ag_builder"
+      kind: "agent"
+      subtype: "product"
+      label: "Managed Cloud Prototype Builder"
+      agentSlug: "control-plane-builder"
+      posX: 520
+      posY: 210
+    - key: "ag_devrel"
+      kind: "agent"
+      subtype: "sales"
+      label: "Platform Engineering Advocate"
+      agentSlug: "devrel-outreach"
+      posX: 520
+      posY: 360
+    - key: "gate_swipe"
+      kind: "gate"
+      subtype: "swipe_gate"
+      label: "Founder Morning Swipe Gate"
+      agentSlug: null
+      posX: 780
+      posY: 240
+    - key: "hand_email"
+      kind: "hand"
+      subtype: "email_outreach"
+      label: "Technical Breadcrumb Outreach"
+      agentSlug: null
+      posX: 1020
+      posY: 150
+    - key: "hand_cal"
+      kind: "hand"
+      subtype: "google_calendar"
+      label: "Design-Partner Architecture Call"
+      agentSlug: null
+      posX: 1020
+      posY: 280
+    - key: "hand_stripe"
+      kind: "hand"
+      subtype: "stripe"
+      label: "Managed Cloud Subscription (/pay)"
+      agentSlug: null
+      posX: 1020
+      posY: 400
+  edges:
+    - from: "sense_gh"
+      to: "ag_miner"
+      kind: "signal"
+      label: "Permissive repo gaps"
+    - from: "ag_miner"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_builder"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_devrel"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_miner"
+      to: "ag_builder"
+      kind: "signal"
+      label: "Deployment friction"
+    - from: "ag_builder"
+      to: "ag_devrel"
+      kind: "flow"
+      label: "Console preview + TCO brief"
+    - from: "ag_devrel"
+      to: "gate_swipe"
+      kind: "approval"
+      label: "Swipe queue"
+    - from: "gate_swipe"
+      to: "hand_email"
+      kind: "action"
+      label: "Approved send"
+    - from: "gate_swipe"
+      to: "hand_cal"
+      kind: "action"
+      label: "Book call"
+    - from: "gate_swipe"
+      to: "hand_stripe"
+      kind: "action"
+      label: "Cloud tier checkout"

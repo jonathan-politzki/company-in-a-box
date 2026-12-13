@@ -1,21 +1,46 @@
 #!/usr/bin/env node
-// Fill .env with API keys borrowed from the owner's other repos.
-// Prints names only, never values. Existing non-empty values in .env are kept.
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+// Fill .env with API keys discovered from shell environment variables, ~/.companyos/.env,
+// PIVOT_KEY_FILES (comma-separated paths), or sibling local repository .env files.
+// Prints key names only, never secret values. Existing non-empty values in .env are kept.
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const home = homedir();
-const SOURCES = {
-  ANTHROPIC_API_KEY: ['~/Desktop/Coding/buyers-list/.env', '~/Desktop/Coding/demo/.env', '~/hfm/.env'],
-  EXA_API_KEY: ['~/Desktop/Coding/buyers-list/.env', '~/Desktop/Coding/opencorporate/lab/exa/.env'],
-  APOLLO_API_KEY: ['~/Desktop/Coding/buyers-list/.env'],
-  INSTANTLY_API_KEY: ['~/.jean-engine.env', '~/hfm/.env'],
-  OPENAI_API_KEY: ['~/hfm/.env', '~/Desktop/Coding/demo/.env'],
-  APIFY_TOKEN: ['~/.jean-engine.env'],
-};
+const KEYS = [
+  'ANTHROPIC_API_KEY',
+  'EXA_API_KEY',
+  'APOLLO_API_KEY',
+  'INSTANTLY_API_KEY',
+  'OPENAI_API_KEY',
+  'GEMINI_API_KEY',
+  'APIFY_TOKEN',
+  'JEAN_API_KEY',
+  'STRIPE_SECRET_KEY',
+];
+
+function candidateFiles() {
+  const explicit = (process.env.PIVOT_KEY_FILES || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const list = [...explicit, '~/.companyos/.env'];
+  const parent = dirname(root);
+  try {
+    for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === basename(root)) continue;
+      for (const name of ['.env', '.env.local']) {
+        const p = join(parent, entry.name, name);
+        if (existsSync(p)) list.push(p);
+      }
+    }
+  } catch {
+    /* parent directory not readable */
+  }
+  return list;
+}
 
 const parse = (text) => {
   const out = {};
@@ -26,6 +51,7 @@ const parse = (text) => {
   }
   return out;
 };
+
 const read = (p) => {
   const full = p.replace(/^~/, home);
   return existsSync(full) ? parse(readFileSync(full, 'utf8')) : {};
@@ -35,26 +61,29 @@ const envPath = join(root, '.env');
 if (!existsSync(envPath)) writeFileSync(envPath, readFileSync(join(root, '.env.example'), 'utf8'));
 let text = readFileSync(envPath, 'utf8');
 const current = parse(text);
+const files = candidateFiles();
 
-for (const [name, files] of Object.entries(SOURCES)) {
+for (const name of KEYS) {
   if (current[name]) {
     console.log(`${name}: already set, kept`);
     continue;
   }
-  let value = process.env[name] && name === 'ANTHROPIC_API_KEY' ? process.env[name] : '';
-  let from = value ? 'the shell environment' : '';
+  let value = process.env[name]?.trim() || '';
+  let from = value ? 'shell environment' : '';
   for (const f of files) {
     if (value) break;
     value = read(f)[name] || '';
-    if (value) from = f;
+    if (value) from = 'local .env';
   }
   if (!value) {
-    console.log(`${name}: NOT FOUND`);
+    console.log(`${name}: not found`);
     continue;
   }
   const line = `${name}=${value}`;
-  text = new RegExp(`^${name}=.*$`, 'm').test(text) ? text.replace(new RegExp(`^${name}=.*$`, 'm'), () => line) : `${text.trimEnd()}\n${line}\n`;
-  console.log(`${name}: set from ${from}`);
+  text = new RegExp(`^${name}=.*$`, 'm').test(text)
+    ? text.replace(new RegExp(`^${name}=.*$`, 'm'), () => line)
+    : `${text.trimEnd()}\n${line}\n`;
+  console.log(`${name}: configured from ${from}`);
 }
 writeFileSync(envPath, text);
 chmodSync(envPath, 0o600);

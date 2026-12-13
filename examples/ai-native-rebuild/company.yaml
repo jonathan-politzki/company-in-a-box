@@ -1,0 +1,212 @@
+# Open-Source Mini-Company Manifest (CompanyOS v1)
+# Fork & run inside CompanyOS:  pivot company fork ai-native-rebuild
+# Localize for your market:     pivot company fork ai-native-rebuild --localize "Healthcare RCM Ops"
+schemaVersion: 1
+slug: "ai-native-rebuild"
+displayName: "AI-Native Enterprise Rebuild Studio"
+tagline: "Rebuild legacy high-headcount operational companies from first principles around autonomous agent org charts."
+idea: "Most mid-market companies are structured for an era where humans had to route, reconcile, and copy-paste every complex workflow. We audit legacy 50-to-500 person operations, deliver a 4-slide AI-native org & workflow blueprint, and deploy an autonomous agent back-office pilot in 7 days."
+northStar: |
+  # NORTH STAR — AI-Native Enterprise Rebuild Studio
+  1. Primary metric: Qualified 15-minute architecture calls booked on calendar with COOs, Founders, and VPs of Operations.
+  2. Preemptive value first: Every cold prospect receives a concrete 4-slide teardown of a public operational bottleneck (job postings for manual coordinators, multi-day SLA disclosures, fragmented intake forms) before we ever ask for 15 minutes.
+  3. Zero hype, zero hedges: Never pitch "AI transformation". Name the exact manual handoff we eliminate and the 7-day pilot deliverable.
+styleGuide: |
+  # BRAND & OUTREACH STYLE
+  - Tone: Direct, founder-to-founder, analytically sharp, zero buzzwords.
+  - Max 60 words on cold openers. Never use "just following up", "synergy", or "revolutionary".
+  - Always cite the exact public signal (e.g., 4 open coordinator roles or manual PDF intake portal).
+modelProvider: "anthropic"
+buildMode: "interactive_demo"
+requiredConnectors:
+  - "web_search"
+  - "people_search"
+  - "jean_research"
+  - "google_calendar"
+  - "email_outreach"
+  - "stripe"
+agents:
+  - slug: "chief-of-staff"
+    name: "Chief of Staff"
+    title: "CEO & Governance Gate"
+    department: "executive"
+    reportsTo: null
+    budgetUsd: 5
+    autonomy: "approval_required"
+    roleSummary: "Owns call-booking velocity, allocates budget across Scout/Teardown/SDR, and enforces Above-the-Line taste."
+    instructions: "Prioritize companies actively hiring ≥3 manual ops/coordinator roles. Reject any outbound draft without a verified public URL signal."
+    subscribeSignals: ["call_booked", "payment_paid", "positive_reply"]
+    produceActions: ["budget_rebalance", "digest_summary"]
+    connectors: ["google_calendar", "stripe"]
+    posX: 520
+    posY: 60
+  - slug: "headcount-signal-scout"
+    name: "Legacy Ops Signal Scout"
+    title: "VP Market Intelligence"
+    department: "research"
+    reportsTo: "chief-of-staff"
+    budgetUsd: 4
+    autonomy: "auto_internal"
+    roleSummary: "Finds companies spending heavily on repetitive coordination, manual quoting, compliance intake, and dispatch."
+    instructions: "Search public career pages, customer portals, and industry directories for explicit evidence of manual human bottlenecks. Grade signals A/B/C/D; fit alone is never intent."
+    subscribeSignals: ["web_intent", "job_posting_bottleneck"]
+    produceActions: ["grade_a_signal", "synthetic_panel_check"]
+    connectors: ["web_search", "people_search", "jean_research"]
+    posX: 280
+    posY: 180
+  - slug: "teardown-architect"
+    name: "Workflow Teardown Architect"
+    title: "Principal AI Systems Engineer"
+    department: "product"
+    reportsTo: "chief-of-staff"
+    budgetUsd: 4
+    autonomy: "auto_internal"
+    roleSummary: "Generates cited 4-slide Free-Work rebuild decks (/briefs/:token) and interactive workflow prototypes (/app/:slug)."
+    instructions: "Build a specific before/after workflow architecture showing how 1 supervised agent org chart replaces 5 manual handoffs, citing only verified facts."
+    subscribeSignals: ["grade_a_signal"]
+    produceActions: ["free_work_brief", "interactive_prototype"]
+    connectors: ["web_search"]
+    posX: 520
+    posY: 220
+  - slug: "calendar-sdr"
+    name: "Breadcrumb SDR"
+    title: "Head of Executive Outreach"
+    department: "sales"
+    reportsTo: "chief-of-staff"
+    budgetUsd: 3
+    autonomy: "approval_required"
+    roleSummary: "Writes ≤60-word zero-hedge openers linking the prospect's 4-slide rebuild brief and books 15-min calendar calls."
+    instructions: "Lead with the specific operational observation and link their custom 4-slide brief. Offer two crisp time windows or the direct /book/:slug link."
+    subscribeSignals: ["free_work_brief", "prospect_reply"]
+    produceActions: ["outreach_batch", "booking_reply"]
+    connectors: ["email_outreach", "google_calendar"]
+    posX: 520
+    posY: 360
+canvas:
+  nodes:
+    - key: "sense_web"
+      kind: "sense"
+      subtype: "web_search"
+      label: "Exa Career & Ops Bottleneck Search"
+      agentSlug: null
+      posX: 40
+      posY: 140
+    - key: "sense_jean"
+      kind: "sense"
+      subtype: "jean_research"
+      label: "Jean Buyer Hypothesis Check"
+      agentSlug: null
+      posX: 40
+      posY: 280
+    - key: "filter_intent"
+      kind: "signal_filter"
+      subtype: "signal_grader"
+      label: "Grade-A Headcount Bottleneck Filter"
+      agentSlug: null
+      posX: 260
+      posY: 60
+    - key: "ag_cos"
+      kind: "agent"
+      subtype: "executive"
+      label: "Chief of Staff"
+      agentSlug: "chief-of-staff"
+      posX: 520
+      posY: 60
+    - key: "ag_scout"
+      kind: "agent"
+      subtype: "research"
+      label: "Legacy Ops Signal Scout"
+      agentSlug: "headcount-signal-scout"
+      posX: 280
+      posY: 180
+    - key: "ag_arch"
+      kind: "agent"
+      subtype: "product"
+      label: "Workflow Teardown Architect"
+      agentSlug: "teardown-architect"
+      posX: 520
+      posY: 220
+    - key: "ag_sdr"
+      kind: "agent"
+      subtype: "sales"
+      label: "Breadcrumb SDR"
+      agentSlug: "calendar-sdr"
+      posX: 520
+      posY: 360
+    - key: "gate_swipe"
+      kind: "gate"
+      subtype: "swipe_gate"
+      label: "Founder Morning Swipe Gate"
+      agentSlug: null
+      posX: 780
+      posY: 220
+    - key: "hand_email"
+      kind: "hand"
+      subtype: "email_outreach"
+      label: "Breadcrumb Email + 4-Slide Brief"
+      agentSlug: null
+      posX: 1020
+      posY: 140
+    - key: "hand_cal"
+      kind: "hand"
+      subtype: "google_calendar"
+      label: "15-Min Rebuild Call (/book)"
+      agentSlug: null
+      posX: 1020
+      posY: 270
+    - key: "hand_stripe"
+      kind: "hand"
+      subtype: "stripe"
+      label: "7-Day Pilot Checkout (/pay)"
+      agentSlug: null
+      posX: 1020
+      posY: 390
+  edges:
+    - from: "sense_web"
+      to: "ag_scout"
+      kind: "signal"
+      label: "Job & portal signals"
+    - from: "sense_jean"
+      to: "ag_scout"
+      kind: "signal"
+      label: "Persona calibration"
+    - from: "ag_scout"
+      to: "filter_intent"
+      kind: "flow"
+      label: "Verified URLs"
+    - from: "filter_intent"
+      to: "ag_arch"
+      kind: "signal"
+      label: "Grade A/B"
+    - from: "ag_scout"
+      to: "ag_cos"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_arch"
+      to: "ag_cos"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_sdr"
+      to: "ag_cos"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_arch"
+      to: "ag_sdr"
+      kind: "flow"
+      label: "4-slide brief + demo"
+    - from: "ag_sdr"
+      to: "gate_swipe"
+      kind: "approval"
+      label: "Swipe queue"
+    - from: "gate_swipe"
+      to: "hand_email"
+      kind: "action"
+      label: "Approved send"
+    - from: "gate_swipe"
+      to: "hand_cal"
+      kind: "action"
+      label: "Book call"
+    - from: "gate_swipe"
+      to: "hand_stripe"
+      kind: "action"
+      label: "Pilot invoice"

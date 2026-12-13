@@ -1,0 +1,190 @@
+# Open-Source Mini-Company Manifest (CompanyOS v1)
+# Fork & run inside CompanyOS:  pivot company fork chicago-smb-automation
+# Localize for another city:    pivot company fork chicago-smb-automation --localize "Austin, TX"
+schemaVersion: 1
+slug: "chicago-smb-automation"
+displayName: "Chicago SMB Dispatch & Intake Automation"
+tagline: "Population-backwards automation studio turning missed calls, manual quotes, and slow intake at Chicago SMBs into booked calendar calls."
+idea: "Work backwards from multi-location Chicago service businesses (HVAC, commercial property management, specialty contractors, medical practices) losing revenue to slow quote turnaround and manual phone/form dispatch. Deliver a tailored 4-slide speed-to-lead & dispatch audit and deploy a turnkey AI intake + scheduling pipeline."
+northStar: |
+  # NORTH STAR — Chicago SMB Dispatch & Intake Automation
+  1. Primary metric: Discovery & audit walkthrough calls booked on the calendar with Chicago owner-operators and GMs.
+  2. Population-backwards rigor: Never guess what Chicago operators need—verify public intake delays, after-hours voicemail traps, manual PDF forms, and hiring posts first.
+  3. Safe outreach only: Respect robots.txt, site Terms of Service, never touch CAPTCHA-gated forms, and keep every email under 60 words with a 1-click opt-out.
+styleGuide: |
+  # BRAND & OUTREACH STYLE
+  - Tone: Practical, Midwest-direct, neighborly, zero Silicon Valley jargon.
+  - Speak in missed jobs, quote turnaround hours, and booked dispatch slots—never "LLMs" or "agentic orchestration".
+  - Always include a concrete local observation from their public site or listing.
+modelProvider: "anthropic"
+buildMode: "sell_first"
+requiredConnectors:
+  - "web_search"
+  - "people_search"
+  - "google_calendar"
+  - "email_outreach"
+  - "contact_form_hand"
+  - "stripe"
+agents:
+  - slug: "gm-chicago"
+    name: "Managing Partner Agent"
+    title: "General Manager"
+    department: "executive"
+    reportsTo: null
+    budgetUsd: 5
+    autonomy: "approval_required"
+    roleSummary: "Runs the Chicago SMB portfolio scoreboard, reviews population wedges, and optimizes message-to-call conversion."
+    instructions: "Double down on Chicago verticals where reply-to-call conversion exceeds 8%. Pause segments with weak signal verification."
+    subscribeSignals: ["call_booked", "positive_reply", "payment_paid"]
+    produceActions: ["wedge_selection", "daily_digest"]
+    connectors: ["google_calendar", "stripe"]
+    posX: 500
+    posY: 60
+  - slug: "population-needle-hunter"
+    name: "Chicago Population Hunter"
+    title: "Local Market Researcher"
+    department: "research"
+    reportsTo: "gm-chicago"
+    budgetUsd: 4
+    autonomy: "auto_internal"
+    roleSummary: "Scans Chicago SMB segments for blatant public friction: broken quote forms, 48-hour response disclaimers, and dispatcher shortages."
+    instructions: "Verify every entity with a live public URL. Rank leads by Blatancy × Deliverability and surface clean business contacts or robots/ToS-compliant contact pages."
+    subscribeSignals: ["population_wedge", "web_intent"]
+    produceActions: ["grade_a_signal", "contact_discovery"]
+    connectors: ["web_search", "people_search"]
+    posX: 260
+    posY: 200
+  - slug: "local-audit-writer"
+    name: "4-Slide Speed-to-Lead Auditor"
+    title: "Solutions Specialist"
+    department: "marketing"
+    reportsTo: "gm-chicago"
+    budgetUsd: 3
+    autonomy: "auto_internal"
+    roleSummary: "Creates custom 4-slide intake & dispatch audit briefs (/briefs/:token) tailored to each Chicago operator."
+    instructions: "Show the exact customer intake journey observed on their public site, estimate missed after-hours inquiries transparently as an estimate, and outline a 48-hour fix."
+    subscribeSignals: ["grade_a_signal"]
+    produceActions: ["free_work_brief"]
+    connectors: ["web_search"]
+    posX: 500
+    posY: 210
+  - slug: "booking-closer"
+    name: "Chicago Calendar Closer"
+    title: "Account Executive"
+    department: "sales"
+    reportsTo: "gm-chicago"
+    budgetUsd: 3
+    autonomy: "approval_required"
+    roleSummary: "Sends Thompson-sampled ≤60-word openers and converts warm replies into 15-min calendar bookings."
+    instructions: "Keep every message under 55 words. Share their custom audit link and offer a quick 15-minute walkthrough this week via /book/:slug."
+    subscribeSignals: ["free_work_brief", "prospect_reply"]
+    produceActions: ["outreach_batch", "contact_form_draft", "booking_reply"]
+    connectors: ["email_outreach", "contact_form_hand", "google_calendar"]
+    posX: 500
+    posY: 360
+canvas:
+  nodes:
+    - key: "sense_pop"
+      kind: "sense"
+      subtype: "web_search"
+      label: "Chicago SMB Population Scanner"
+      agentSlug: null
+      posX: 40
+      posY: 160
+    - key: "sense_people"
+      kind: "sense"
+      subtype: "people_search"
+      label: "Owner / GM Contact Lookup"
+      agentSlug: null
+      posX: 40
+      posY: 300
+    - key: "ag_gm"
+      kind: "agent"
+      subtype: "executive"
+      label: "Managing Partner Agent"
+      agentSlug: "gm-chicago"
+      posX: 500
+      posY: 60
+    - key: "ag_hunter"
+      kind: "agent"
+      subtype: "research"
+      label: "Chicago Population Hunter"
+      agentSlug: "population-needle-hunter"
+      posX: 260
+      posY: 200
+    - key: "ag_auditor"
+      kind: "agent"
+      subtype: "marketing"
+      label: "4-Slide Speed-to-Lead Auditor"
+      agentSlug: "local-audit-writer"
+      posX: 500
+      posY: 210
+    - key: "ag_closer"
+      kind: "agent"
+      subtype: "sales"
+      label: "Chicago Calendar Closer"
+      agentSlug: "booking-closer"
+      posX: 500
+      posY: 360
+    - key: "gate_swipe"
+      kind: "gate"
+      subtype: "swipe_gate"
+      label: "Morning Swipe Approval Gate"
+      agentSlug: null
+      posX: 770
+      posY: 240
+    - key: "hand_email"
+      kind: "hand"
+      subtype: "email_outreach"
+      label: "Verified Work Email Outreach"
+      agentSlug: null
+      posX: 1020
+      posY: 160
+    - key: "hand_cal"
+      kind: "hand"
+      subtype: "google_calendar"
+      label: "Chicago Walkthrough Booking (/book)"
+      agentSlug: null
+      posX: 1020
+      posY: 300
+  edges:
+    - from: "sense_pop"
+      to: "ag_hunter"
+      kind: "signal"
+      label: "Public intake friction"
+    - from: "sense_people"
+      to: "ag_hunter"
+      kind: "signal"
+      label: "Verified owner email"
+    - from: "ag_hunter"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_auditor"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_closer"
+      to: "ag_gm"
+      kind: "reports_to"
+      label: "reports to"
+    - from: "ag_hunter"
+      to: "ag_auditor"
+      kind: "signal"
+      label: "Grade-A local lead"
+    - from: "ag_auditor"
+      to: "ag_closer"
+      kind: "flow"
+      label: "4-slide audit link"
+    - from: "ag_closer"
+      to: "gate_swipe"
+      kind: "approval"
+      label: "Swipe queue"
+    - from: "gate_swipe"
+      to: "hand_email"
+      kind: "action"
+      label: "Approved send"
+    - from: "gate_swipe"
+      to: "hand_cal"
+      kind: "action"
+      label: "Booked call"
