@@ -22,7 +22,7 @@ export type Stage = RunnableStage | 'desk_done' | 'awaiting_capacity' | 'awaitin
  * How a test started. idea: a person's idea. discovery: `idea` holds who to ask (a segment); the test asks
  * them what their problems are. repo: an open-source project (tests.repo_id) taken to market as its own company.
  */
-export type TestKind = 'idea' | 'discovery' | 'repo';
+export type TestKind = 'population' | 'idea' | 'discovery' | 'repo';
 
 export type TestStatus = 'active' | 'paused' | 'concluded';
 export type Verdict = 'pull' | 'no_pull' | 'inconclusive';
@@ -89,6 +89,8 @@ export interface Intake {
 
 /** Who we think the customer is. Specific enough to search for. */
 export interface Icp {
+  /** Set only at search time from verified first-party sources. */
+  domains?: string[];
   /** One sentence a person would say, e.g. "Heads of support at 50-500 person B2B SaaS companies". */
   summary: string;
   titles: string[];

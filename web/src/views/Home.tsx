@@ -145,7 +145,7 @@ interface Filters {
   q: string;
   status: '' | 'active' | 'paused' | 'concluded';
   stage: string;
-  kind: '' | 'idea' | 'discovery' | 'repo';
+  kind: '' | 'population' | 'idea' | 'discovery' | 'repo';
   needs: boolean;
   takeoff: boolean;
   sort: string;
@@ -384,7 +384,7 @@ const STAGE_OPTIONS: [string, string][] = [
   ['signal', 'Collecting replies'],
   ['learn', 'Deciding what to change'],
 ];
-const KIND_OPTIONS: [string, string][] = [['', 'Any kind'], ['idea', 'Ideas'], ['discovery', 'Discovery'], ['repo', 'Open source']];
+const KIND_OPTIONS: [string, string][] = [['', 'Any kind'], ['idea', 'Ideas'], ['population','Population'], ['discovery', 'Discovery'], ['repo', 'Open source']];
 const SORT_OPTIONS: [string, string][] = [
   ['default', 'Takeoffs, then what needs you'],
   ['signal', 'Signal'],

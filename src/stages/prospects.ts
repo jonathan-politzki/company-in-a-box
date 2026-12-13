@@ -62,6 +62,10 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
     const { test, hypothesis } = ctx;
     if (!hypothesis) throw new Error('There is no active hypothesis to find prospects for');
 
+    // Verified demand runs never widen beyond the organizations whose words were read.
+    const domains = test.kind==='population' ? (await all<{domain:string}>('SELECT domain FROM run_sources WHERE test_id=? ORDER BY score DESC',test.id)).map(r=>r.domain) : [];
+    if(test.kind==='population' && !domains.length) return {next:'prospects',summary:'No verified domains.',pause:'Review the sources before searching.'};
+    const icp = domains.length ? {...hypothesis.icp,domains} : hypothesis.icp;
     const waiting = () => count("SELECT COUNT(*)::int AS n FROM prospects WHERE test_id = ? AND hypothesis_id = ? AND status = 'found'", test.id, hypothesis.id);
 
     const notReady = deps.people.notReady();
@@ -128,7 +132,7 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
 
         for (let page = 1; page <= deps.maxPages && stored < need; page++) {
           const perPage = deps.people.pageSize?.(need - stored) ?? 100;
-          const res = await deps.people.search(hypothesis.icp, { page, perPage, relax: level, exclude });
+          const res = await deps.people.search(icp, { page, perPage, relax: level, exclude });
           const skipped = res.skipped ?? 0;
           if (page === 1) ctx.log(`${label} says ${res.total} people fit`);
           if (res.creditsUsed) {
@@ -142,6 +146,7 @@ export function makeProspects(over: Partial<ProspectsDeps> = {}): StageFn {
           for (const p of res.people) {
             if (stored >= need) break;
             if (!p.sourceId) continue;
+            if(domains.length && !domains.includes(p.domain?.toLowerCase().replace(/^www\./,'')??''))continue;
             const email = emailOf(p);
             if (email && (await isSuppressed(email, test.workspace_id))) {
               skippedSuppressed++;

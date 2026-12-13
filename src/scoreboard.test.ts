@@ -298,7 +298,7 @@ describe('the paths: kinds, desk checks and the synthetic panel', () => {
 
   test('totals count kinds, the panel stage at the desk and finished desk checks', async () => {
     const t = (await scoreboard({ workspaceId: W })).totals;
-    assert.deepEqual(t.byKind, { idea: 4, discovery: 1, repo: 1 });
+    assert.deepEqual(t.byKind, { idea: 4, discovery: 1, repo: 1, population: 0 });
     assert.equal(t.atDesk, 2, 'panel and screen are both at the desk');
     assert.deepEqual([t.deskDone, t.byStage.desk_done, t.byStage.panel, t.inMarket], [2, 2, 1, 1]);
     assert.equal(t.needsMe, 2, 'a finished desk check waits on the person');

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import type { LicenseClass, RepoView, SenderProfile } from './api';
 import { count, ExternalLink, hostOf, Stat } from './ui';
 
-export const KIND_NAME: Record<string, string> = { idea: 'Idea', discovery: 'Discovery', repo: 'Open source' };
+export const KIND_NAME: Record<string, string> = { population: 'Population', idea: 'Idea', discovery: 'Discovery', repo: 'Open source' };
 
 /** How a test started. An ordinary idea carries no tag: it is the default. */
 export function KindTag({ kind, deskOnly }: { kind: string; deskOnly?: boolean | number }) {

@@ -266,7 +266,7 @@ export interface TestDetail {
   sendsFrom: SendsFrom;
   /** How the test started and what it came from. */
   origin: {
-    kind: 'idea' | 'discovery' | 'repo';
+    kind: 'idea' | 'population' | 'discovery' | 'repo';
     deskOnly: boolean;
     parent: { slug: string; idea: string } | null;
     candidate: { title: string } | null;

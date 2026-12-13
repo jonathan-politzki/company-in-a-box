@@ -98,7 +98,7 @@ export async function request<T = any>(provider: string, url: string, opts: Requ
   const init: RequestInit = {
     method,
     headers: { accept: 'application/json', ...(hasBody ? { 'content-type': 'application/json' } : {}), ...opts.headers },
-    body: hasBody ? JSON.stringify(opts.body) : undefined,
+    body: opts.body instanceof URLSearchParams ? opts.body.toString() : hasBody ? JSON.stringify(opts.body) : undefined,
   };
 
   let unknownTries = 0;

@@ -1,13 +1,15 @@
+import { config } from './config';
 import { now, one } from './db';
 import { escapeHtml } from './page-template';
 import type { Page } from './types';
 
-export const expired = async (testId: string) =>
-  !!await one('SELECT 1 FROM company_runs WHERE test_id=? AND ends_at<=?', testId, now());
+export const expired = async (testId: string) => !!(await one('SELECT 1 FROM company_runs WHERE test_id=? AND ends_at<=?', testId, now()));
 
 export async function companySendBlock(testId: string, pageId: string | null) {
   const run = await one<{ ends_at: string; published_page: string | null; status: string }>(
-    'SELECT ends_at,published_page,status FROM company_runs JOIN tests ON tests.id=test_id WHERE test_id=?', testId);
+    'SELECT ends_at,published_page,status FROM company_runs JOIN tests ON tests.id=test_id WHERE test_id=?',
+    testId,
+  );
   if (!run) return null;
   if (run.ends_at <= now() || run.status !== 'active') return 'This company run has stopped.';
   if (!pageId || run.published_page !== pageId) return 'Publish the reviewed page in Companies before sending this batch.';
@@ -38,17 +40,28 @@ const estimator = `<section class="wrap band"><h2>How much time goes into this w
 // Legacy tests keep their original behavior. Both slug and custom domains use this check.
 export async function companyPage(page: Page | undefined, preview = false): Promise<Page | undefined> {
   if (!page) return;
-  const row = await one<{ published_page: string | null; booking_url: string | null; checkout_url: string | null; prototype: string; ends_at: string; status: string }>(
-    `SELECT published_page,booking_url,checkout_url,plan_json::json->>'prototype' AS prototype,ends_at,status
-     FROM company_runs JOIN tests ON tests.id=test_id WHERE test_id=?`, page.test_id);
+  const row = await one<{
+    pay_token: string;
+    published_page: string | null;
+    booking_url: string | null;
+    checkout_url: string | null;
+    prototype: string;
+    ends_at: string;
+    status: string;
+  }>(
+    `SELECT pay_token,published_page,booking_url,checkout_url,plan_json::json->>'prototype' AS prototype,ends_at,status
+     FROM company_runs JOIN tests ON tests.id=test_id WHERE test_id=?`,
+    page.test_id,
+  );
   if (!row) return page;
   const live = row.published_page === page.id && row.ends_at > now() && row.status !== 'concluded';
   if (!preview && !live) return;
   const link = (url: string, label: string) => `<a class="back" href="${escapeHtml(url)}" rel="noopener noreferrer nofollow">${label}</a>`;
-  const book = row.booking_url ? link(row.booking_url, 'Book a discovery call') : '<b>Book a discovery call · Preview</b>';
-  const paid = row.checkout_url ? link(row.checkout_url, 'View paid consultation on Stripe') : '';
-  let html = page.html
-    .replace('</div>\n<div class="slip">', () => `<p>${book}</p>${paid ? '<p>'+paid+'</p>' : ''}</div>\n<div class="slip">`);
+  const book = row.booking_url
+    ? link(row.booking_url.startsWith('/') ? config.publicBaseUrl + row.booking_url : row.booking_url, 'Book a discovery call')
+    : '<b>Book a discovery call · Preview</b>';
+  const paid = row.checkout_url ? link(config.publicBaseUrl + '/pay/' + row.pay_token, 'View paid consultation on Stripe') : '';
+  let html = page.html.replace('</div>\n<div class="slip">', () => `<p>${book}</p>${paid ? '<p>' + paid + '</p>' : ''}</div>\n<div class="slip">`);
   if (row.prototype === 'time-estimator') html = html.replace('</section>', () => '</section>' + estimator);
   return { ...page, html };
 }

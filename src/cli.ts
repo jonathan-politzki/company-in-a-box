@@ -2,6 +2,9 @@
 // Processes that stay up (api, public, worker, serve) and one-shot commands that read or change the database and exit.
 // A one-shot command never runs a stage itself: `pivot run` queues the job; a worker does the work.
 
+import { companyYaml, readPlan, planSchema } from './company-plan';
+import { launchCompanies } from './companies';
+import { studyModeLive } from './studies';
 import { generateJson } from './llm';
 import { memoNow, QUESTIONS, recommendationName } from './memo';
 import { intakeOf, linksIn } from './intake';
@@ -127,6 +130,8 @@ Access
   pivot token revoke <token-id>
 
 Processes
+  pivot fork <company.yaml> [--localize city] [--budget N]    start a fresh desk check from a local plan
+  pivot publish <test> --out <folder>       stage a local company.yaml for review (no upload)
   pivot serve                               API, dashboard, public edge and a worker in one process (local use)
   pivot api                                 the dashboard and its API only           (PORT)
   pivot public                              the public edge only                     (PUBLIC_PORT)
@@ -393,16 +398,41 @@ async function command(name: string, args: string[], flags: Record<string, strin
     const decision = name === 'approve' ? 'approved' : 'rejected';
     const a = await needApproval(args[0]);
     if (a.status !== 'pending') throw new UsageError(`That approval was already ${a.status}.`);
+    if(a.kind==='spend' && decision==='approved' && !studyModeLive()) throw new UsageError('Set PIVOT_STUDY_MODE=live to recruit real people.');
     const d = await approvalDetail(await decide(a.id, decision, flags.note?.trim() || undefined));
     if (decision === 'rejected') return out(d.batch ? 'Rejected. The held emails were cancelled; the test pauses so you can resume it to redraft.' : 'Rejected. Nothing was changed.');
     if (d.batch) {
       const n = plural(d.batch.messages.length, 'email');
       out(config.sendMode === 'instantly' ? `Approved. ${n} will be SENT FOR REAL when a worker runs the send stage.` : `Approved. Dry run: ${n} will be recorded as a dry run and nothing is sent.`);
       await stoppedLine();
-    } else if (d.playbookChange) out(`Approved. playbooks/${d.playbookChange.playbook}.md was updated.`);
+    } else if ('spend' in d) out('Jean recruitment approved. A worker will recheck the price before spending.');
+    else if (d.playbookChange) out(`Approved. playbooks/${d.playbookChange.playbook}.md was updated.`);
   };
 
   const commands: Record<string, Handler> = {
+    fork:async()=>{
+      if(!args[0])throw new UsageError('Provide a local company.yaml from a repository you reviewed.');
+      const plan=readPlan(readFileSync(resolve(args[0]),'utf8'));
+      if(flags.localize){
+        plan.name=(flags.localize+' · '+plan.name).slice(0,80);
+        plan.idea+='\nAdapt the geography of this offer and the research to '+flags.localize+' instead of its original market.';
+      }
+      const [id]=await launchCompanies(workspaceId,{plans:[planSchema.parse(plan)],deskOnly:true,budgetUsd:budget()??config.testBudgetUsd});
+      out('Forked as a desk check: '+id);
+    },
+    publish:async()=>{
+      const t=await needTest(args[0]);
+      const row=await one<{plan_json:string}>('SELECT plan_json FROM company_runs WHERE test_id=?',t.id);
+      if(!row||!flags.out)throw new UsageError('Use pivot publish <company run> --out <new folder>.');
+      const plan=readPlan(row.plan_json);
+      if(/@|https?:|(?:sk|pk|ghp)[_-]|\d{3}[-. ]\d{3}[-. ]\d{4}/i.test(plan.idea+plan.name))throw new UsageError('Remove links and possible private information before sharing. Use the plan editor to make a clean copy.');
+      const dir=resolve(flags.out);
+      mkdirSync(dir,{mode:0o700});
+      writeFileSync(join(dir,'company.yaml'),companyYaml(plan),{flag:'wx'});
+      writeFileSync(join(dir,'.gitignore'),'private/\n.env*\ndata/\n',{flag:'wx'});
+      writeFileSync(join(dir,'README.md'),'# Company plan\n\nReview company.yaml, then run pivot fork company.yaml in your own installation. Evidence and permissions start empty.\n',{flag:'wx'});
+      out('Staged locally. Review the original note for private information before publishing. Nothing was uploaded.');
+    },
     new: async () => {
       const idea = text();
       if (!idea) throw new UsageError('Describe the idea:  pivot new "<idea>" [--budget N]');
@@ -779,7 +809,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
       for (const a of pending) {
         const d = await approvalDetail(a);
         out('\n' + '='.repeat(72));
-        out(`${d.id}   ${d.kind === 'send_batch' ? 'Send a batch of email' : 'Change a playbook'}   asked ${when(d.created_at)}`);
+        out(`${d.id}   ${d.kind === 'spend' ? 'Recruit people through Jean' : d.kind === 'send_batch' ? 'Send a batch of email' : 'Change a playbook'}   asked ${when(d.created_at)}`);
         if (d.test) out(`Test: ${d.test.slug}  (${clip(flat(d.test.idea), 80)})`);
         out(d.summary);
         const b = d.batch;
@@ -793,6 +823,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
             out(`To:      ${to}`, `Subject: ${m.subject ?? ''}`, '', indent(m.body));
           });
         }
+        if('spend' in d)out(...d.spend.questions);
         const pc = d.playbookChange;
         if (pc) out(`Playbook: ${pc.playbook}.md`, `Why: ${pc.reason}`, '\n--- Now', indent(pc.before || '(no such playbook yet)'), '\n--- Proposed', indent(pc.after));
         out(`\nDecide:  pivot approve ${d.id} [--note "..."]   or   pivot reject ${d.id} [--note "..."]`);

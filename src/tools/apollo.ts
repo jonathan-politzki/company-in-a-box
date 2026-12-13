@@ -56,6 +56,7 @@ const SENIORITY = Object.fromEntries(LEVELS.map((l) => [l, [l]]));
  */
 export function icpToFilter(icp: Icp, relax: RelaxLevel = 0): Record<string, string | boolean | string[]> {
   const filter: Record<string, string | boolean | string[]> = {};
+  if(icp.domains?.length)filter.q_organization_domains_list=icp.domains;
   const titles = icpTitles(icp);
   if (titles.length) Object.assign(filter, { person_titles: titles, include_similar_titles: true });
   filter.person_locations = icpCountries(icp);

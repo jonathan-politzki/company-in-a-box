@@ -3,6 +3,7 @@
 // Every /api request belongs to a workspace (src/auth.ts) and sees only that workspace's rows:
 // a test id from another workspace is a 404, the same as one that does not exist.
 
+import { explorationList, explorationSchema, loadProposals, queueExploration } from './explorations';
 import { companies, launchCompanies, launchSchema, publish, publishSchema } from './companies';
 import { companyPage, expired } from './company-runtime';
 import { studyEvidence, studyModeLive, type SpendPayload } from './studies';
@@ -1505,6 +1506,7 @@ export async function startTest(
   input: { idea?: unknown; kind?: unknown; deskOnly?: unknown; repo?: unknown; budgetUsd?: number; licenseReviewed?: unknown },
 ): Promise<Test> {
   const kind = (input.kind ?? 'idea') as TestKind;
+  if (kind==='population') throw new ApiError(400, 'Start with a verified population in Companies.');
   if (!KINDS.includes(kind)) throw new ApiError(400, `kind must be one of: ${KINDS.join(', ')}.`);
   const deskOnly = optionalBool(input.deskOnly, 'deskOnly');
   if (kind === 'repo') {
@@ -1750,7 +1752,7 @@ function createApi(): Hono<Env> {
   // A bulk create carries up to MAX_BULK_IDEAS ideas; everything else is small.
   const small = tooLarge(64 * 1024);
   const large = tooLarge(3 * 1024 * 1024);
-  api.use('*', (c, next) => (c.req.path.endsWith('/tests/bulk') || c.req.path.endsWith('/companies') ? large(c, next) : small(c, next)));
+  api.use('*', (c, next) => (c.req.path.endsWith('/tests/bulk') || c.req.path.endsWith('/companies') || c.req.path.endsWith('/explorations') ? large(c, next) : small(c, next)));
 
   api.onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.message }, err.status);
@@ -1860,6 +1862,27 @@ function createApi(): Hono<Env> {
   });
 
   // Company plans are private and use the installation's calendar and Jean credentials.
+  api.use('/companies/*', async(c,next)=>{
+    if(who(c).readOnly) throw new ApiError(403,'Company plans are private.');
+    await next();
+  });
+  opGet('/companies/explorations', 'Explorations', async c=>({items:await explorationList(ws(c))}));
+  api.post('/companies/explorations', async c=>{
+    needOperator(who(c),'Researching a portfolio');
+    const result=explorationSchema.safeParse(await readBody(c));
+    if(!result.success)throw new ApiError(400,'Give 5–60,000 characters and a positive budget of at most $50.');
+    if(!config.anthropicApiKey || (result.data.kind!=='note' && !config.exaApiKey))throw new ApiError(409,'Configure Anthropic for plans and Exa for population searches.');
+    return c.json({id:await queueExploration(ws(c),result.data)},202);
+  });
+  api.post('/companies/explorations/:id/start', async c=>{
+    needOperator(who(c),'Starting a portfolio');
+    const {indices,budgetUsd,deskOnly}=await readBody(c);
+    const offers=Array.isArray(indices) ? await loadProposals(ws(c),c.req.param('id'),indices):null;
+    if(!offers) throw new ApiError(400,'Choose one or more proposals from this exploration.');
+    const result=launchSchema.safeParse({plans:offers.map(o=>o.plan),budgetUsd,deskOnly});
+    if(!result.success)throw new ApiError(400,'Check your selected proposals and budget.');
+    return c.json({ids:await launchCompanies(ws(c),result.data,offers.map(o=>o.sources))},201);
+  });
   opGet('/companies', 'Company plans', c => companies(ws(c)));
   api.post('/companies', async c => {
     needOperator(who(c), 'Starting companies');
@@ -1873,7 +1896,7 @@ function createApi(): Hono<Env> {
     const test = await openTest(c);
     const result = publishSchema.safeParse(await readBody(c));
     if (!result.success) throw new ApiError(400, 'Use a Cal.com event link, numeric event type ID and optionally a Stripe Payment Link.');
-    const changed = await mapErrors(() => publish(test, result.data), [[/company_runs_event_type_key/, 409, () => 'That calendar event belongs to another company.']]);
+    const changed = await mapErrors(() => publish(test, result.data), [[/company_runs_stripe_link_key/,409,()=> 'That Stripe link belongs to another company.'],[/company_runs_event_type_key/, 409, () => 'That calendar event belongs to another company.']]);
     if (!changed) throw new ApiError(409, 'Check the current page, deadline and original calendar event ID before publishing.');
     return c.json({ ok: true });
   });

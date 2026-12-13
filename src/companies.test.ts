@@ -56,7 +56,7 @@ test('review exact page, protect forms and custom hosts, verify and attribute ca
   assert.equal(await companySendBlock(id,body.pageId),null);
   const live = await own();
   assert.match(live.text,/Book a discovery call/);
-  assert.ok(live.text.includes(body.booking) && live.text.includes(body.checkout));
+  assert.ok(live.text.includes(body.booking) && live.text.includes('/pay/') && !live.text.includes(body.checkout));
   assert.match(live.text,/id="estimate"/);
   const second = (await launch()).json.ids[0];
   await page(second,'pg_other','other');

@@ -16,6 +16,7 @@ import type { JobHandler } from './worker';
 import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdict } from './types';
 import { research } from './stages/research';
 import { hypothesize } from './stages/hypothesize';
+import { explorationJob } from './explorations';
 import { expired } from './company-runtime';
 import { decide, pendingApprovals, gateHooks } from './gate';
 import { MAX_DROP_CHARS, MAX_IDEA_CHARS, needsIntake, withoutLinks } from './intake';
@@ -47,6 +48,7 @@ export const STAGES: Record<RunnableStage, StageFn> = { research, hypothesize, p
  */
 const skipPage: StageFn = async () => ({ next: 'prospects', summary: 'A discovery test has no page: it asks, it does not offer.' });
 export const KIND_STAGES: Record<TestKind, Partial<Record<RunnableStage, StageFn>>> = {
+  population: {},
   idea: {},
   discovery: { research: segment, page: skipPage, learn: harvest },
   repo: { research: studyRepo },
@@ -385,6 +387,7 @@ export const draftCompanyStudy: JobHandler = async (job, workerId) => {
 };
 
 export const HANDLERS: Record<string, JobHandler> = {
+  explore: explorationJob,
   stage: runStageJob,
   'company.close': closeCompany,
   'company.study': draftCompanyStudy,

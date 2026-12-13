@@ -12,6 +12,8 @@
 // daily salt; no address is ever stored.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { bookCall, bookingForm, nativeReady } from './native-calendar';
+import { paymentUrl,recordPayment,signedByStripe,stripeSecret } from './payments';
 import { calendarReady, ingestBooking, signedByCal } from './calendar';
 import { companyPage } from './company-runtime';
 import { isIP } from 'node:net';
@@ -720,7 +722,40 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.get('/p/:slug', guard(async (c) => viewPage(c, await slugPage(c), false)));
   app.get('/r/:messageId', guard((c) => followLink(c, c.req.param('messageId') ?? '', null)));
   app.post('/p/:slug/signup', guard(async (c) => signUp(c, await slugPage(c), false)));
-  app.post('/webhooks/cal', guard(async c => {
+  app.get('/pay/:token',guard(async c=>{
+    const url=await paymentUrl(c.req.param('token')??'');
+    return url ? c.redirect(url,302) : notFound(c);
+  }));
+  app.post('/webhooks/stripe',guard(async c=>{
+    if(!stripeSecret())return notFound(c);
+    if(!(await limiter.hit('stripe',await addressToken(c),WEBHOOK_RULE)).allowed)return c.json({ok:false},429);
+    const body=await readBody(c,WEBHOOK_MAX_BYTES);
+    if(body===null)return c.json({ok:false},413);
+    if(!signedByStripe(body,c.req.header('stripe-signature')??''))return c.json({ok:false},401);
+    let input:unknown;
+    try{input=JSON.parse(body)}catch{return c.json({ok:false},400)}
+    await recordPayment(input);
+    return c.json({ok:true});
+  }));
+  app.get('/book/:slug',guard(async c=>{
+    if(!nativeReady())return notFound(c);
+    if(!(await limiter.hit('calendar-read',await addressToken(c),VIEW_RULE)).allowed)return c.text('Try again later.',429);
+    const html=await bookingForm(c.req.param('slug')??'');
+    return html?sendHtml(c,html):notFound(c);
+  }));
+  app.post('/book/:slug',guard(async c=>{
+    if(!nativeReady())return notFound(c);
+    if(c.req.header('sec-fetch-site')==='cross-site')return c.text('Open the calendar page first.',403);
+    if(!(await limiter.hit('calendar-write',await addressToken(c),SIGNUP_RULE)).allowed)return c.text('Try again later.',429);
+    const body=await readBody(c,SIGNUP_MAX_BYTES);
+    if(body===null)return c.text('Too large',413);
+    const fields=parseFields(c,body);
+    const email=cleanEmail(fields.email);
+    if(!email)return c.text('Check your email address.',400);
+    const booked=await bookCall(c.req.param('slug')??'',Number(fields.slot),email);
+    return booked?c.text('Booked. Look for the invitation from Google Calendar.'):c.text('That time is unavailable. Reload the booking page to choose another.',409);
+  }));
+  const calWebhook = guard(async c => {
     if (!calendarReady()) return notFound(c);
     const rate = await limiter.hit('cal-webhook', await addressToken(c), WEBHOOK_RULE);
     if (!rate.allowed) return c.json({ ok: false }, 429);
@@ -731,7 +766,9 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     try { payload = JSON.parse(raw); } catch { return c.json({ ok: false }, 400); }
     await ingestBooking(payload);
     return c.json({ ok: true });
-  }));
+  });
+  app.post('/webhooks/cal',calWebhook);
+  app.post('/webhooks/calcom',calWebhook);
   app.post('/webhooks/instantly', guard(instantlyWebhook));
 
   // Used when this app is served on its own (`pivot public`).

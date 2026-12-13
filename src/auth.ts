@@ -153,6 +153,10 @@ export async function authenticate(c: Context): Promise<Answer> {
     if (!principal) return refuse(401, NEED_TOKEN);
   } else if (!header.trim() && publicView() && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
     // A public showcase: anyone may look at all of it, the system pages included. Only GET and HEAD reach here.
+    // The showcase exposes full test history. A private run would leak via
+    // test detail, exports and approvals even if its own API were hidden.
+    if(await one('SELECT 1 FROM company_runs c JOIN tests t ON t.id=c.test_id WHERE t.workspace_id=? LIMIT 1', DEFAULT_WORKSPACE))
+      return refuse(401, 'This workspace has private company runs. Sign in with your token.');
     principal = { workspaceId: DEFAULT_WORKSPACE, via: 'viewer', operator: true, readOnly: true };
   } else if (header.trim() || owner) {
     return refuse(401, publicView() ? 'This dashboard is view only. Sign in with the owner\'s token to change anything.' : NEED_TOKEN);

@@ -23,7 +23,7 @@ export const STAGES: Stage[] = ['research', 'hypothesize', 'panel', 'screen', 'd
 const STATUSES: TestStatus[] = ['active', 'paused', 'concluded'];
 const VERDICTS = ['pull', 'no_pull', 'inconclusive'] as const;
 
-export const KINDS: TestKind[] = ['idea', 'discovery', 'repo'];
+export const KINDS: TestKind[] = ['idea', 'discovery', 'repo', 'population'];
 export const SORTS = ['default', 'signal', 'desk', 'panel', 'newest', 'updated', 'spend', 'takeoff'] as const;
 export type Sort = (typeof SORTS)[number];
 

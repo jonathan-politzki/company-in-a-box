@@ -34,7 +34,7 @@ export function startWorker(opts: { handlers: Record<string, JobHandler>; concur
   let wake: (() => void) | null = null;
 
   async function runJob(job: Job): Promise<void> {
-    const handler = opts.handlers[job.kind];
+    const handler = opts.handlers[job.kind.startsWith('explore.') ? 'explore' : job.kind];
     const beat = setInterval(() => {
       heartbeat(job, id, leaseMs).then(
         (held) => held || log.warn('lease lost', { job: job.id }),
