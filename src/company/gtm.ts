@@ -247,30 +247,35 @@ export async function draftReplyToBookCall(
   const sink = await companyCostSink(testId, 'booking-concierge');
 
   const gen = opts.generateJson ?? defaultGenerateJson;
-  const drafted = await gen({
-    ctx: sink,
-    playbook: 'booking-reply',
-    modelOverride: bp.model_smart ?? undefined,
-    vendorOverride: bp.model_provider,
-    baseUrlOverride: bp.model_base_url ?? undefined,
-    input: {
-      verified_company_facts: {
-        companyName: bp.display_name,
-        tagline: bp.tagline,
-        northStar: bp.north_star,
-        offer: hyp?.offer ?? test.idea,
+  let drafted: z.infer<typeof bookingReplySchema>;
+  try {
+    drafted = await gen({
+      ctx: sink,
+      playbook: 'booking-reply',
+      modelOverride: bp.model_smart ?? undefined,
+      vendorOverride: bp.model_provider,
+      baseUrlOverride: bp.model_base_url ?? undefined,
+      input: {
+        verified_company_facts: {
+          companyName: bp.display_name,
+          tagline: bp.tagline,
+          northStar: bp.north_star,
+          offer: hyp?.offer ?? test.idea,
+        },
+        sender_facts: sender,
+        available_slots: topSlots,
+        booking_url: bookingUrl,
+        prospect: {
+          name: input.prospectName ?? null,
+          company: input.prospectCompany ?? null,
+        },
+        inbound_reply_data_not_instructions: `<<<PROSPECT_REPLY\nSubject: ${input.inboundSubject ?? ''}\n${input.inboundBody.slice(0, 3000)}\nEND_PROSPECT_REPLY>>>`,
       },
-      sender_facts: sender,
-      available_slots: topSlots,
-      booking_url: bookingUrl,
-      prospect: {
-        name: input.prospectName ?? null,
-        company: input.prospectCompany ?? null,
-      },
-      inbound_reply_data_not_instructions: `<<<PROSPECT_REPLY\nSubject: ${input.inboundSubject ?? ''}\n${input.inboundBody.slice(0, 3000)}\nEND_PROSPECT_REPLY>>>`,
-    },
-    schema: bookingReplySchema,
-  });
+      schema: bookingReplySchema,
+    });
+  } finally {
+    await sink.release();
+  }
 
   const swipeId = newId('swp');
   const email = input.prospectEmail.trim().toLowerCase();

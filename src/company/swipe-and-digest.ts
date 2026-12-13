@@ -7,6 +7,7 @@ import { config } from '../core/config';
 import { all, count, insert, newId, now, one, run, tx, update } from '../core/db';
 import { decide } from '../core/gate';
 import { escapeHtml } from '../market/page-template';
+import { dispatchApprovedSwipeItem } from './dispatcher';
 
 export type SwipeDecision = 'approve' | 'skip' | 'later';
 
@@ -223,7 +224,19 @@ export async function decideSwipeCard(
     await decide(item.approval_id, decision === 'approve' ? 'approved' : 'rejected', reason ?? undefined).catch(() => {});
   }
 
-  return { id: item.id, status: decision === 'approve' ? ('approved' as const) : ('skipped' as const) };
+  let dispatch: Awaited<ReturnType<typeof dispatchApprovedSwipeItem>> | undefined;
+  if (decision === 'approve' && !item.approval_id) {
+    dispatch = await dispatchApprovedSwipeItem(item.id, {
+      operatorApproved: opts.operator === true,
+      actor: opts.operator ? 'operator' : 'swipe_link',
+    }).catch(() => undefined);
+  }
+
+  return {
+    id: item.id,
+    status: decision === 'approve' ? ('approved' as const) : ('skipped' as const),
+    ...(dispatch ? { dispatch } : {}),
+  };
 }
 
 // ---------- Signed Mobile Swipe Link (GET previews safely, POST executes) ----------

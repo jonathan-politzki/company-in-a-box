@@ -103,7 +103,7 @@ export function summarise(pairs: CalibrationPair[]): CalibrationCell[] {
 }
 
 /** The panel-interview playbook hash most used for this test while its panel was answering. */
-async function panelVersion(testId: string, firstAt: string, lastAt: string): Promise<string> {
+export async function panelVersion(testId: string, firstAt: string, lastAt: string): Promise<string> {
   const from = new Date(Date.parse(firstAt) - 15 * 60_000).toISOString();
   const to = new Date(Date.parse(lastAt) + 60_000).toISOString();
   const rows = await all<{ playbook_hash: string; n: number }>(

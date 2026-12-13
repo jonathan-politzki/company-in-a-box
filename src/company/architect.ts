@@ -443,26 +443,27 @@ export async function executeCompanyAgent(
     throw new Error(`Agent ${agent.name} reached its budget limit of $${agent.budget_usd.toFixed(2)}.`);
   }
 
-  const runId = newId('arn');
-  await insert('company_agent_runs', {
-    id: runId,
-    agent_id: agent.id,
-    test_id: testId,
-    signal_id: opts.signalId ?? null,
-    status: 'running',
-    summary: null,
-    output_json: null,
-    cost_usd: 0,
-    created_at: now(),
-  });
-
   let runCost = 0;
+  // Reserve company budget BEFORE inserting a 'running' agent_run row so a budget refusal
+  // never leaves an orphaned 'running' record behind.
   const sink = await companyCostSink(testId, 'agent-run', { agent: agent.slug }, async (usd) => {
     runCost += usd;
     await run('UPDATE company_agents SET spent_usd = spent_usd + ? WHERE id = ?', usd, agent.id);
   });
 
+  const runId = newId('arn');
   try {
+    await insert('company_agent_runs', {
+      id: runId,
+      agent_id: agent.id,
+      test_id: testId,
+      signal_id: opts.signalId ?? null,
+      status: 'running',
+      summary: null,
+      output_json: null,
+      cost_usd: 0,
+      created_at: now(),
+    });
     const [memories, signals, contacts] = await Promise.all([
       all<{ kind: string; rule_text: string }>(
         'SELECT kind, rule_text FROM company_memories WHERE test_id = ? AND (agent_slug IS NULL OR agent_slug = ?) ORDER BY created_at DESC LIMIT 20',
@@ -617,11 +618,19 @@ export async function executeCompanyAgent(
     });
 
     await recordAgentOutcomeAndAdjustCadence(agent.id, 'clean_run');
+    if (earnedReady && queuedIds.length > 0) {
+      const { dispatchApprovedSwipeItem } = await import('./dispatcher');
+      for (const sid of queuedIds) {
+        await dispatchApprovedSwipeItem(sid, { operatorApproved: false }).catch(() => {});
+      }
+    }
     return { runId, summary: out.summary, queuedSwipeIds: queuedIds, earnedAutoApproved: earnedReady, costUsd: runCost };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await recordAgentOutcomeAndAdjustCadence(agent.id, 'blocked_or_error').catch(() => {});
-    await update('company_agent_runs', runId, { status: 'failed', summary: msg.slice(0, 500), cost_usd: runCost });
+    await update('company_agent_runs', runId, { status: 'failed', summary: msg.slice(0, 500), cost_usd: runCost }).catch(() => {});
     throw err;
+  } finally {
+    await sink.release();
   }
 }

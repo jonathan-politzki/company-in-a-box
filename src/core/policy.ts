@@ -17,7 +17,7 @@
 
 import { createHash } from 'node:crypto';
 import { config } from './config';
-import { all } from './db';
+import { all, one } from './db';
 import { decide, getApproval } from './gate';
 import { BOUNCE_LIMIT, BOUNCE_MIN_SENT, STOP_LIMIT, governorTrips } from './guards';
 import { currentPlaybook } from '../model/playbooks';
@@ -220,6 +220,18 @@ export async function considerAutoApproval(approvalId: string, opts: { now?: Dat
   const approval = await getApproval(approvalId);
   if (!approval || approval.kind !== 'send_batch') return held('not a send batch');
   if (approval.status !== 'pending') return alreadyDecided(approval);
+
+  // Per-company autonomy policy always overrides global auto-approval.
+  // If a company is explicitly set to "review", never auto-approve its outbound batches.
+  if (approval.test_id) {
+    const bp = await one<{ autonomy_mode: string }>(
+      'SELECT autonomy_mode FROM company_blueprints WHERE test_id = ?',
+      approval.test_id,
+    );
+    if (bp && bp.autonomy_mode === 'review') {
+      return held('company autonomy_mode is "review"; held for a person');
+    }
+  }
 
   if (s.mode === 'auto') {
     const autoId = 'policy:auto-v1';

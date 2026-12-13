@@ -7,9 +7,15 @@ import { after, test } from 'node:test';
 import { loginWithGoogle, loginWithPassword, registerAccount, resolveSessionToken } from '../access/accounts';
 import { createApp } from '../server';
 import { publicApp } from '../public';
-import { all, closeDb, count, one, run } from '../core/db';
+import { all, closeDb, count, insert, newId, now, one, run } from '../core/db';
 import { createTest } from '../core/engine';
 import { requestApproval } from '../core/gate';
+import { considerAutoApproval } from '../core/policy';
+import { testMetrics } from '../market/metrics';
+import { enforce } from '../stages/learn';
+import { makeScreen } from '../stages/screen';
+import { BudgetSpentError, companyCostSink } from './cost';
+import { dispatchApprovedSwipeItem, runDueCompanyHeartbeats } from './dispatcher';
 import { detectVendor, resolveTarget, toOpenAiMessages } from '../model/model-gateway';
 import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from './architect';
 import { signedByStripe } from './payments';
@@ -926,4 +932,248 @@ test('14. A company that has spent its budget cannot spend more through the comp
   }) as any;
   await assert.rejects(() => buildFreeWorkBrief(t.id, { targetOrg: 'Lakeshore Residential' }, { generateJson: never }), /has spent its budget/);
   await assert.rejects(() => buildCompanyProductArtifact(t.id, { tier: 'interactive_demo', generateJson: never }), /has spent its budget/);
+});
+
+test('15. Per-company autonomy_mode = "review" overrides global PIVOT_AUTO_APPROVE = "auto" for outbound send_batch', async () => {
+  const t = await createTest('Human-reviewed enterprise outbound company', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'CarefulCo' });
+  await run("UPDATE company_blueprints SET autonomy_mode = 'review' WHERE test_id = ?", t.id);
+
+  const approval = await requestApproval({
+    workspaceId: t.workspace_id,
+    testId: t.id,
+    kind: 'send_batch',
+    summary: 'Simulated email batch for review-mode company',
+    payload: { count: 3, policyClass: 'test-class' },
+  });
+
+  const decision = await considerAutoApproval(approval.id, { settings: { mode: 'auto' } });
+  assert.equal(decision.approved, false);
+  assert.equal(decision.by, null);
+  assert.match(decision.reason, /autonomy_mode is "review"/i);
+  assert.equal((await one<{ status: string }>('SELECT status FROM approvals WHERE id = ?', approval.id))?.status, 'pending');
+});
+
+test('16. Regular experiment with verified invoice revenue (no company_runs row) cannot be killed as no_pull', async () => {
+  const t = await createTest('Regular experiment that closes a $750 invoice', { deskOnly: true });
+  // Ensure there is no company_runs row for this test.
+  assert.equal(await one('SELECT 1 FROM company_runs WHERE test_id = ?', t.id), undefined);
+
+  const inv = await createCompanyInvoice(t.id, {
+    title: 'Pilot setup',
+    description: '14-day pilot setup for clinic',
+    amountCents: 75_000,
+    currency: 'usd',
+  });
+  await run("UPDATE billing_invoices SET status = 'invoiced', stripe_session_id = 'cs_live_750' WHERE id = ?", inv.id);
+  const settled = await settleInvoice({
+    id: 'evt_live_750',
+    type: 'checkout.session.completed',
+    livemode: true,
+    data: {
+      object: {
+        id: 'cs_live_750',
+        payment_status: 'paid',
+        amount_total: 75_000,
+        currency: 'usd',
+        metadata: { pivot_invoice_id: inv.id, pivot_test_id: t.id },
+      },
+    },
+  });
+  assert.equal(settled.settled, true);
+
+  const m = await testMetrics(t.id);
+  assert.equal(m.company, undefined);
+  assert.equal(m.paidSessions, 1);
+  assert.equal(m.revenueCents, 75_000);
+
+  const enforced = enforce(
+    {
+      decision: 'conclude',
+      reasoning: '20 emails sent, 0 replies.',
+      verdict: 'no_pull',
+      verdict_reason: 'No replies after 20 sends.',
+      new_hypothesis: null,
+      learnings: [],
+      playbook_proposal: null,
+    },
+    { ...m, sent: 20 },
+    20,
+  );
+  assert.equal(enforced.action, 'keep');
+  assert.match(enforced.override ?? '', /confirmed demand/i);
+});
+
+test('17. Atomic budget reservations prevent concurrent operations from exceeding company budget_usd', async () => {
+  const t = await createTest('Concurrent budget enforcement company', { deskOnly: true });
+  // Scenario A: $4.99 spent of $5.00 budget -> two concurrent $0.10 ops both rejected, spend stays $4.99.
+  await run('UPDATE tests SET budget_usd = 5.0, spent_usd = 4.99 WHERE id = ?', t.id);
+  const [a1, a2] = await Promise.allSettled([
+    companyCostSink(t.id, 'op-a', {}, undefined, { reserveUsd: 0.1 }),
+    companyCostSink(t.id, 'op-b', {}, undefined, { reserveUsd: 0.1 }),
+  ]);
+  assert.equal(a1.status, 'rejected');
+  assert.equal(a2.status, 'rejected');
+  assert.ok(a1.reason instanceof BudgetSpentError);
+  assert.ok(a2.reason instanceof BudgetSpentError);
+  const afterA = await one<{ spent_usd: number }>('SELECT spent_usd FROM tests WHERE id = ?', t.id);
+  assert.ok(Number(afterA?.spent_usd) <= 5.0);
+
+  // Scenario B: $4.90 spent of $5.00 budget -> two concurrent $0.10 ops: exactly 1 succeeds, 1 rejects; release() refunds unused.
+  await run('UPDATE tests SET spent_usd = 4.90 WHERE id = ?', t.id);
+  const [b1, b2] = await Promise.allSettled([
+    companyCostSink(t.id, 'op-c', {}, undefined, { reserveUsd: 0.1 }),
+    companyCostSink(t.id, 'op-d', {}, undefined, { reserveUsd: 0.1 }),
+  ]);
+  const winners = [b1, b2].filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof companyCostSink>>> => r.status === 'fulfilled');
+  const losers = [b1, b2].filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+  assert.equal(winners.length, 1);
+  assert.equal(losers.length, 1);
+  assert.ok(losers[0].reason instanceof BudgetSpentError);
+
+  await winners[0].value.addCost(0.03, 'actual LLM spend');
+  await winners[0].value.release();
+  const afterB = await one<{ spent_usd: number }>('SELECT spent_usd FROM tests WHERE id = ?', t.id);
+  assert.ok(Math.abs(Number(afterB?.spent_usd) - 4.93) < 0.001, `expected ~$4.93 after reconciliation, got ${afterB?.spent_usd}`);
+});
+
+test('18. Budget-refused specialist agent run never leaves an orphaned "running" row in company_agent_runs', async () => {
+  const t = await createTest('Exhausted budget agent run check', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'BudgetedCo' });
+  const agent = await one<{ id: string; slug: string }>('SELECT id, slug FROM company_agents WHERE test_id = ? LIMIT 1', t.id);
+  assert.ok(agent);
+
+  await run('UPDATE tests SET spent_usd = budget_usd WHERE id = ?', t.id);
+  await assert.rejects(() => executeCompanyAgent(t.id, agent.id), BudgetSpentError);
+
+  const stuck = await count("SELECT COUNT(*)::int AS n FROM company_agent_runs WHERE test_id = ? AND status = 'running'", t.id);
+  assert.equal(stuck, 0, 'budget refusal must leave zero running rows');
+});
+
+test('19. Specialist action dispatcher routes approved swipe emails through send_batch and heartbeats run due agents', async () => {
+  const t = await createTest('Specialist execution loop company', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'DispatchCo' });
+  await run("UPDATE company_blueprints SET autonomy_mode = 'review', heartbeat_enabled = 1, heartbeat_minutes = 15 WHERE test_id = ?", t.id);
+
+  // Create an approved email swipe item and dispatch it idempotently.
+  const swipeId = newId('swp');
+  await insert('swipe_items', {
+    id: swipeId,
+    workspace_id: t.workspace_id,
+    test_id: t.id,
+    agent_id: null,
+    approval_id: null,
+    kind: 'email_outreach',
+    channel: 'email',
+    recipient: 'owner@hvac-chicago.example',
+    title: 'After-hours dispatch overflow',
+    body: 'Noticed your 24/7 emergency line on your site. Open to a 10-minute look at automated intake?',
+    why: 'High-intent commercial HVAC prospect',
+    evidence_url: null,
+    payload_json: '{}',
+    status: 'approved',
+    skip_reason: null,
+    edited_body: null,
+    decided_at: now(),
+    created_at: now(),
+  });
+
+  const first = await dispatchApprovedSwipeItem(swipeId, { operatorApproved: true });
+  assert.equal(first.dispatched, true);
+  assert.equal(first.dispatchKind, 'send_batch');
+  assert.equal(first.queuedForSend, true);
+  assert.ok(first.approvalId);
+  assert.ok(first.messageId);
+
+  const msg = await one<{ status: string; subject: string }>('SELECT status, subject FROM messages WHERE id = ?', first.messageId);
+  assert.equal(msg?.status, 'held');
+  assert.equal(msg?.subject, 'After-hours dispatch overflow');
+
+  // Second call is a strict no-op (idempotent).
+  const second = await dispatchApprovedSwipeItem(swipeId, { operatorApproved: true });
+  assert.equal(second.dispatched, false);
+  assert.equal(second.alreadyDispatched, true);
+
+  // Scheduled heartbeat runner finds due agents on active companies.
+  const executed: string[] = [];
+  const hb = await runDueCompanyHeartbeats({
+    limit: 2,
+    executeAgent: (async (_testId: string, agentId: string) => {
+      executed.push(agentId);
+      return { runId: 'arn_fake', summary: 'ok', queuedSwipeIds: [], earnedAutoApproved: false, costUsd: 0 };
+    }) as any,
+  });
+  assert.ok(hb.ran >= 1);
+  assert.ok(executed.length >= 1);
+});
+
+test('20. Screen stage passes historically calibrated panel score from correctPanelScore() to the model', async () => {
+  const t = await createTest('Calibrated screening test', { deskOnly: true });
+  const hypId = newId('h');
+  const ts = now();
+  await insert('hypotheses', {
+    id: hypId,
+    test_id: t.id,
+    version: 1,
+    icp_json: JSON.stringify({ summary: 'Operations leads at US freight brokers', titles: ['VP Ops'], industries: ['Logistics'], size: '20-100', locations: ['United States'] }),
+    pain: 'Manual detention invoice reconciliation takes 8 hours/week',
+    offer: 'Automated detention invoice triage',
+    angles_json: JSON.stringify([{ name: 'Time saved', pitch: 'Cut 8 hours/week of manual detention billing' }]),
+    success_criteria: '2 positive replies or 1 paid pilot in 20 sends',
+    kill_criteria: '0 replies after 20 sends',
+    rationale: 'Freight brokers lose margin on manual detention billing.',
+    status: 'active',
+    created_at: ts,
+  });
+
+  // Insert 6 synthetic panel seats (>= PANEL_MIN_ANSWERED)
+  for (let seat = 1; seat <= 6; seat++) {
+    await insert('panel_responses', {
+      id: newId('pr'),
+      test_id: t.id,
+      hypothesis_id: hypId,
+      seat,
+      persona_json: JSON.stringify({ name: `Person${seat}`, title: 'VP Ops', company: 'a 50-person freight broker', context: 'Handles carrier invoices daily and ignores generic cold email.' }),
+      has_pain: seat <= 5 ? 'yes' : 'no',
+      would_reply: seat <= 4 ? 'yes' : 'no',
+      objection: 'none',
+      best_angle: 'Time saved',
+      quote: 'Detention billing is a headache.',
+      created_at: ts,
+    });
+  }
+
+  let capturedInput: any = null;
+  const screenFn = makeScreen({
+    generateJson: (async (args: any) => {
+      capturedInput = args.input;
+      return {
+        buyer: { rating: 18, reason: 'Clear ICP', notes: [] },
+        pain: { rating: 8, reason: 'No sourced note yet', notes: [] },
+        space: { rating: 15, reason: 'Standard ops market', notes: [] },
+        testable: { rating: 20, reason: 'US buyers', notes: [] },
+        score: 61,
+        summary: 'Reasonable first read.',
+      };
+    }) as any,
+  });
+
+  const hyp = await one<any>('SELECT * FROM hypotheses WHERE id = ?', hypId);
+  await screenFn({
+    test: (await one<any>('SELECT * FROM tests WHERE id = ?', t.id))!,
+    hypothesis: {
+      ...hyp,
+      icp: JSON.parse(hyp.icp_json),
+      angles: JSON.parse(hyp.angles_json),
+    },
+    runId: 'run_screen_cal',
+    log: () => {},
+    addCost: async () => {},
+    remainingBudgetUsd: async () => 5.0,
+  });
+
+  assert.ok(capturedInput?.synthetic_panel, 'screen input should include synthetic_panel');
+  assert.equal(typeof capturedInput.synthetic_panel.calibrated_panel_score_0_to_100, 'number');
+  assert.equal(typeof capturedInput.synthetic_panel.calibration_basis, 'string');
+  assert.match(capturedInput.synthetic_panel.what_this_is, /Synthetic/i);
 });

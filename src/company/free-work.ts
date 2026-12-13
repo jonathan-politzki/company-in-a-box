@@ -77,25 +77,30 @@ export async function buildFreeWorkBrief(
   const sink = await companyCostSink(testId, 'free-work', { org: input.targetOrg });
 
   const gen = opts.generateJson ?? defaultGenerateJson;
-  const drafted = await gen({
-    ctx: sink,
-    playbook: 'free-work',
-    modelOverride: bp.model_smart ?? undefined,
-    vendorOverride: bp.model_provider,
-    baseUrlOverride: bp.model_base_url ?? undefined,
-    input: {
-      our_company: bp.display_name,
-      north_star: bp.north_star,
-      style_guide: bp.style_guide,
-      offer: hyp?.offer ?? test.idea,
-      target_org: input.targetOrg,
-      target_person: input.targetPerson ?? null,
-      extra_context: input.contextNotes ?? null,
-      target_signals: signals,
-      sourced_facts: notes,
-    },
-    schema: freeWorkSchema,
-  });
+  let drafted: z.infer<typeof freeWorkSchema>;
+  try {
+    drafted = await gen({
+      ctx: sink,
+      playbook: 'free-work',
+      modelOverride: bp.model_smart ?? undefined,
+      vendorOverride: bp.model_provider,
+      baseUrlOverride: bp.model_base_url ?? undefined,
+      input: {
+        our_company: bp.display_name,
+        north_star: bp.north_star,
+        style_guide: bp.style_guide,
+        offer: hyp?.offer ?? test.idea,
+        target_org: input.targetOrg,
+        target_person: input.targetPerson ?? null,
+        extra_context: input.contextNotes ?? null,
+        target_signals: signals,
+        sourced_facts: notes,
+      },
+      schema: freeWorkSchema,
+    });
+  } finally {
+    await sink.release();
+  }
 
   // Only URLs actually present in our sourced records can appear as cited sources.
   const sources: BriefSource[] = drafted.citedUrls

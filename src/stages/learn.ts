@@ -74,10 +74,15 @@ const defaults: LearnDeps = { generateJson, insightsForTest, testMetrics, reques
 
 /** The counted numbers of a test, as one line. Every verdict and every stored evidence string ends with it. */
 export function numbersLine(m: TestMetrics): string {
+  const paid = m.paidSessions ?? m.company?.paidSessions ?? 0;
   return (
     `${m.sent} sent, ${m.replies} replies (${m.positive} positive, ${m.neutral} neutral, ${m.negative} negative), ` +
     `${m.unsubscribes} unsubscribes, ${m.bounces} bounces, ${m.linkClicks} link clicks, ${m.pageViews} page views, ${m.signups} sign-ups` +
-    (m.company ? `, ${m.calls}/${m.company.targetCalls} booked calls (${m.company.bookedProspects} matched leads), ${m.company.paidSessions} paid sessions` : '')
+    (m.company
+      ? `, ${m.calls}/${m.company.targetCalls} booked calls (${m.company.bookedProspects} matched leads), ${paid} paid sessions`
+      : paid > 0
+        ? `, ${paid} paid sessions`
+        : '')
   );
 }
 
@@ -102,11 +107,16 @@ type Action = 'keep' | 'sharpen' | 'pivot' | 'conclude';
 /** Apply the rules a decision must pass. Returns the action to take and why it was changed, if it was. */
 export function enforce(d: Decision, m: TestMetrics, minSentToKill: number): { action: Action; override: string | null } {
   const keep = (why: string) => ({ action: 'keep' as const, override: `${why}; continuing instead.` });
+  const paidSessions = m.paidSessions ?? m.company?.paidSessions ?? 0;
   if (d.decision === 'conclude') {
     if (!d.verdict) return keep('The model concluded without a verdict');
-    if (m.company && d.verdict === 'pull' && m.calls < m.company.targetCalls) return keep('The company has not reached its booked-call target');
-    if (m.company && d.verdict === 'no_pull' && (m.calls >= m.company.targetCalls || m.company.paidSessions)) return keep('Review confirmed demand before ruling out this offer');
-    if (!m.company && d.verdict === 'pull' && m.positive === 0 && m.signups === 0) return keep('A "pull" verdict needs at least one positive reply or sign-up, and there are none');
+    if (m.company && d.verdict === 'pull' && m.calls < m.company.targetCalls && paidSessions === 0) return keep('The company has not reached its booked-call target');
+    if (d.verdict === 'no_pull' && (paidSessions > 0 || (m.company && m.calls >= m.company.targetCalls))) {
+      return keep('Review confirmed demand before ruling out this offer');
+    }
+    if (!m.company && d.verdict === 'pull' && m.positive === 0 && m.signups === 0 && paidSessions === 0) {
+      return keep('A "pull" verdict needs at least one positive reply or sign-up (or verified payment), and there are none');
+    }
     if (d.verdict === 'no_pull' && m.sent < minSentToKill) return keep(`A "no pull" verdict needs at least ${minSentToKill} emails sent, and only ${m.sent} were`);
   } else if ((d.decision === 'sharpen' || d.decision === 'pivot') && !d.new_hypothesis) {
     return keep(`The model chose to ${d.decision} without writing a new hypothesis`);

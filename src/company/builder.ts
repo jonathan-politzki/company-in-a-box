@@ -219,23 +219,28 @@ export async function buildCompanyProductArtifact(
   const sink = await companyCostSink(testId, 'product-builder', { tier });
 
   const gen = opts.generateJson ?? defaultGenerateJson;
-  const spec = await gen({
-    ctx: sink,
-    playbook: 'mvp-builder',
-    modelOverride: bp.model_smart ?? undefined,
-    vendorOverride: bp.model_provider,
-    baseUrlOverride: bp.model_base_url ?? undefined,
-    input: {
-      company_name: bp.display_name,
-      north_star: bp.north_star,
-      style_guide: bp.style_guide,
-      tier,
-      idea: test.idea,
-      hypothesis: hyp ? { icp: hyp.icp.summary, pain: hyp.pain, offer: hyp.offer } : null,
-      sourced_buyer_notes: notes,
-    },
-    schema: mvpSpecSchema,
-  });
+  let spec: z.infer<typeof mvpSpecSchema>;
+  try {
+    spec = await gen({
+      ctx: sink,
+      playbook: 'mvp-builder',
+      modelOverride: bp.model_smart ?? undefined,
+      vendorOverride: bp.model_provider,
+      baseUrlOverride: bp.model_base_url ?? undefined,
+      input: {
+        company_name: bp.display_name,
+        north_star: bp.north_star,
+        style_guide: bp.style_guide,
+        tier,
+        idea: test.idea,
+        hypothesis: hyp ? { icp: hyp.icp.summary, pain: hyp.pain, offer: hyp.offer } : null,
+        sourced_buyer_notes: notes,
+      },
+      schema: mvpSpecSchema,
+    });
+  } finally {
+    await sink.release();
+  }
 
   const baseSlug = `${test.slug}-app`;
   let slug = baseSlug;

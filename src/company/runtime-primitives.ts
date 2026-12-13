@@ -61,20 +61,25 @@ export async function onboardApprenticeFromTranscript(
 
   const sink = await companyCostSink(testId, 'apprentice-onboard');
 
-  const distilled = await gen({
-    ctx: sink,
-    playbook: 'apprentice-onboard',
-    modelOverride: bp.model_smart ?? undefined,
-    vendorOverride: bp.model_provider,
-    baseUrlOverride: bp.model_base_url ?? undefined,
-    input: {
-      company_name: bp.display_name,
-      north_star: bp.north_star,
-      channel_hint: input.channelHint ?? null,
-      raw_training_transcript: transcript.slice(0, 24_000),
-    },
-    schema: apprenticeRoleSchema,
-  });
+  let distilled: z.infer<typeof apprenticeRoleSchema>;
+  try {
+    distilled = await gen({
+      ctx: sink,
+      playbook: 'apprentice-onboard',
+      modelOverride: bp.model_smart ?? undefined,
+      vendorOverride: bp.model_provider,
+      baseUrlOverride: bp.model_base_url ?? undefined,
+      input: {
+        company_name: bp.display_name,
+        north_star: bp.north_star,
+        channel_hint: input.channelHint ?? null,
+        raw_training_transcript: transcript.slice(0, 24_000),
+      },
+      schema: apprenticeRoleSchema,
+    });
+  } finally {
+    await sink.release();
+  }
 
   const slug = distilled.slug.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'apprentice';
   const instructions = [

@@ -17,6 +17,7 @@ import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdi
 import { research } from '../stages/research';
 import { hypothesize } from '../stages/hypothesize';
 import { alertsEnabled, companyAlerts } from '../company/runs/company-alerts';
+import { runDueCompanyHeartbeats } from '../company/dispatcher';
 import { explorationJob } from '../company/runs/explorations';
 import { expired } from '../company/runs/company-runtime';
 import { decide, pendingApprovals, gateHooks } from './gate';
@@ -397,6 +398,11 @@ export const HANDLERS: Record<string, JobHandler> = {
     await companyAlerts();
     await completeThen(job,workerId,{kind:'system.company_alerts',runAt:later(60000)});
   },
+  'system.company_heartbeats': async (job, workerId) => {
+    if (process.env.PIVOT_COMPANY_HEARTBEATS === 'off') return complete(job, workerId);
+    await runDueCompanyHeartbeats({ limit: 5 });
+    await completeThen(job, workerId, { kind: 'system.company_heartbeats', runAt: later(60_000) });
+  },
   'system.allocate': runAllocateJob,
   'system.repo_index': runRepoIndexJob,
   'system.study_launch': runStudyLaunchJob,
@@ -421,6 +427,10 @@ export async function ensureSystemJobs(): Promise<void> {
   if (process.env.PIVOT_REPO_INDEX === 'on') await enqueue({ kind: 'system.repo_index' });
   // The portfolio brain reads across every test; it skips itself when nothing changed.
   if (process.env.PIVOT_BRAIN !== 'off') await enqueue({ kind: 'system.brain' });
+  // Autonomous specialist heartbeats and approved swipe-item dispatch.
+  if (process.env.PIVOT_ENV !== 'test' && process.env.PIVOT_COMPANY_HEARTBEATS !== 'off') {
+    await enqueue({ kind: 'system.company_heartbeats' });
+  }
 }
 
 // A stage job that used all its attempts: stop the test and say why.

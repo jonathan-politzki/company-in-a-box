@@ -97,17 +97,40 @@ def resolve_app_dir() -> Path:
     target = companyos_home() / "app"
     stamp = target / ".companyos-version"
     if bundled.is_dir():
+        expected_stamp = f"{PACKAGE_VERSION}:{_bundled_tree_fingerprint(bundled)}"
         needs_sync = not (target / "src" / "cli.ts").is_file()
-        if not needs_sync and stamp.is_file():
-            needs_sync = stamp.read_text(encoding="utf-8").strip() != PACKAGE_VERSION
+        if not needs_sync:
+            current_stamp = stamp.read_text(encoding="utf-8").strip() if stamp.is_file() else ""
+            needs_sync = current_stamp != expected_stamp
         if needs_sync:
             _sync_bundled_tree(bundled, target)
-            stamp.write_text(PACKAGE_VERSION + "\n", encoding="utf-8")
+            stamp.write_text(expected_stamp + "\n", encoding="utf-8")
         return target
 
     raise RuntimeError(
         "Could not locate Company in a Box runtime files. Run inside the repository or reinstall via `pip install .`."
     )
+
+
+def _bundled_tree_fingerprint(src: Path) -> str:
+    """Deterministic SHA-256 content hash of bundled `_app/` files so reinstalls refresh even at the same version."""
+    h = hashlib.sha256()
+    skip = {"data", "companies", "private", ".env", "node_modules", "__pycache__"}
+    files: list[Path] = []
+    for path in src.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(src)
+        if any(part in skip for part in rel.parts):
+            continue
+        files.append(path)
+    for path in sorted(files, key=lambda p: p.relative_to(src).as_posix()):
+        rel_str = path.relative_to(src).as_posix()
+        h.update(rel_str.encode("utf-8"))
+        h.update(b"\0")
+        h.update(path.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()[:16]
 
 
 def _sync_bundled_tree(src: Path, dst: Path) -> None:

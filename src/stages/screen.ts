@@ -14,7 +14,8 @@
 import { z } from 'zod';
 import { all, getActiveHypothesis, getTest, run } from '../core/db';
 import { generateJson } from '../model/llm';
-import { SYNTHETIC_LABEL, readPanel, type PanelRead } from '../market/panel';
+import { PANEL_MIN_ANSWERED, SYNTHETIC_LABEL, readPanel, type PanelRead } from '../market/panel';
+import { calibrationReport, correctPanelScore, panelCorrection, panelVersion } from '../market/calibration';
 import type { Hypothesis, ResearchNote, StageContext, StageFn } from '../core/types';
 import { hypothesisForModel, notesForModel } from './hypothesize';
 
@@ -53,8 +54,16 @@ export type ScreenOutput = z.infer<typeof screenSchema>;
 
 type NoteLike = Pick<ResearchNote, 'kind' | 'claim' | 'confidence' | 'source_url'>;
 
+export interface PanelCalibrationNote {
+  score: number | null;
+  basis: string;
+}
+
 /** The panel as the screen playbook sees it: counts and the summary, every part of it under a label that says synthetic. */
-export function panelForScreen(panel: Pick<PanelRead, 'score' | 'summary' | 'tally'> | null | undefined) {
+export function panelForScreen(
+  panel: Pick<PanelRead, 'score' | 'summary' | 'tally'> | null | undefined,
+  calibration?: PanelCalibrationNote | null,
+) {
   if (!panel || !panel.tally.seats) return null;
   const t = panel.tally;
   const best = t.angles[0];
@@ -64,6 +73,12 @@ export function panelForScreen(panel: Pick<PanelRead, 'score' | 'summary' | 'tal
     has_pain: t.hasPain,
     would_reply_to_a_cold_email: t.wouldReply,
     panel_score_0_to_100: panel.score,
+    ...(calibration
+      ? {
+          calibrated_panel_score_0_to_100: calibration.score,
+          calibration_basis: calibration.basis,
+        }
+      : {}),
     top_objections: t.objections.slice(0, 3).map((o) => ({ kind: o.label, seats: o.count, example: o.example })),
     angle_that_landed_best: best ? { angle: best.angle, seats: best.count } : null,
     summary: panel.summary,
@@ -77,6 +92,8 @@ export function screenInput(opts: {
   notes: NoteLike[];
   /** What the synthetic panel said about this hypothesis, when one was asked. */
   panel?: Pick<PanelRead, 'score' | 'summary' | 'tally'> | null;
+  /** Historical bias correction applied to the synthetic panel score, when available. */
+  panelCalibration?: PanelCalibrationNote | null;
 }) {
   const sourced = opts.notes.filter((n) => n.confidence === 'sourced');
   return {
@@ -91,7 +108,7 @@ export function screenInput(opts: {
       sourced_buyer: sourced.filter((n) => n.kind === 'buyer').length,
       competitors: opts.notes.filter((n) => n.kind === 'competitor').length,
     },
-    synthetic_panel: panelForScreen(opts.panel),
+    synthetic_panel: panelForScreen(opts.panel, opts.panelCalibration),
     rules: { factor_max: FACTOR_MAX, pain_cap_without_a_sourced_note: PAIN_CAP_UNSOURCED, testable_cap_outside_the_united_states: TESTABLE_CAP_ABROAD },
   };
 }
@@ -186,11 +203,23 @@ export function makeScreen(overrides: Partial<ScreenDeps> = {}): StageFn {
     if (fresh.desk_score != null && fresh.desk_score_reason?.startsWith(prefix)) return already(fresh.desk_score, hypothesis.version, await memoFor(ctx, hypothesis));
 
     const notes = await all<ResearchNote>('SELECT * FROM research_notes WHERE test_id = ? ORDER BY created_at, id LIMIT ?', test.id, MAX_NOTES);
+    const panel = await readPanel(test.id, hypothesis.id);
+    let panelCalibration: PanelCalibrationNote | null = null;
+    if (panel && panel.rows.length >= PANEL_MIN_ANSWERED) {
+      const times = panel.rows.map((r) => r.created_at).sort();
+      const dominantHash = await panelVersion(test.id, times[0], times[times.length - 1]);
+      const report = await calibrationReport(test.workspace_id);
+      const correction = panelCorrection(report, dominantHash);
+      panelCalibration = {
+        score: correctPanelScore(panel.rows, correction),
+        basis: correction.basis,
+      };
+    }
     const out = await deps.generateJson({
       ctx,
       playbook: 'screen',
       // The panel for this hypothesis version only: an earlier version's panel says nothing about this one.
-      input: screenInput({ idea: test.idea, hypothesis, notes, panel: await readPanel(test.id, hypothesis.id) }),
+      input: screenInput({ idea: test.idea, hypothesis, notes, panel, panelCalibration }),
       schema: screenSchema,
     });
 

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "companyos" / "_build"))
 
 import backend as pep517_backend  # noqa: E402
-from companyos.bootstrap import doctor, parse_env_file, resolve_app_dir, upsert_env_values  # noqa: E402
+from companyos.bootstrap import _bundled_tree_fingerprint, doctor, parse_env_file, resolve_app_dir, upsert_env_values  # noqa: E402
 from companyos.cli import build_parser, main as cli_main  # noqa: E402
 
 
@@ -101,6 +101,19 @@ class CompanyOSPythonPackageTests(unittest.TestCase):
         self.assertEqual(ns.cmd, "fork")
         self.assertEqual(ns.localize, "Austin, TX")
         self.assertEqual(cli_main(["mobile"]), 0)
+
+    def test_bundled_tree_fingerprint_detects_content_changes_at_same_version(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="companyos-fp-") as tmp:
+            root = Path(tmp) / "_app"
+            (root / "src").mkdir(parents=True)
+            cli_ts = root / "src" / "cli.ts"
+            cli_ts.write_text("export const version = 1;\n", encoding="utf-8")
+            fp1 = _bundled_tree_fingerprint(root)
+            self.assertEqual(fp1, _bundled_tree_fingerprint(root))
+
+            cli_ts.write_text("export const version = 2;\n", encoding="utf-8")
+            fp2 = _bundled_tree_fingerprint(root)
+            self.assertNotEqual(fp1, fp2, "Reinstalling at the same version must produce a new fingerprint when files change")
 
 
 if __name__ == "__main__":
