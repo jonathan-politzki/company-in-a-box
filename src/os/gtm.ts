@@ -2,12 +2,9 @@
 // robots.txt/ToS/CAPTCHA-safe contact-form classification, global suppression checks, and reply-to-booking drafts.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { config } from '../config';
-import { all, getActiveHypothesis, getTest, insert, insertIfAbsent, isSuppressed, newId, now, one, run, tx } from '../db';
+import { all, getActiveHypothesis, getTest, insert, insertIfAbsent, newId, now, one, run, tx } from '../db';
 import { request } from '../http';
 import { generateJson as defaultGenerateJson, type CostSink } from '../llm';
 import { log } from '../log';
@@ -93,114 +90,6 @@ export async function ingestCompanySignal(
     created_at: now(),
   });
   return { id, inserted, grade: judged.grade, reason: judged.reason };
-}
-
-// ---------- 60-Word Zero-Hedge Breadcrumb Lint & Thompson Sampling ----------
-
-const HEDGES: [RegExp, string][] = [
-  [/\bi don'?t know (if|whether)\b/i, 'contains a self-sabotaging hedge ("I don\'t know if/whether")'],
-  [/\b(sorry to bother|apologies for the cold|hope this finds you well|just checking in|touching base)\b/i, 'uses cliché cold-email filler'],
-  [/\b(as we discussed|following up on our chat|great meeting you)\b/i, 'implies false prior familiarity'],
-  [/\b(revolutionary|game[- ]changing|synergy|world[- ]class)\b/i, 'uses banned hype language'],
-];
-
-/** Check a breadcrumb cold opener against the strict honesty and brevity bar. */
-export function checkBreadcrumbOpener(body: string, maxWords = 65): string[] {
-  const problems: string[] = [];
-  const trimmed = String(body ?? '').trim();
-  const words = trimmed.split(/\s+/).filter(Boolean);
-  if (words.length > maxWords) problems.push(`too long (${words.length} words; breadcrumb limit is ${maxWords})`);
-  if (words.length < 10) problems.push('too short to carry a sourced reason for reaching out');
-  for (const [re, why] of HEDGES) if (re.test(trimmed)) problems.push(why);
-  if (!/\b(opt[- ]?out|unsubscribe|reply\s+"?no"?|stop)\b/i.test(trimmed)) {
-    problems.push('missing clear opt-out line (e.g. Reply "no" to opt out)');
-  }
-  return problems;
-}
-
-/** Marsaglia-Tsang Gamma(alpha, 1) sample for Beta(alpha, beta) Thompson sampling. */
-function sampleGamma(alpha: number, rng: () => number): number {
-  if (alpha < 1) return sampleGamma(1 + alpha, rng) * rng() ** (1 / alpha);
-  const d = alpha - 1 / 3;
-  const c = 1 / Math.sqrt(9 * d);
-  for (;;) {
-    let x = 0;
-    let v = 0;
-    do {
-      const u1 = Math.max(1e-12, rng());
-      const u2 = rng();
-      x = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      v = 1 + c * x;
-    } while (v <= 0);
-    v = v * v * v;
-    const u = Math.max(1e-12, rng());
-    if (u < 1 - 0.0331 * x * x * x * x) return d * v;
-    if (Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
-  }
-}
-
-export function sampleBeta(alpha: number, beta: number, rng: () => number = Math.random): number {
-  const x = sampleGamma(Math.max(0.5, alpha), rng);
-  const y = sampleGamma(Math.max(0.5, beta), rng);
-  return x / (x + y);
-}
-
-/** Choose the best opening style for a company via Thompson sampling on observed positive replies + booked calls. */
-export function chooseOpeningStyle(
-  stats: Record<OpeningStyle, { sent: number; conversions: number }>,
-  rng: () => number = Math.random,
-): OpeningStyle {
-  const styles: OpeningStyle[] = ['evidence_first', 'free_work_gift', 'sharp_question'];
-  let best: OpeningStyle = 'evidence_first';
-  let bestDraw = -1;
-  for (const s of styles) {
-    const row = stats[s] ?? { sent: 0, conversions: 0 };
-    const successes = Math.max(0, row.conversions);
-    const failures = Math.max(0, row.sent - successes);
-    const draw = sampleBeta(1 + successes, 1 + failures, rng);
-    if (draw > bestDraw) {
-      bestDraw = draw;
-      best = s;
-    }
-  }
-  return best;
-}
-
-// ---------- Cross-Repo Global Suppression (reads Pivot DB + optional local external files) ----------
-
-const DEFAULT_SUPPRESS_FILES = ['~/.companyos/suppress.json'];
-
-export async function isGloballySuppressed(
-  email: string,
-  workspaceId: string,
-  opts: { extraPaths?: string[] } = {},
-): Promise<{ suppressed: boolean; source: string | null }> {
-  const clean = email.trim().toLowerCase();
-  if (!clean) return { suppressed: true, source: 'empty' };
-  if (await isSuppressed(clean, workspaceId)) return { suppressed: true, source: 'pivot_suppressions' };
-  const crmBlocked = await one(
-    "SELECT 1 AS x FROM company_crm_contacts WHERE workspace_id = ? AND lower(email) = ? AND warmth = 'do_not_contact' LIMIT 1",
-    workspaceId,
-    clean,
-  );
-  if (crmBlocked) return { suppressed: true, source: 'company_crm_dnc' };
-
-  // Check injected paths (in tests) or configured external suppression lists (in live runs).
-  const candidatePaths = opts.extraPaths
-    ? opts.extraPaths
-    : !config.isTest
-      ? [...(process.env.PIVOT_EXTERNAL_SUPPRESS_PATHS?.split(',') ?? []), ...DEFAULT_SUPPRESS_FILES]
-      : [];
-
-  for (const rawPath of candidatePaths) {
-    const p = rawPath.trim().replace(/^~/, homedir());
-    if (!p || !existsSync(p)) continue;
-    try {
-      const content = readFileSync(p, 'utf8').toLowerCase();
-      if (content.includes(clean)) return { suppressed: true, source: p };
-    } catch {}
-  }
-  return { suppressed: false, source: null };
 }
 
 // ---------- Safe SMB & Personal Contact-Form Classifier (Zero CAPTCHA Solving, Robots & ToS Safe) ----------

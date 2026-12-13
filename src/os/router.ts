@@ -188,6 +188,8 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
     return c.json(await harvestSignalsToIdeaCandidates(ws(c), body?.signals ?? []));
   });
 
+  os.get('/templates', (c) => c.json({ templates: listExampleCompanyTemplates() }));
+
   os.get('/overview', async (c) => {
     const workspaceId = ws(c);
     const [digest, templates, hunts] = await Promise.all([

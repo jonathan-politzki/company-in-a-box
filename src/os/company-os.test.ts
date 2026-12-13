@@ -27,11 +27,8 @@ import {
 import { buildFreeWorkBrief } from './free-work';
 import { exportOpenSourceCompanyRepo, forkOpenSourceCompany, listExampleCompanyTemplates } from './genome';
 import {
-  checkBreadcrumbOpener,
-  chooseOpeningStyle,
   classifyContactPage,
   gradeSignalEvidence,
-  isGloballySuppressed,
 } from './gtm';
 import { handleMcpRpc } from './mcp-server';
 import { launchMiniCompanyFromWedge, runPopulationHunt } from './population';
@@ -546,7 +543,7 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
   assert.equal(crmPaid?.deal_value_cents, 75_000);
 });
 
-test('7. GTM Guardrails: Intent Grader, 60-Word Zero-Hedge Breadcrumbs, Thompson Sampling & Safe CAPTCHA-Refusing Form Classifier', async () => {
+test('7. GTM Guardrails: Intent Grader & Safe CAPTCHA-Refusing Form Classifier', async () => {
   assert.equal(
     gradeSignalEvidence({
       evidenceQuote: 'We are looking for an automated dispatch system to replace manual spreadsheets.',
@@ -562,20 +559,6 @@ test('7. GTM Guardrails: Intent Grader, 60-Word Zero-Hedge Breadcrumbs, Thompson
     }).grade,
     'C',
   );
-
-  const goodOpener = 'Hi Dana — saw Lakeshore hiring two maintenance coordinators on your careers page. Built a 4-slide triage audit for your 400-unit portfolio: https://example.com/briefs/abc. Worth 15 min Thursday? Reply "no" to opt out.';
-  assert.deepEqual(checkBreadcrumbOpener(goodOpener), []);
-
-  const hedgedOpener = "Hi Dana, hope this finds you well! I don't know if you need our revolutionary AI synergy platform.";
-  const problems = checkBreadcrumbOpener(hedgedOpener);
-  assert.ok(problems.length >= 2, 'must catch hedges, filler, hype, and missing opt-out');
-
-  const style = chooseOpeningStyle({
-    evidence_first: { sent: 10, conversions: 3 },
-    free_work_gift: { sent: 10, conversions: 4 },
-    sharp_question: { sent: 10, conversions: 1 },
-  });
-  assert.ok(['evidence_first', 'free_work_gift', 'sharp_question'].includes(style));
 
   // Contact form compliance checks
   assert.equal(
@@ -808,18 +791,6 @@ test('11. Security Boundaries (SSRF, Credential Isolation, Path Sandboxing) & De
   ]);
   assert.equal(harvested.createdIds.length, 1);
 
-  // External suppression list check
-  const tmp = mkdtempSync(join(tmpdir(), 'company-os-shield-'));
-  try {
-    const shieldFile = join(tmp, 'suppress.json');
-    writeFileSync(shieldFile, JSON.stringify(['warm-friend@existingpartner.example.com']));
-    const blocked = await isGloballySuppressed('Warm-Friend@ExistingPartner.example.com', 'ws_default', { extraPaths: [shieldFile] });
-    assert.equal(blocked.suppressed, true);
-    const allowed = await isGloballySuppressed('new-prospect@cleancompany.example.com', 'ws_default', { extraPaths: [shieldFile] });
-    assert.equal(allowed.suppressed, false);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
 });
 
 test('12. Runtime Primitives: Apprentice Onboarding & Cadence Graduation, @agent Bus, Zero-Secret Tool Forge & Signed Twilio Phone Line', async () => {

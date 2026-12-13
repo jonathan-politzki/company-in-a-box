@@ -514,7 +514,7 @@ export function Board() {
         {!data && board.error && <Problem error={board.error} />}
         {data && totals && totals.ideas === 0 && (
           <Empty title="No tests yet">
-            <a href="#/">Start a test</a> from an idea. Pivot researches and scores it, takes the best to market, and comes back with outreach for you to approve.
+            <a href="#/new-test">Start a test</a> from an idea. Pivot researches and scores it, takes the best to market, and comes back with outreach for you to approve.
           </Empty>
         )}
 

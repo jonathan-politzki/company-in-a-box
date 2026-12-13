@@ -1,10 +1,4 @@
-// Docker bundle generator for exported Mini-Companies and locked-down container command runner
-// (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, CPU/memory/PID caps, and zero host secret leakage).
-
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+// Docker bundle generator for exported Mini-Companies: the Dockerfile, compose file and env template a fork runs on.
 
 export interface MiniCompanyDockerBundle {
   'Dockerfile': string;
@@ -146,58 +140,3 @@ JEAN_API_URL=
   };
 }
 
-/** Check whether a Docker daemon is reachable on this host for isolated container sandboxes. */
-export async function isDockerDaemonAvailable(): Promise<boolean> {
-  try {
-    await execFileAsync('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 3_000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Run a non-privileged command inside an ephemeral, network-isolated Docker container mounted
- * strictly to `workspaceDir` (zero host environment secrets passed in!).
- */
-export async function runInDockerSandbox(opts: {
-  workspaceDir: string;
-  command: string[];
-  image?: string;
-  timeoutMs?: number;
-  allowNetwork?: boolean;
-}): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const image = opts.image ?? 'node:22-bookworm-slim';
-  const args = [
-    'run',
-    '--rm',
-    '--init',
-    '--cap-drop=ALL',
-    '--security-opt=no-new-privileges',
-    '--memory=512m',
-    '--cpus=1.0',
-    '--pids-limit=128',
-    ...(opts.allowNetwork ? [] : ['--network=none']),
-    '-v',
-    `${opts.workspaceDir}:/workspace:rw`,
-    '-w',
-    '/workspace',
-    '--user',
-    'node',
-    image,
-    ...opts.command,
-  ];
-  try {
-    const { stdout, stderr } = await execFileAsync('docker', args, {
-      timeout: opts.timeoutMs ?? 60_000,
-      env: { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin' }, // scrub all host secrets!
-    });
-    return { exitCode: 0, stdout: stdout.slice(0, 20_000), stderr: stderr.slice(0, 20_000) };
-  } catch (e: any) {
-    return {
-      exitCode: typeof e?.code === 'number' ? e.code : 1,
-      stdout: String(e?.stdout ?? '').slice(0, 20_000),
-      stderr: String(e?.stderr ?? e?.message ?? '').slice(0, 20_000),
-    };
-  }
-}

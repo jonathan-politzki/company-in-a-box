@@ -135,9 +135,15 @@ class CompanyOS:
         cid = urllib.parse.quote(company_id, safe="")
         return self._request("POST", f"/api/os/companies/{cid}/build-product", {"tier": tier})
 
+    STACK_ACTIONS = ("stripe-connect", "payment-link", "incorporate", "dns", "domain", "github")
+
     def provision_stack(self, company_id: str, actions: list[str], **kwargs: Any) -> dict[str, Any]:
+        """Run stack steps for a company, one request each. `actions` are names from STACK_ACTIONS."""
         cid = urllib.parse.quote(company_id, safe="")
-        return self._request("POST", f"/api/os/companies/{cid}/stack/provision", {"actions": actions, **kwargs})
+        unknown = [a for a in actions if a not in self.STACK_ACTIONS]
+        if unknown:
+            raise ValueError(f"Unknown stack action(s): {', '.join(unknown)}. Choose from: {', '.join(self.STACK_ACTIONS)}")
+        return {a: self._request("POST", f"/api/os/companies/{cid}/stack/{a}", dict(kwargs)) for a in actions}
 
     def swipe_deck(self) -> list[dict[str, Any]]:
         return self._request("GET", "/api/os/swipe").get("cards", [])
