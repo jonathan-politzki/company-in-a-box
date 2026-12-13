@@ -1,0 +1,11 @@
+{
+  "name": "Pivot · Company review",
+  "short_name": "Pivot",
+  "start_url": "/#/review",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#4a35e8",
+  "background_color": "#ffffff",
+  "icons": [{"src":"/pivot.svg","sizes":"any","type":"image/svg+xml"}],
+  "shortcuts": [{"name":"Companies","url":"/#/companies"},{"name":"Approvals","url":"/#/approvals"}]
+}

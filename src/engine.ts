@@ -16,6 +16,7 @@ import type { JobHandler } from './worker';
 import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdict } from './types';
 import { research } from './stages/research';
 import { hypothesize } from './stages/hypothesize';
+import { alertsEnabled, companyAlerts } from './company-alerts';
 import { explorationJob } from './explorations';
 import { expired } from './company-runtime';
 import { decide, pendingApprovals, gateHooks } from './gate';
@@ -391,6 +392,11 @@ export const HANDLERS: Record<string, JobHandler> = {
   stage: runStageJob,
   'company.close': closeCompany,
   'company.study': draftCompanyStudy,
+  'system.company_alerts': async (job,workerId)=>{
+    if(!alertsEnabled())return complete(job,workerId);
+    await companyAlerts();
+    await completeThen(job,workerId,{kind:'system.company_alerts',runAt:later(60000)});
+  },
   'system.allocate': runAllocateJob,
   'system.repo_index': runRepoIndexJob,
   'system.study_launch': runStudyLaunchJob,
@@ -409,6 +415,7 @@ gateHooks.inDecision = async (approval, decision) => {
 
 /** Queue the recurring system jobs. Call when a worker starts. */
 export async function ensureSystemJobs(): Promise<void> {
+  if(alertsEnabled())await enqueue({kind:'system.company_alerts'});
   await enqueue({ kind: 'system.allocate' });
   // The open-source index refreshes itself only when the owner switched it on.
   if (process.env.PIVOT_REPO_INDEX === 'on') await enqueue({ kind: 'system.repo_index' });

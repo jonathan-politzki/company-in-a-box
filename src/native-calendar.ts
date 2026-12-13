@@ -119,6 +119,12 @@ const host = async (slug: string) =>
     '/book/' + slug,
   );
 
+export async function suggestTimes() {
+  const at=Date.now();
+  const slots=freeStarts(at,await (await google()).busy(at),await holds(at));
+  return slots.filter((s,i)=>!i||s-slots[i-1]>3600000).slice(0,3).map(s=>label.format(s));
+}
+
 export async function bookingForm(slug: string, connect = google) {
   const target = await host(slug);
   if (!target) return null;

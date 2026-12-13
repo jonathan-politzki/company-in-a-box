@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, getToken, setToken, usePoll } from './api';
 import type { Status } from './api';
+import { Review } from './views/Review';
 import { Companies } from './views/Companies';
 import { Board, Launch } from './views/Home';
 import { Approvals } from './views/Approvals';
@@ -11,11 +12,11 @@ import { Ideas } from './views/Ideas';
 import { Repos } from './views/Repos';
 import { Form, Meter } from './ui';
 
-type View = 'companies' | 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
+type View = 'review' | 'companies' | 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
 type Route = { view: View } | { view: 'test'; id: string; tab: string };
 
 /** The first part of the address, for each view that has one. */
-const PATHS: Record<string, View> = { companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
+const PATHS: Record<string, View> = { review:'review',companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
 
 function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -190,6 +191,7 @@ export function App() {
   const blocked = error && (error.status === 401 || error.status === 403 || (!status && error.status === 0));
   const current = route.view === 'test' ? 'board' : route.view;
   const views: Record<View, () => JSX.Element> = {
+    review: () => <Review status={status}/>,
     companies: () => <Companies status={status} />,
     home: () => <Launch status={status} />,
     board: () => <Board />,

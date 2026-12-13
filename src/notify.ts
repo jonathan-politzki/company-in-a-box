@@ -7,7 +7,8 @@
 // prospect's contact details (email addresses are removed from any text before it leaves).
 
 import { config } from './config';
-import { getTest } from './db';
+import { alertsEnabled } from './company-alerts';
+import { one, getTest } from './db';
 import { hooks } from './engine';
 import { gateHooks } from './gate';
 import { request } from './http';
@@ -103,6 +104,7 @@ export async function notify(event: NotifyEvent): Promise<void> {
   try {
     log.info('notify', { kind: event.kind, test: event.testId, title: safeText(event.title, 200) });
     if (!deps.webhookUrl()) return;
+    if(alertsEnabled() && event.testId && event.kind!=='uncertain_effect' && await one('SELECT 1 FROM company_runs WHERE test_id=?',event.testId))return;
 
     const t = deps.now();
     if (t - state.windowStart >= WINDOW_MS) Object.assign(state, { windowStart: t, sent: 0, sentTakeoffs: 0 });

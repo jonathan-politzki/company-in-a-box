@@ -73,9 +73,10 @@ function PlaybookDiff({ before, after }: { before: string; after: string }) {
   );
 }
 
-function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean; onDecided: () => void }) {
+export function ApprovalItem({ a, live, onDecided, initialChoice='' }: { initialChoice?: ''|'approve'|'reject'; a: ApprovalDetail; live: boolean; onDecided: () => void }) {
   const [note, setNote] = useState('');
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(initialChoice==='approve');
+  const [rejecting, setRejecting] = useState(initialChoice==='reject');
   const [variant, setVariant] = useState<string>('all');
   const action = useAction(onDecided);
   const batch = a.batch;
@@ -220,10 +221,13 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
           <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
         <div className="decide-buttons">
-          {confirming ? (
+          {rejecting ? <>
+            <button className="btn btn-danger" disabled={action.busy} onClick={()=>void decide('reject')}>Confirm rejection</button>
+            <button className="btn" onClick={()=>setRejecting(false)}>Go back</button>
+          </> : confirming ? (
             <>
               <button className="btn btn-danger" disabled={action.busy} onClick={() => void decide('approve')}>
-                {action.busy ? 'Approving…' : a.spend ? 'Confirm recruitment and spend' : `Yes, send ${emails}`}
+                {action.busy ? 'Approving…' : a.spend ? 'Confirm recruitment and spend' : reallySends ? `Yes, send ${emails}` : approveLabel}
               </button>
               <button className="btn" disabled={action.busy} onClick={() => setConfirming(false)}>Go back</button>
             </>

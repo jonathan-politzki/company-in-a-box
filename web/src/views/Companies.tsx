@@ -413,6 +413,7 @@ export function Companies({ status }: { status: Status | null }) {
       <header className="co-bar">
         <div>
           <h1>Companies</h1>
+          <a href="#/review">Daily review →</a>
           <p className="lede">Test an offer, compare pitches and see who booked time.</p>
         </div>
         {!!runs.length && (

@@ -3,6 +3,7 @@
 // Every /api request belongs to a workspace (src/auth.ts) and sees only that workspace's rows:
 // a test id from another workspace is a 404, the same as one that does not exist.
 
+import { bookingDraft, review } from './review';
 import { explorationList, explorationSchema, loadProposals, queueExploration } from './explorations';
 import { companies, launchCompanies, launchSchema, publish, publishSchema } from './companies';
 import { companyPage, expired } from './company-runtime';
@@ -1585,6 +1586,7 @@ const MIME: Record<string, string> = {
   '.json': `application/json${UTF8}`,
   '.map': `application/json${UTF8}`,
   '.txt': `text/plain${UTF8}`,
+  '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -1871,6 +1873,13 @@ function createApi(): Hono<Env> {
   api.use('/companies/*', async(c,next)=>{
     if(who(c).readOnly) throw new ApiError(403,'Company plans are private.');
     await next();
+  });
+  opGet('/companies/review','Company review',c=>review(ws(c)));
+  api.post('/companies/review/:id/draft',async c=>{
+    needOperator(who(c),'Drafting a reply');
+    const draft=await bookingDraft(ws(c),c.req.param('id'));
+    if(!draft)throw new ApiError(409,'No draft available. Check the latest response, suppression, existing booking and published page.');
+    return c.json(draft);
   });
   opGet('/companies/explorations', 'Explorations', async c=>({items:await explorationList(ws(c))}));
   api.post('/companies/explorations', async c=>{
@@ -2350,6 +2359,7 @@ export function createApp(opts: { mode?: 'api' | 'serve' } = {}): Hono {
 
   // /api first, so nothing mounted later can answer for it.
   app.route('/api', createApi());
+  app.get('/review',c=>c.redirect('/#/review'));
   if (mode === 'serve') app.route('/', publicApp);
   app.all('*', (c) => serveUi(c));
   return app;
