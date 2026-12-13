@@ -16,12 +16,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DEFAULT_FILES=(
-  src/jobs.test.ts
-  src/effects.test.ts
-  src/http.test.ts
-  src/engine.test.ts
-  src/graduate.test.ts
-  src/pg.integration.test.ts
+  src/core/jobs.test.ts
+  src/core/effects.test.ts
+  src/core/http.test.ts
+  src/core/engine.test.ts
+  src/company/runs/graduate.test.ts
+  src/core/pg.integration.test.ts
 )
 if [[ $# -gt 0 ]]; then FILES=("$@"); else FILES=("${DEFAULT_FILES[@]}"); fi
 
