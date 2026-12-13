@@ -11,10 +11,20 @@
 document.documentElement.classList.add('js');
 for (const arms of document.querySelectorAll('.wu-arms')) {
   const tabs = [...arms.querySelectorAll('[role="tab"]')], panels = [...arms.querySelectorAll('.wu-arm')];
+  // The copy of the system drawing above the panels: the chosen department's parts stay lit, the rest dim.
+  const map = arms.querySelector('.wu-arms-map');
+  const light = (tab) => {
+    if (!map) return;
+    const names = new Set((tab.dataset.parts || '').split('|'));
+    map.classList.add('filtered');
+    for (const part of map.querySelectorAll('.wf-part')) part.classList.toggle('lit', names.has(part.dataset.part));
+  };
   for (const tab of tabs) tab.addEventListener('click', () => {
     for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
     for (const p of panels) p.classList.toggle('on', p.dataset.arm === tab.dataset.arm);
+    light(tab);
   });
+  if (tabs[0]) light(tabs[0]);
 }
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,10 +44,13 @@ async function start() {
      first seen at the moment its animation starts, so if anything fails the drawing still stands. */
   for (const svg of document.querySelectorAll('.wf')) {
     // Not the parts another animation moves (the cursor and the typed words of the computer figure).
+    if (svg.closest('.wu-arms-map')) continue; // the departments' copy is lit by its tabs, not assembled
     const parts = [...svg.children].filter((el) => el.tagName !== 'defs' && !el.id.startsWith('cu-'));
     inView(svg, () => {
       // The whole figure is up in about a second, however many parts it has.
-      animate(parts, { opacity: [0, 1], y: [10, 0] }, { duration: 0.5, delay: stagger(Math.min(0.035, 1 / parts.length)), ease: [0.16, 1, 0.3, 1] });
+      // A figure may ask for a slower build (the market map: a funnel should be watched forming).
+      const total = Number(svg.closest('.wu-live')?.dataset.reveal) || 1;
+      animate(parts, { opacity: [0, 1], y: [10, 0] }, { duration: 0.5, delay: stagger(Math.min(0.035 * total, total / parts.length)), ease: [0.16, 1, 0.3, 1] });
     }, { amount: 0.35 });
   }
 
