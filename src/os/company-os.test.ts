@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import { loginWithGoogle, loginWithPassword, registerAccount, resolveSessionToken } from '../accounts';
 import { createApp } from '../server';
 import { publicApp } from '../public';
-import { all, closeDb, one, run } from '../db';
+import { all, closeDb, count, one, run } from '../db';
 import { createTest } from '../engine';
 import { detectVendor, resolveTarget, toOpenAiMessages } from '../model-gateway';
 import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from './architect';
@@ -494,6 +494,9 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
     data: {
       object: {
         id: 'cs_test_1',
+        payment_status: 'paid',
+        amount_total: 75_000,
+        currency: 'usd',
         metadata: { pivot_invoice_id: inv.id, pivot_test_id: t.id },
         customer_details: { email: 'dana@lakeshoreres.example.com' },
       },
@@ -503,8 +506,26 @@ test('6. Free-Work 4-Slide Brief (/briefs/:token), Native Calendar Booking (/boo
   assert.equal(verifyStripeWebhookSignature(eventPayload, `t=${nowSec},v1=${sig}`, secret, nowSec), true);
   assert.equal(verifyStripeWebhookSignature(eventPayload, `t=${nowSec},v1=${'0'.repeat(64)}`, secret, nowSec), false);
 
+  // Only money that arrived settles an invoice: an unpaid checkout, a wrong amount and a wrong currency are all refused.
+  const session = JSON.parse(eventPayload).data.object;
+  const event = (type: string, over: Record<string, unknown>) => ({ type, data: { object: { ...session, ...over } } });
+  const statusOf = async () => (await one<{ status: string }>('SELECT status FROM billing_invoices WHERE id = ?', inv.id))?.status;
+  for (const bad of [{ payment_status: 'unpaid' }, { payment_status: undefined }, { amount_total: 100 }, { currency: 'eur' }]) {
+    assert.deepEqual(await ingestStripeWebhookEvent(event('checkout.session.completed', bad)), { settled: false, invoiceId: inv.id }, JSON.stringify(bad));
+    assert.equal(await statusOf(), 'pending');
+  }
+  assert.equal(await count("SELECT COUNT(*)::int AS n FROM above_line_alerts WHERE test_id = ? AND kind = 'payment_paid'", t.id), 0, 'no revenue is announced for an unpaid checkout');
+
   const settled = await ingestStripeWebhookEvent(JSON.parse(eventPayload));
   assert.equal(settled.settled, true);
+  assert.equal(await statusOf(), 'paid');
+  assert.equal((await ingestStripeWebhookEvent(JSON.parse(eventPayload))).settled, false, 'a repeated event settles nothing twice');
+
+  // A bank debit completes the checkout unpaid; the later async_payment_succeeded event is what settles it.
+  const slow = await createCompanyInvoice(t.id, { title: 'ACH pilot', description: 'Paid by bank debit', amountCents: 20_000 });
+  const slowSession = { id: 'cs_test_2', amount_total: 20_000, currency: 'usd', metadata: { pivot_invoice_id: slow.id } };
+  assert.equal((await ingestStripeWebhookEvent({ type: 'checkout.session.completed', data: { object: { ...slowSession, payment_status: 'unpaid' } } })).settled, false);
+  assert.equal((await ingestStripeWebhookEvent({ type: 'checkout.session.async_payment_succeeded', data: { object: { ...slowSession, payment_status: 'paid' } } })).settled, true);
   const crmPaid = await one<{ warmth: string; deal_value_cents: number }>('SELECT warmth, deal_value_cents FROM company_crm_contacts WHERE test_id = ?', t.id);
   assert.equal(crmPaid?.warmth, 'customer');
   assert.equal(crmPaid?.deal_value_cents, 75_000);

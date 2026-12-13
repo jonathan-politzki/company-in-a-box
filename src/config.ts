@@ -32,6 +32,30 @@ export const parseDomainList = (raw: string): string[] => [
   ),
 ];
 
+type EnvLike = Record<string, string | undefined>;
+
+/** The models each cloud provider runs by default. One list, so setup, startup checks and the dashboard agree. */
+export const PROVIDER_MODELS = {
+  anthropic: { smart: 'claude-opus-5-5', fast: 'claude-haiku-5-5' },
+  openai: { smart: 'gpt-4.1', fast: 'gpt-4.1-mini' },
+  gemini: { smart: 'gemini-2.5-pro', fast: 'gemini-2.5-flash' },
+} as const;
+
+/**
+ * The models used when PIVOT_MODEL_SMART and PIVOT_MODEL_FAST are not set: those of the first provider
+ * with a key, Anthropic first. With only OPENAI_API_KEY set the default is an OpenAI model, not a Claude
+ * model that no key could ever call.
+ */
+export function defaultModels(env: EnvLike): { smart: string; fast: string } {
+  const has = (name: string) => !!env[name]?.trim();
+  if (has('ANTHROPIC_API_KEY')) return PROVIDER_MODELS.anthropic;
+  if (has('OPENAI_API_KEY')) return PROVIDER_MODELS.openai;
+  if (has('GEMINI_API_KEY') || has('GOOGLE_API_KEY')) return PROVIDER_MODELS.gemini;
+  return PROVIDER_MODELS.anthropic;
+}
+// Tests always get the Claude names, whatever keys the machine running them happens to have.
+const models = defaultModels(isTest ? {} : process.env);
+
 export const config = {
   isTest,
   root: ROOT,
@@ -41,8 +65,8 @@ export const config = {
   databaseUrl: isTest ? str('PIVOT_TEST_DATABASE_URL') : str('DATABASE_URL'),
 
   anthropicApiKey: str('ANTHROPIC_API_KEY'),
-  modelSmart: str('PIVOT_MODEL_SMART', 'claude-opus-5-5'),
-  modelFast: str('PIVOT_MODEL_FAST', 'claude-haiku-5-5'),
+  modelSmart: str('PIVOT_MODEL_SMART', models.smart),
+  modelFast: str('PIVOT_MODEL_FAST', models.fast),
 
   exaApiKey: str('EXA_API_KEY'),
   apolloApiKey: str('APOLLO_API_KEY'),

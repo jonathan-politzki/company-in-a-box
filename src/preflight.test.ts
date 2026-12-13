@@ -32,6 +32,21 @@ test('a local dry run needs nothing but the model key, and only where stages run
   assert.match(p[0], /^ANTHROPIC_API_KEY is not set/);
 });
 
+test('the model key a worker needs is the key of the provider its models route to', () => {
+  // Any one cloud key is enough: the default models follow the key.
+  assert.deepEqual(problems('serve', { OPENAI_API_KEY: 'k' }), []);
+  assert.deepEqual(problems('serve', { GEMINI_API_KEY: 'k' }), []);
+  assert.deepEqual(problems('serve', { GOOGLE_API_KEY: 'k' }), []);
+  // A local server needs no key at all.
+  assert.deepEqual(problems('serve', { OPENAI_COMPATIBLE_BASE_URL: 'http://127.0.0.1:11434/v1', PIVOT_MODEL_SMART: 'ollama:llama3.3', PIVOT_MODEL_FAST: 'ollama:llama3.3' }), []);
+  assert.deepEqual(problems('serve', { PIVOT_MODEL_SMART: 'ollama:llama3.3', PIVOT_MODEL_FAST: 'ollama:llama3.3' }), []);
+  // A model named for a provider with no key is refused, naming that provider's key, once.
+  const p = problems('worker', { ANTHROPIC_API_KEY: 'k', PIVOT_MODEL_SMART: 'gpt-4.1', PIVOT_MODEL_FAST: 'gpt-4.1-mini' });
+  assert.equal(p.length, 1);
+  assert.match(p[0], /^OPENAI_API_KEY is not set\..*PIVOT_MODEL_SMART is "gpt-4\.1"/);
+  assert.match(problems('worker', { OPENAI_API_KEY: 'k', PIVOT_MODEL_FAST: 'claude-haiku-5-5' })[0], /^ANTHROPIC_API_KEY is not set\..*PIVOT_MODEL_FAST/);
+});
+
 test('missing search and prospect keys are warnings, not refusals', () => {
   const r = checkConfig('worker', { ANTHROPIC_API_KEY: 'k' });
   assert.deepEqual(r.problems, []);
@@ -188,6 +203,12 @@ test('switches that take one exact word refuse anything else', () => {
   assert.match(problems('worker', { ...worker, PIVOT_AUTO_APPROVE: 'yes' })[0], /^PIVOT_AUTO_APPROVE must be "off" or "earned"/);
   assert.match(problems('public', { PUBLIC_PORT: 'eighty' })[0], /^PUBLIC_PORT must be a whole number/);
   assert.deepEqual(problems('public', { PIVOT_TRUST_PROXY: '1', PUBLIC_PORT: '8080', PIVOT_AUTO_APPROVE: 'earned' }), []);
+  // `companyos up --auto` sets "auto"; policy.ts reads "auto" and "full" as the same mode, so the startup check accepts both.
+  for (const mode of ['auto', 'full']) {
+    const r = checkConfig('serve', { ...worker, PIVOT_AUTO_APPROVE: mode });
+    assert.deepEqual(r.problems, [], mode);
+    assert.equal(r.summary.autoApprove, 'auto');
+  }
   assert.equal(names(warnings('public', { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db' }), 'PIVOT_TRUST_PROXY is not 1'), 1);
 });
 

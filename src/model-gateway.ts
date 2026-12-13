@@ -5,7 +5,7 @@
 // cost accounting, and offline test-mode guarantees intact.
 
 import type Anthropic from '@anthropic-ai/sdk';
-import { config } from './config';
+import { config, PROVIDER_MODELS } from './config';
 import { request } from './http';
 
 export type ModelVendor = 'anthropic' | 'openai' | 'gemini' | 'openai_compatible';
@@ -22,10 +22,10 @@ const OPENAI_DEFAULT_URL = 'https://api.openai.com/v1';
 const GEMINI_OPENAI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const LOCAL_DEFAULT_URL = 'http://127.0.0.1:11434/v1';
 
-function envCompatibleBaseUrl(): string | undefined {
-  const explicit = (process.env.PIVOT_LLM_BASE_URL || process.env.OPENAI_COMPATIBLE_BASE_URL || '').trim();
+function envCompatibleBaseUrl(env: Record<string, string | undefined> = process.env): string | undefined {
+  const explicit = (env.PIVOT_LLM_BASE_URL || env.OPENAI_COMPATIBLE_BASE_URL || '').trim();
   if (explicit) return explicit;
-  const ollama = (process.env.OLLAMA_BASE_URL || '').trim();
+  const ollama = (env.OLLAMA_BASE_URL || '').trim();
   if (ollama) return ollama.endsWith('/v1') ? ollama : `${ollama.replace(/\/+$/, '')}/v1`;
   return undefined;
 }
@@ -53,11 +53,11 @@ function assertSafeModelBaseUrl(rawUrl: string): string {
   return u.toString().replace(/\/+$/, '');
 }
 
-/** Infer which vendor serves a model identifier when no explicit vendor override is given. */
-export function detectVendor(model: string, explicitVendor?: string, baseUrlOverride?: string): ModelVendor {
-  const v = (explicitVendor ?? process.env.PIVOT_LLM_PROVIDER ?? '').trim().toLowerCase();
+/** Infer which vendor serves a model identifier when no explicit vendor override is given. `env` is a parameter so the startup check can ask the same question of the environment it was handed. */
+export function detectVendor(model: string, explicitVendor?: string, baseUrlOverride?: string, env: Record<string, string | undefined> = process.env): ModelVendor {
+  const v = (explicitVendor ?? env.PIVOT_LLM_PROVIDER ?? '').trim().toLowerCase();
   if (v === 'openai' || v === 'gemini' || v === 'openai_compatible' || v === 'anthropic') return v;
-  if (baseUrlOverride?.trim() || envCompatibleBaseUrl()) return 'openai_compatible';
+  if (baseUrlOverride?.trim() || envCompatibleBaseUrl(env)) return 'openai_compatible';
   const m = model.trim().toLowerCase();
   if (m.startsWith('claude-')) return 'anthropic';
   if (m.startsWith('gemini-')) return 'gemini';
@@ -277,8 +277,8 @@ export function availableModelProviders() {
       name: 'OpenAI GPT / o-Series',
       configured: Boolean(process.env.OPENAI_API_KEY?.trim()),
       envVar: 'OPENAI_API_KEY',
-      defaultSmart: 'gpt-4.1',
-      defaultFast: 'gpt-4.1-mini',
+      defaultSmart: PROVIDER_MODELS.openai.smart,
+      defaultFast: PROVIDER_MODELS.openai.fast,
       local: false,
     },
     {
@@ -286,8 +286,8 @@ export function availableModelProviders() {
       name: 'Google Gemini',
       configured: Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim()),
       envVar: 'GEMINI_API_KEY',
-      defaultSmart: 'gemini-2.5-pro',
-      defaultFast: 'gemini-2.5-flash',
+      defaultSmart: PROVIDER_MODELS.gemini.smart,
+      defaultFast: PROVIDER_MODELS.gemini.fast,
       local: false,
     },
     {

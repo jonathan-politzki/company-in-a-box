@@ -81,6 +81,14 @@ docker compose up -d --build
 
 ## How it works
 
+<p align="center">
+  <img src="docs/assets/company-in-a-box.svg" alt="The company in a box: an idea, a list of ideas, a population or an open-source repo goes in with a goal and a budget; one company that is already running (a swappable brain, memory, a nervous system and hands) works on it; replies, booked calls, payments and a verdict come back, and what converted goes back into memory" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/idea-funnel.svg" alt="From 1,000 ideas to the few with real pull: a synthetic panel in minutes, then real interviews in about a day, then a full market test over days to weeks; what real people did grades the synthetic panel" width="100%">
+</p>
+
 ```mermaid
 flowchart LR
   A["1 idea, 100 ideas,<br/>a population, or a repo"] --> B["Research, offer,<br/>prototype & 4-slide brief"]

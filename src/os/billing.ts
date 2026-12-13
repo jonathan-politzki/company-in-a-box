@@ -5,6 +5,7 @@ import { config } from '../config';
 import { all, getTest, insert, newId, now, one, run, tx, update } from '../db';
 import { effect } from '../effects';
 import { request } from '../http';
+import { log } from '../log';
 import { escapeHtml } from '../page-template';
 import { ensureMiniCompany } from './catalog';
 
@@ -136,11 +137,16 @@ export function verifyStripeWebhookSignature(
   });
 }
 
-/** Handle a verified Stripe `checkout.session.completed` webhook event idempotently. */
+/**
+ * Handle a verified Stripe Checkout webhook event idempotently. An invoice is settled only by money that
+ * arrived: the session must say `payment_status: "paid"` and carry the invoice's own amount and currency.
+ * A checkout can complete unpaid (a bank debit still clearing); Stripe then sends
+ * `checkout.session.async_payment_succeeded` when the money lands, and that event settles it.
+ */
 export async function ingestStripeWebhookEvent(payload: unknown): Promise<{ settled: boolean; invoiceId: string | null }> {
   if (!payload || typeof payload !== 'object') return { settled: false, invoiceId: null };
   const ev = payload as Record<string, any>;
-  if (ev.type !== 'checkout.session.completed') return { settled: false, invoiceId: null };
+  if (ev.type !== 'checkout.session.completed' && ev.type !== 'checkout.session.async_payment_succeeded') return { settled: false, invoiceId: null };
   const obj = ev.data?.object ?? {};
   const invoiceId = typeof obj.metadata?.pivot_invoice_id === 'string' ? obj.metadata.pivot_invoice_id : null;
   const sessionId = typeof obj.id === 'string' ? obj.id : null;
@@ -152,6 +158,16 @@ export async function ingestStripeWebhookEvent(payload: unknown): Promise<{ sett
       : undefined;
   if (!inv) return { settled: false, invoiceId: null };
   if (inv.status === 'paid') return { settled: false, invoiceId: inv.id };
+
+  if (obj.payment_status !== 'paid') return { settled: false, invoiceId: inv.id };
+  const refuse = (why: string) => {
+    log.warn('billing.settle_refused', { invoiceId: inv.id, why });
+    return { settled: false, invoiceId: inv.id as string };
+  };
+  // The session Pivot created for this invoice, when it created one, is the only session that can settle it.
+  if (inv.stripe_session_id && sessionId !== inv.stripe_session_id) return refuse('the event is for a different checkout session than the one created for this invoice');
+  if (Number(obj.amount_total) !== Number(inv.amount_cents)) return refuse('the amount paid is not the invoice amount');
+  if (String(obj.currency ?? '').toLowerCase() !== String(inv.currency).toLowerCase()) return refuse('the currency paid is not the invoice currency');
 
   const bp = await one<{ display_name: string }>('SELECT display_name FROM company_blueprints WHERE test_id = ?', inv.test_id);
   const customerEmail = typeof obj.customer_details?.email === 'string' ? obj.customer_details.email.trim().toLowerCase() : null;

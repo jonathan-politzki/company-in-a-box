@@ -3,7 +3,8 @@
 // surface in a send at 3am. src/config.ts is forgiving on purpose; this is the strict reading.
 
 import { z } from 'zod';
-import { parseDomainList } from './config';
+import { defaultModels, parseDomainList } from './config';
+import { detectVendor, type ModelVendor } from './model-gateway';
 import { log } from './log';
 
 export type Role = 'api' | 'public' | 'worker' | 'serve' | 'migrate';
@@ -113,7 +114,7 @@ const Schema = z.object({
   PUBLIC_PORT: numeric('PUBLIC_PORT', { min: 1, max: 65_535, int: true }),
   PIVOT_SHUTDOWN_GRACE_MS: numeric('PIVOT_SHUTDOWN_GRACE_MS', { min: 1000, max: 600_000, int: true }),
   PIVOT_TRUST_PROXY: oneOf('PIVOT_TRUST_PROXY', ['1', '0'], 'Only "1" turns it on; anything else is ignored, which behind a proxy makes every visitor look like one address.'),
-  PIVOT_AUTO_APPROVE: oneOf('PIVOT_AUTO_APPROVE', ['off', 'earned'], 'Anything but "earned" leaves every batch held for a person.'),
+  PIVOT_AUTO_APPROVE: oneOf('PIVOT_AUTO_APPROVE', ['off', 'earned', 'auto', 'full'], '"earned" lets a playbook version that has earned it send without a person; "auto" (or "full") approves every batch; "off" holds every batch for a person.'),
   PIVOT_AUTO_APPROVE_MIN_BATCHES: numeric('PIVOT_AUTO_APPROVE_MIN_BATCHES', { min: 1, max: 10_000, int: true }),
   PIVOT_AUTO_APPROVE_CONTROL_SHARE: numeric('PIVOT_AUTO_APPROVE_CONTROL_SHARE', { min: 0, max: 1 }),
   PIVOT_APOLLO_CREDIT_USD: numeric('PIVOT_APOLLO_CREDIT_USD', { min: 0, max: 100 }),
@@ -123,6 +124,9 @@ const Schema = z.object({
   PIVOT_DASHBOARD_TOKEN: text,
   PIVOT_SLACK_WEBHOOK_URL: url('PIVOT_SLACK_WEBHOOK_URL', ['https:'], 'a Slack incoming webhook URL starting with https://'),
 });
+
+/** Keys of the other model providers. Listed as configured when set; never as missing, since one provider is enough. */
+const OTHER_MODEL_KEYS = ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'PIVOT_LLM_API_KEY'];
 
 /** Names whose values are credentials. The summary says only whether each is set. */
 const SECRETS = [
@@ -176,7 +180,21 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
 
   // What each role cannot work without.
   if (runsStages) {
-    need('ANTHROPIC_API_KEY', 'A worker calls the model at every stage.');
+    // The key a worker needs is the key of the provider its models route to (the same routing llm.ts uses),
+    // so OpenAI, Gemini and a local server each start without an Anthropic key.
+    const fallback = defaultModels(env);
+    const keyOf: Record<Exclude<ModelVendor, 'openai_compatible'>, string[]> = { anthropic: ['ANTHROPIC_API_KEY'], openai: ['OPENAI_API_KEY'], gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] };
+    const reported = new Set<string>();
+    for (const [name, model] of [['PIVOT_MODEL_SMART', env.PIVOT_MODEL_SMART?.trim() || fallback.smart], ['PIVOT_MODEL_FAST', env.PIVOT_MODEL_FAST?.trim() || fallback.fast]] as const) {
+      const vendor = detectVendor(model, undefined, undefined, env);
+      if (vendor === 'openai_compatible') continue; // a local or self-hosted server: no key is required
+      const keys = keyOf[vendor];
+      if (keys.some((k) => env[k]?.trim()) || reported.has(keys[0])) continue;
+      reported.add(keys[0]);
+      problems.push(
+        `${keys[0]} is not set. A worker calls the model at every stage, and ${name} is "${model.slice(0, 60)}". Set it, or set the key of another provider (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY), or point PIVOT_LLM_BASE_URL at a local server and name its model in PIVOT_MODEL_SMART and PIVOT_MODEL_FAST.`,
+      );
+    }
     if (!get('EXA_API_KEY')) warnings.push('EXA_API_KEY is not set: the research stage will fail and tests will pause there.');
     // Prospects and their work emails come from one people provider (src/tools/people.ts). A worker needs at least one.
     // Unset, the first of these with a key is used, in this order (the same order as in people.ts).
@@ -255,6 +273,7 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
     if (servesPublic && get('PIVOT_TRUST_PROXY') !== '1') {
       warnings.push('PIVOT_TRUST_PROXY is not 1: behind a TLS proxy every visitor will look like the proxy, so rate limits and custom domains will not work. Set it to 1 when (and only when) a proxy you control is in front.');
     }
+    if ((get('PIVOT_AUTO_APPROVE') === 'auto' || get('PIVOT_AUTO_APPROVE') === 'full') && live) warnings.push('PIVOT_AUTO_APPROVE=auto with live sending: every batch that passes the guards is sent to real people without a person approving it.');
     if (get('PIVOT_AUTO_APPROVE') === 'earned' && live) warnings.push('PIVOT_AUTO_APPROVE=earned with live sending: batches of a playbook version that has earned it are sent without a person approving each one.');
     if (servesPublic && get('PUBLIC_BASE_URL') && isLocalUrl(get('PUBLIC_BASE_URL')!)) {
       warnings.push('PUBLIC_BASE_URL points at this machine: landing page links will not work for anyone else.');
@@ -281,10 +300,10 @@ export function checkConfig(role: Role, env: Env = process.env): PreflightReport
     worker: runsStages ? { concurrency: number('PIVOT_WORKER_CONCURRENCY', 4), leaseMs: number('PIVOT_JOB_LEASE_MS', 300_000), maxAttempts: number('PIVOT_JOB_MAX_ATTEMPTS', 3) } : undefined,
     port: role === 'api' || role === 'serve' ? number('PORT', 4747) : role === 'public' ? number('PUBLIC_PORT', 4748) : undefined,
     trustProxy: get('PIVOT_TRUST_PROXY') === '1',
-    autoApprove: get('PIVOT_AUTO_APPROVE') === 'earned' ? 'earned' : 'off',
+    autoApprove: get('PIVOT_AUTO_APPROVE') === 'earned' ? 'earned' : get('PIVOT_AUTO_APPROVE') === 'auto' || get('PIVOT_AUTO_APPROVE') === 'full' ? 'auto' : 'off',
     publicBaseUrl: get('PUBLIC_BASE_URL') ?? '(default: localhost)',
     // Names only. "configured" and "missing" are lists of variable names, never values.
-    configured: SECRETS.filter((s) => !!env[s]?.trim()),
+    configured: [...SECRETS, ...OTHER_MODEL_KEYS].filter((s) => !!env[s]?.trim()),
     missing: SECRETS.filter((s) => !env[s]?.trim()),
     sender: {
       account: set('INSTANTLY_SENDING_ACCOUNT'),
