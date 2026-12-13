@@ -35,7 +35,7 @@ export interface BatchPayload extends SendBatchPayload {
 }
 
 export interface PolicySettings {
-  mode: 'off' | 'earned';
+  mode: 'off' | 'earned' | 'auto';
   /** Clean, person-approved batches a class needs before any batch goes by itself. */
   minBatches: number;
   /** The share of batches of an earned class still held for a person. */
@@ -52,8 +52,10 @@ const envNum = (name: string, fallback: number, min: number, max: number): numbe
 
 /** Read from the environment each time, so the owner's switch takes effect without a restart of anything else. */
 export function policySettings(over: Partial<PolicySettings> = {}): PolicySettings {
+  const raw = process.env.PIVOT_AUTO_APPROVE?.trim().toLowerCase();
+  const mode: PolicySettings['mode'] = raw === 'auto' || raw === 'full' ? 'auto' : raw === 'earned' ? 'earned' : 'off';
   return {
-    mode: process.env.PIVOT_AUTO_APPROVE?.trim().toLowerCase() === 'earned' ? 'earned' : 'off',
+    mode,
     minBatches: Math.round(envNum('PIVOT_AUTO_APPROVE_MIN_BATCHES', 10, 1, 10_000)),
     controlShare: envNum('PIVOT_AUTO_APPROVE_CONTROL_SHARE', 0.2, 0, 1),
     maturityHours: config.signalWindowHours,
@@ -213,11 +215,25 @@ const alreadyDecided = (a: { status: string; decided_by: string | null }, standi
  */
 export async function considerAutoApproval(approvalId: string, opts: { now?: Date; settings?: Partial<PolicySettings> } = {}): Promise<PolicyDecision> {
   const s = policySettings(opts.settings);
-  if (s.mode !== 'earned') return held('automatic approval is off (PIVOT_AUTO_APPROVE is not "earned"); held for a person');
+  if (s.mode === 'off') return held('automatic approval is off (PIVOT_AUTO_APPROVE is not "earned" or "auto"); held for a person');
 
   const approval = await getApproval(approvalId);
   if (!approval || approval.kind !== 'send_batch') return held('not a send batch');
   if (approval.status !== 'pending') return alreadyDecided(approval);
+
+  if (s.mode === 'auto') {
+    const autoId = 'policy:auto-v1';
+    const note = 'Approved by policy:auto-v1 (full-autonomy throwaway mode).';
+    try {
+      await decide(approval.id, 'approved', note, autoId);
+    } catch (err) {
+      const after = await getApproval(approval.id);
+      if (after && after.status !== 'pending') return alreadyDecided(after);
+      throw err;
+    }
+    log.info('batch auto-approved', { approval: approval.id, test: approval.test_id, policy: autoId });
+    return { approved: true, by: autoId, reason: note };
+  }
 
   let cls: string | undefined;
   try {

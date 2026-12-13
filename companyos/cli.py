@@ -177,6 +177,8 @@ def _cmd_up(args: argparse.Namespace) -> int:
         "PORT": port,
         "HOST": host,
     }
+    if getattr(args, "auto", False):
+        proc_env["PIVOT_AUTO_APPROVE"] = "auto"
     cmd = [*_tsx_cmd(app_dir, res.node_bin), "src/cli.ts", "serve"]
 
     if args.daemon:
@@ -312,6 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_up.add_argument("--remote", action="store_true", help="Bind 0.0.0.0 with token auth so your phone can connect over LAN/Tailscale.")
     s_up.add_argument("--host", default=None, help="Bind host (default 127.0.0.1, or 0.0.0.0 with --remote).")
     s_up.add_argument("--port", type=int, default=None, help="HTTP port (default 4747).")
+    s_up.add_argument("--auto", action="store_true", help="Full-autonomy throwaway mode: run companies end-to-end without manual approval gates.")
     s_up.add_argument("--no-open", action="store_true", help="Do not open browser automatically.")
     s_up.add_argument("--install-mcp", action="store_true", help="Also wire CompanyOS MCP into Claude Desktop & Cursor.")
 
@@ -332,6 +335,10 @@ def build_parser() -> argparse.ArgumentParser:
     s_dump = sub.add_parser("dump", help="Decompose a messy brain dump or @file into 1..N Mini-Companies.")
     s_dump.add_argument("text", help="Raw text or @path/to/notes.txt.")
     s_dump.add_argument("--max", type=int, default=5, help="Max companies to spawn (1-10).")
+
+    s_spawn = sub.add_parser("spawn", help="Bulk-launch 1..100 throwaway companies from a file (one idea per line).")
+    s_spawn.add_argument("file", help="Path to a text file with one company idea per line.")
+    s_spawn.add_argument("--budget", type=float, default=5.0, help="USD spend cap per company (default 5).")
 
     s_hunt = sub.add_parser("hunt", help="Run the 2-stage Population-Backwards ('Follow the Money') needle funnel.")
     s_hunt.add_argument("population", help="Who to work backwards from (e.g. 'Chicago multi-location dental groups').")
@@ -393,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_pivot(cmd)
     if args.cmd == "dump":
         return _run_pivot(["company", "brain-dump", args.text, "--max", str(args.max)])
+    if args.cmd == "spawn":
+        return _run_pivot(["import", args.file, "--budget", str(args.budget)])
     if args.cmd == "hunt":
         cmd = ["population", "hunt", args.population]
         if args.geo:

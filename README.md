@@ -6,110 +6,128 @@
 
 <div align="center">
 
-**The company is already running. Drop in an idea.**<br>
-Research, buyers, outreach and a scoreboard, set up once. Open source and self-hosted.
+**An open-source company-in-a-box. Spawn 10—or 100—autonomous mini-companies in parallel and let them run.**<br>
+Research, product prototype, buyer sourcing, outreach, calendar booking, and Stripe checkout—automated end to end.
 
 [![license](https://img.shields.io/badge/license-MIT-4c1?style=flat-square)](./LICENSE)
 [![python](https://img.shields.io/badge/python-3.9%2B-3178c6?style=flat-square)](./pyproject.toml)
-[![sending](https://img.shields.io/badge/sending-off%20by%20default-000?style=flat-square)](#safe-by-default)
+[![docker](https://img.shields.io/badge/docker-ready-2496ed?style=flat-square)](./docker-compose.yml)
+[![mcp](https://img.shields.io/badge/MCP-native-6b46c1?style=flat-square)](./docs/REFERENCE.md)
 
-[Website](https://companyos-lyart.vercel.app) · [Quickstart](#quickstart) · [What's in the box](#whats-in-the-box) · [How it works](#how-it-works) · [Safe by default](#safe-by-default) · [Docs](#going-deeper)
+[Website](https://companyos-lyart.vercel.app) · [Quickstart](#quickstart) · [What's in the box](#whats-in-the-box) · [How it works](#how-it-works) · [Fork a company](#fork-an-open-source-company) · [Docs](#going-deeper)
 
 </div>
 
 <p align="center">
-  <img src="docs/assets/experiments.png" alt="The CompanyOS dashboard: one company stopped and waiting for the owner, with its budget, stage and results" width="100%">
+  <img src="docs/assets/experiments.png" alt="CompanyOS dashboard running autonomous mini-companies in parallel" width="100%">
 </p>
 
-Every new idea means the same exhausting ramp. Work out who the customer is, find them, write the pitch, set up outbound, then wait to learn whether anyone cares. Then do all of it again for the next idea, never knowing which one will work.
+Every new company idea requires the same slow ramp: figure out who buys, find them, build a page and prototype, write outreach, set up a calendar link and Stripe checkout, and wait weeks to see if anyone cares. Because the ramp is expensive, founders test one idea a year instead of a hundred a week.
 
-CompanyOS does the ramp once. Everything a new company needs to get in front of buyers is already set up and running: the research, the customer profile, the page, the people search, the outreach, the booking link, the checkout and the scoreboard. You drop an idea in. It builds and sells for that idea, you approve what goes out, and replies, booked calls and payments tell you whether it has legs.
-
-That changes what one person can do. Instead of betting months on one idea, run ten small companies side by side, and in time a thousand, and put your attention on the ones that sell. More ideas get a fair test, and more people get to build a company.
+**CompanyOS turns a company into a disposable, forkable runtime.** Drop in a messy 5,000-word brain dump, a file of 100 ideas, a target population to work backwards from, or an under-sold open-source repo. CompanyOS spins up an autonomous mini-company for each one—with its own agent org chart, product prototype, booking link, checkout, and outbound engine—runs them in parallel, kills the 98 that don't get real pull, and wakes you up when calls land on your calendar or Stripe payments clear.
 
 ## Quickstart
 
-You need Python 3.9 or newer and one model key (Anthropic, OpenAI or Gemini), or a local [Ollama](https://ollama.com). Node is installed for you if it is missing.
+Needs Python 3.9+ and any model key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`)—or a local [Ollama](https://ollama.com) instance for \$0 local inference. Portable Node 22 is auto-installed if missing.
 
 ```sh
-export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; skip this if Ollama is running
+export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; omit for local Ollama
 pip install git+https://github.com/jonathan-politzki/company-in-a-box.git
-companyos up
+companyos up --auto
 ```
 
-`companyos up` saves your key to a local `.env`, sets up a local database, builds the dashboard and opens it at `http://127.0.0.1:4747`. Then give it something to work on:
+`companyos up --auto` writes `.env`, initializes embedded Postgres, builds the Studio UI, and opens `http://127.0.0.1:4747`. Now let it rip:
 
 ```sh
-companyos dump "After-hours emergency intake for commercial HVAC contractors in Chicago"
+# Decompose a long sloppy brain dump into multiple autonomous mini-companies
+companyos dump "1) AI back-office rebuild for 50-seat freight brokerages; 2) After-hours emergency dispatch for Chicago commercial HVAC contractors"
+
+# Or spawn 100 throwaway companies from a list (one idea per line)
+companyos spawn ideas.txt --budget 5
+
+# Or work backwards from a population to find verified public bottlenecks
+companyos hunt "Multi-location commercial HVAC & property managers" --geo "Chicago, IL"
 ```
 
-Or let your coding agent do it. Paste this into Claude Code, Codex or Cursor:
+Or paste this into **Claude Code**, **Codex**, or **Cursor**:
 
 ```text
-Set up https://github.com/jonathan-politzki/company-in-a-box on this computer
+Set up https://github.com/jonathan-politzki/company-in-a-box on this computer and wire its MCP server
 ```
 
 <details>
-<summary>Docker instead</summary>
+<summary>Run with Docker instead (any VPS, Mac mini, or cloud VM)</summary>
 
 ```sh
 git clone https://github.com/jonathan-politzki/company-in-a-box.git
 cd company-in-a-box
 cp .env.example .env   # add your model key
 docker compose up -d --build
+
+# 100% local AI (Ollama):     docker compose --profile local-ai up -d --build
+# Automatic HTTPS (Caddy):    PUBLIC_DOMAIN=box.yourdomain.com docker compose --profile tls up -d --build
 ```
 
 </details>
 
 ## What's in the box
 
-- **A research desk.** Reads the market, names the customer and writes the offer, with a source for every claim.
-- **A builder.** Makes the landing page and a first clickable prototype for each idea.
-- **A sales team.** Finds people who fit, and drafts outreach to them. Each company sends from its own identity.
-- **A front office.** A booking page for calls and a checkout for payments, so interest can turn into something real.
-- **A scoreboard.** Replies, booked calls and payments per company, and a go, reshape or kill verdict with its evidence.
-- **A five-minute morning.** Everything that needs you waits in one review queue you can clear from your phone.
-- **Many companies at once.** Each has its own budget and deadline. Fork one from [`examples/`](examples/), or export yours as a standalone repo.
-
-Start from whatever you have: a long voice note, a group of people you want to serve, an open-source project worth selling, or a company someone else already wrote down.
+- **Drag-and-Drop Mini-Company Studio (`#/`):** Wire `Senses -> Signal Grader -> Custom Agent Org Chart -> Hands` visually or reshape the whole company by talking in plain English.
+- **Autonomous Execution (`--auto` or optional Swipe mode):** Run throwaway companies completely hands-off within a per-company USD budget, or switch any company to `review` mode to steer drafts from your phone in 5 minutes a morning (`/os/review` PWA + signed Twilio SMS/Voice line).
+- **Preemptive Free Work & Interactive Prototypes:** Generates cited 4-slide executive teardowns (`/briefs/:token`) and clickable product prototypes (`/app/:slug`) + standalone Dockerized app servers before ever asking for a call.
+- **Calendar & Revenue First:** Self-hosted timezone-exact booking (`/book/:slug` + Google Meet), programmatic **Stripe Connect** sub-accounts & hosted Payment Links (`/pay/:token`), and pre-filled **Delaware C-Corp / LLC** formation packets (Stripe Atlas / Firstbase Computer-Use handoff) once a company hits real pull.
+- **Train-by-Doing Apprentices, `@agent` Bus & Tool Forge:** Paste a coaching/Computer-Use session transcript to spin up a specialist role (`daily -> weekly -> monthly` cadence), let channel specialists (`@linkedin`, `@x`, `@instagram`, `@outbound`) message each other peer-to-peer without colliding on accounts, and let agents forge and self-test new ES-module tools in isolated zero-secret subprocesses.
+- **Built-in MCP Server & Python SDK:** Run `companyos mcp-install` so Claude Desktop, Claude Mobile, or Cursor can launch, steer, and scale your entire portfolio—or script it directly with `from companyos import CompanyOS`.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A["A rough note,<br/>a group of people,<br/>a repo or a template"] --> B["Research, offer,<br/>page, drafted outreach"]
-  B --> C{"You approve<br/>each batch"}
-  C --> D["Replies, booked calls,<br/>payments"]
-  D --> E["Go, reshape<br/>or kill"]
-  D -. what worked .-> B
+  A["1 idea, 100 ideas,<br/>a population, or a repo"] --> B["Research, offer,<br/>prototype & 4-slide brief"]
+  B --> C["Outreach &<br/>safe web forms"]
+  C --> D["Replies, booked calls<br/>& Stripe payments"]
+  D --> E["Kill losers /<br/>scale winners"]
+  D -. what converted .-> B
 ```
 
-One server, one Postgres database (embedded locally, your own Postgres in production) and a job queue. Each company moves through the same stages, and anything that touches the outside world is recorded first so a crash never sends or charges twice.
+One runtime, one Postgres database (embedded PGlite locally; Postgres 16+ with `pgvector` in production), and a lease-fenced job queue. Every external side effect is recorded in an idempotent `effects` ledger before execution so crashes never double-send or double-charge, synthetic panels are strictly separated from real market pull, and each company stays isolated on its own budget cap and sending domain.
 
-## Safe by default
+## Fork an open-source company
 
-- **Nothing is sent to a stranger without your approval.** A fresh install runs in `dry_run` and sends nothing at all.
-- **Hard limits.** Each test has a spend cap (5 USD unless you change it) and a daily send cap, enforced in code.
-- **No guessing after a crash.** If the outcome of a send or a charge is unknown, that company halts and asks you to check.
-- **Real evidence only.** AI-simulated feedback is a cheap first filter, always labelled synthetic and never counted as demand.
-- **Honest outreach.** It only says things about you that you told it are true, and it honors opt-outs across every company.
-- **Your data stays with you.** It runs on your machine or your cloud, with your keys.
+Every mini-company exports as a portable, zero-PII `company.yaml` + `Dockerfile` + `agents/*.md` repository. Three starter companies ship in [`examples/`](examples/):
 
-This is early software. Start in dry run and read the drafts before you turn sending on.
+- [`examples/ai-native-rebuild`](examples/ai-native-rebuild/company.yaml) — **AI-Native Enterprise Rebuild Studio**
+- [`examples/chicago-smb-automation`](examples/chicago-smb-automation/company.yaml) — **Chicago SMB Dispatch & Intake Automation**
+- [`examples/oss-cloud-commercializer`](examples/oss-cloud-commercializer/company.yaml) — **Open-Source -> Managed Cloud Commercializer**
+
+```sh
+companyos fork chicago-smb-automation --localize "Austin, TX Commercial HVAC"
+```
 
 ## Going deeper
 
 | Guide | Covers |
 | --- | --- |
-| [`NORTH_STAR.md`](NORTH_STAR.md) | What this exists to do, and what must stay true |
-| [`VISION.md`](VISION.md) | The why, in more words |
-| [`docs/PATHS.md`](docs/PATHS.md) | The ways to start a company |
-| [`docs/REFERENCE.md`](docs/REFERENCE.md) | Every command, the Python SDK, model providers, phone and MCP setup |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How it works inside |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Running it in production |
-| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operating it day to day |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Working on the code |
+| [`NORTH_STAR.md`](NORTH_STAR.md) | Core thesis and system invariants |
+| [`VISION.md`](VISION.md) | Why disposable, forkable mini-companies matter |
+| [`docs/PATHS.md`](docs/PATHS.md) | Every entry path (brain dump, population funnel, OSS repo, fork) |
+| [`docs/REFERENCE.md`](docs/REFERENCE.md) | Full CLI, Python SDK, model providers, phone & MCP reference |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Database, queue, effects ledger & public edge internals |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Single-VM Docker + Caddy, Railway, and Postgres deployment |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing to CompanyOS or publishing `company.yaml` templates |
 
 ## License
 
 [MIT](LICENSE)
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/#jonathan-politzki/company-in-a-box&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date" />
+ </picture>
+</a>

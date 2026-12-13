@@ -230,7 +230,7 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
     const test = await createTest(String(body?.idea ?? ''), {
       workspaceId: ws(c),
       budgetUsd: body?.budgetUsd ? Number(body.budgetUsd) : undefined,
-      deskOnly: body?.deskOnly !== false,
+      deskOnly: body?.deskOnly === true,
     });
     const bp = await ensureMiniCompany(test.id, {
       displayName: body?.displayName,
@@ -238,7 +238,33 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
       modelProvider: body?.modelProvider,
       buildMode: body?.buildMode,
     });
+    if (body?.autonomyMode === 'auto' || body?.autonomyMode === 'earned' || body?.autonomyMode === 'review') {
+      await run('UPDATE company_blueprints SET autonomy_mode = ? WHERE test_id = ?', body.autonomyMode, test.id);
+    }
     return c.json({ testId: test.id, slug: test.slug, blueprint: bp });
+  });
+
+  // Bulk spawn up to 100 throwaway autonomous Mini-Companies in one request
+  os.post('/spawn', async (c) => {
+    const body = await c.req.json();
+    const rawIdeas: string[] = Array.isArray(body?.ideas)
+      ? body.ideas.map((x: unknown) => String(x ?? '').trim()).filter((s: string) => s.length >= 5)
+      : String(body?.text ?? '')
+          .split(/\r?\n/)
+          .map((l: string) => l.replace(/^[-*\d.)\s]+/, '').trim())
+          .filter((s: string) => s.length >= 5 && !s.startsWith('#'));
+    if (rawIdeas.length === 0) return c.json({ error: 'Provide at least one idea to spawn.' }, 400);
+
+    const autonomy = body?.autonomyMode === 'review' ? 'review' : 'auto';
+    const budgetEach = body?.budgetUsdEach ? Number(body.budgetUsdEach) : undefined;
+    const spawned: { testId: string; slug: string; idea: string; autonomyMode: string }[] = [];
+    for (const idea of rawIdeas.slice(0, 100)) {
+      const test = await createTest(idea, { workspaceId: ws(c), budgetUsd: budgetEach, deskOnly: body?.deskOnly === true });
+      await ensureMiniCompany(test.id, { buildMode: body?.buildMode ?? 'interactive_demo' });
+      await run('UPDATE company_blueprints SET autonomy_mode = ? WHERE test_id = ?', autonomy, test.id);
+      spawned.push({ testId: test.id, slug: test.slug, idea: test.idea, autonomyMode: autonomy });
+    }
+    return c.json({ count: spawned.length, autonomyMode: autonomy, companies: spawned });
   });
 
   os.post('/brain-dump', async (c) => {

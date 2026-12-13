@@ -564,11 +564,13 @@ export async function executeCompanyAgent(
       });
     }
 
-    // Earned autonomy: auto-approves only when company is in 'earned'/'auto' mode AND agent has >=5 clean approvals with <20% skip rate.
+    // Full autonomy ('auto') ships immediately within budget; 'earned' auto-approves after >=5 clean runs with <=25% skip rate.
     const earnedReady =
-      (bp.autonomy_mode === 'auto' || (bp.autonomy_mode === 'earned' && agent.autonomy === 'earned_auto')) &&
-      agent.clean_approvals >= 5 &&
-      agent.skipped_drafts <= Math.floor(agent.clean_approvals * 0.25);
+      bp.autonomy_mode === 'auto' ||
+      (bp.autonomy_mode === 'earned' &&
+        agent.autonomy === 'earned_auto' &&
+        agent.clean_approvals >= 5 &&
+        agent.skipped_drafts <= Math.floor(agent.clean_approvals * 0.25));
 
     const queuedIds: string[] = [];
     await tx(async () => {
