@@ -1250,3 +1250,13 @@ test('21. Multi-archetype product builder generates distinct interactive apps (i
   assert.match(serverJs, /GET' && url\.pathname === '\/api\/submissions'/);
   assert.match(serverJs, /\/healthz/);
 });
+
+test('22. Multi-provider routing maps default claude-* model names to OpenAI/Gemini models when company overrides vendor', () => {
+  const openaiTarget = resolveTarget('claude-sonnet-4-6', { vendor: 'openai' });
+  assert.equal(openaiTarget.vendor, 'openai');
+  assert.ok(!openaiTarget.model.startsWith('claude-'), `expected OpenAI model, got ${openaiTarget.model}`);
+
+  const geminiTarget = resolveTarget('claude-sonnet-4-6', { vendor: 'gemini' });
+  assert.equal(geminiTarget.vendor, 'gemini');
+  assert.ok(!geminiTarget.model.startsWith('claude-'), `expected Gemini model, got ${geminiTarget.model}`);
+});

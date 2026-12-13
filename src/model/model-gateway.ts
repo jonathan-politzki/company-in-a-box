@@ -74,22 +74,28 @@ export function resolveTarget(model: string, opts: { vendor?: string; baseUrl?: 
   const cleanModel = stripPrefix(model.trim());
   if (vendor === 'openai') {
     const base = assertSafeModelBaseUrl(process.env.OPENAI_BASE_URL || OPENAI_DEFAULT_URL);
+    const resolvedModel = cleanModel.toLowerCase().startsWith('claude-')
+      ? (process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini')
+      : cleanModel;
     return {
       vendor,
       providerKey: 'openai_llm',
       baseUrl: base,
       apiKey: process.env.OPENAI_API_KEY?.trim() ?? '',
-      model: cleanModel,
+      model: resolvedModel,
     };
   }
   if (vendor === 'gemini') {
     const base = assertSafeModelBaseUrl(process.env.GEMINI_BASE_URL || GEMINI_OPENAI_URL);
+    const resolvedModel = cleanModel.toLowerCase().startsWith('claude-')
+      ? (process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash')
+      : cleanModel;
     return {
       vendor,
       providerKey: 'gemini_llm',
       baseUrl: base,
       apiKey: (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim(),
-      model: cleanModel,
+      model: resolvedModel,
     };
   }
   const compatBase = assertSafeModelBaseUrl(opts.baseUrl || envCompatibleBaseUrl() || LOCAL_DEFAULT_URL);

@@ -57,13 +57,15 @@ export const deps = {
 };
 
 let client: LlmClient | null = null;
+let testClient: LlmClient | null = null;
 
 /** Replace the Anthropic client (tests). Pass null to go back to the real one. */
 export function setClientForTests(fake: LlmClient | null): void {
-  client = fake;
+  testClient = fake;
 }
 
 function getClient(): LlmClient {
+  if (testClient) return testClient;
   if (client) return client;
   if (config.isTest) throw new Error('Tests must not call the model: use setClientForTests() or inject a fake');
   // Without a key the SDK uses its own credential lookup. maxRetries 0: call() retries, so every attempt is recorded.
@@ -358,7 +360,7 @@ async function call(state: CallState, params: CreateParams): Promise<Message> {
 
     const started = Date.now();
     try {
-      const useCompatible = !client && detectVendor(state.model, state.vendor, state.baseUrl) !== 'anthropic';
+      const useCompatible = !testClient && detectVendor(state.model, state.vendor, state.baseUrl) !== 'anthropic';
       const message = useCompatible
         ? await callCompatibleModel(params, { vendor: state.vendor, baseUrl: state.baseUrl, timeoutMs: deps.timeoutMs })
         : await getClient().beta.messages.create(params, { timeout: deps.timeoutMs });
