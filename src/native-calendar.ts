@@ -168,8 +168,8 @@ export async function bookCall(slug: string, start: number, email: string, conne
     if ((e as { definite?: boolean }).definite) await run('DELETE FROM calendar_holds WHERE id=?', id);
     throw e;
   }
-  const match = await one<{ variant_id: string }>(
-    `SELECT m.variant_id FROM messages m JOIN prospects p ON p.id=m.prospect_id
+  const match = await one<{ prospect_id:string;variant_id: string }>(
+    `SELECT m.prospect_id,m.variant_id FROM messages m JOIN prospects p ON p.id=m.prospect_id
  WHERE m.test_id=? AND p.test_id=m.test_id AND m.direction='out' AND m.status='sent' AND lower(p.email)=? ORDER BY m.sent_at DESC LIMIT 1`,
     target.test_id,
     email,
@@ -177,7 +177,7 @@ export async function bookCall(slug: string, start: number, email: string, conne
   await insert('company_calls', {
     uid: 'google_' + id,
     test_id: target.test_id,
-    variant_id: match?.variant_id,
+    prospect_id:match?.prospect_id, variant_id: match?.variant_id,
     starts_at: iso(start),
     changed_at: now(),
     state: 'booked',

@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sharedSuppression } from './suppression';
 import { config } from './config';
 import type { Hypothesis, HypothesisRow, Test } from './types';
 
@@ -209,7 +210,7 @@ export const setSetting = (key: string, value: string) =>
 const normEmail =(email: string) => email.trim().toLowerCase();
 
 export const isSuppressed = async (email: string, workspaceId = 'ws_default'): Promise<boolean> =>
-  !!(await one('SELECT 1 AS x FROM suppression WHERE workspace_id = ? AND email = ?', workspaceId, normEmail(email)));
+  (await sharedSuppression(email)) || !!(await one('SELECT 1 AS x FROM suppression WHERE workspace_id = ? AND email = ?', workspaceId, normEmail(email)));
 
 export async function suppress(email: string, reason: 'unsubscribe' | 'bounce' | 'replied' | 'manual', workspaceId = 'ws_default'): Promise<void> {
   await insertIfAbsent('suppression', { workspace_id: workspaceId, email: normEmail(email), reason, created_at: now() });

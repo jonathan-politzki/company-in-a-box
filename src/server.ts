@@ -138,12 +138,13 @@ export interface SignalExplained {
 const pct = (x: number) => (x > 0 && x < 0.0005 ? 'under 0.1%' : `${x * 100 < 9.95 ? Number((x * 100).toFixed(1)) : Math.round(x * 100)}%`);
 
 /** "6 positive responses out of 25 sent; cautiously at least 11%". */
-export function explainSignal(m: { sent: number; positive: number; signups: number }): SignalExplained {
+export function explainSignal(m: import('./portfolio').SignalInput): SignalExplained {
   if (m.sent <= 0) return { sent: 0, responses: 0, rate: null, lower: null, text: 'No email has been sent for this test yet, so there is no signal to score.' };
-  const responses = Math.min(m.sent, m.positive + m.signups);
+  const responses = Math.min(m.sent, m.company?.bookedProspects ?? (m.positive + m.signups));
   const lower = wilsonLower(responses, m.sent);
-  const text =
-    responses === 0
+  const text = m.company
+    ? `${responses} distinct recipients booked from ${m.sent} emails sent. Conservative rate ${pct(lower)}.`
+    : responses === 0
       ? `No positive responses out of ${m.sent} sent.`
       : `${responses} positive response${responses === 1 ? '' : 's'} out of ${m.sent} sent; cautiously at least ${pct(lower)}.`;
   return { sent: m.sent, responses, rate: responses / m.sent, lower, text };
@@ -460,6 +461,8 @@ export async function approvalDetail(a: Approval) {
       allIn<Variant>('SELECT * FROM variants WHERE id IN', uniq([...variantIds, ...messageRows.map((m) => m.variant_id)])),
       typeof payload.pageId === 'string' ? one<Page>('SELECT * FROM pages WHERE id = ?', payload.pageId) : undefined,
     ]);
+    const sources = testRow?.kind==='population'
+      ? await all<import('./explorations').Source>('SELECT * FROM run_sources WHERE test_id=?',testRow.id) : [];
     const messageById = new Map(messageRows.map((m) => [m.id, m]));
     const prospectById = new Map(prospectRows.map((p) => [p.id, p]));
     const variantById = new Map(variantRows.map((v) => [v.id, v]));
@@ -470,7 +473,8 @@ export async function approvalDetail(a: Approval) {
       const v = m.variant_id ? variantById.get(m.variant_id) : undefined;
       const recipient = p ? { name: p.name, title: p.title, company: p.company, email: p.email, country: p.country, linkedin_url: p.linkedin_url } : null;
       const variant = v ? { id: v.id, label: v.label, angle: v.angle } : null;
-      return [{ id: m.id, subject: m.subject, body: m.body, status: m.status, channel: m.channel, trackedUrl: trackedUrl(m.id), recipient, variant }];
+      const source=sources.find(s=>s.domain===p?.domain?.toLowerCase().replace(/^www\./,''));
+      return [{ ...(source?{source}:{}),id: m.id, subject: m.subject, body: m.body, status: m.status, channel: m.channel, trackedUrl: trackedUrl(m.id), recipient, variant }];
     });
     return {
       ...rest,
@@ -1831,11 +1835,13 @@ function createApi(): Hono<Env> {
       pendingCount(w),
       count("SELECT COUNT(*)::int AS n FROM effects e JOIN tests t ON t.id = e.test_id WHERE t.workspace_id = ? AND e.status = 'uncertain'", w),
     ]);
-    const numbers = await allIn<{ test_id: string; sent: number; positive: number; signups: number }>(
+    const numbers = await allIn<{ test_id: string; sent: number; positive: number; signups: number; booked: number | null }>(
       `SELECT t.id AS test_id,
               (SELECT COUNT(*)::int FROM messages m WHERE m.test_id = t.id AND m.direction = 'out' AND m.status = 'sent') AS sent,
               (SELECT COUNT(*)::int FROM messages m WHERE m.test_id = t.id AND m.direction = 'in' AND m.classification = 'positive') AS positive,
-              (SELECT COUNT(*)::int FROM events e WHERE e.test_id = t.id AND e.kind = 'signup') AS signups
+              (SELECT COUNT(*)::int FROM events e WHERE e.test_id = t.id AND e.kind = 'signup') AS signups,
+              CASE WHEN EXISTS (SELECT 1 FROM company_runs c WHERE c.test_id=t.id)
+                THEN (SELECT COUNT(DISTINCT prospect_id)::int FROM company_calls b WHERE b.test_id=t.id AND b.state='booked') END AS booked
          FROM tests t WHERE t.id IN`,
       takeoffs.map((t) => t.id),
     );
@@ -1845,7 +1851,7 @@ function createApi(): Hono<Env> {
         const m = byTest.get(t.id);
         const [sent, positive, signups] = [Number(m?.sent ?? 0), Number(m?.positive ?? 0), Number(m?.signups ?? 0)];
         const { id, slug, idea, stage, status } = t;
-        return { id, slug, idea, stage, status, takeoffAt: t.takeoff_at, signalScore: t.signal_score, positive, signups, signal: explainSignal({ sent, positive, signups }) };
+        return { id, slug, idea, stage, status, takeoffAt: t.takeoff_at, signalScore: t.signal_score, positive, signups, signal: explainSignal({ sent, positive, signups, company: m?.booked == null ? undefined : {bookedProspects:m.booked} }) };
       }),
       approvals: {
         count: approvalCount,

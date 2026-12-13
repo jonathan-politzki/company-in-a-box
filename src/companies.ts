@@ -108,6 +108,7 @@ export async function publish(test: Test, p: z.infer<typeof publishSchema>) {
 
 interface Row extends Pick<Test, 'id' | 'status' | 'stage' | 'slug' | 'spent_usd' | 'budget_usd' | 'pause_reason' | 'verdict'> {
   stripe_link: string | null;
+  viewed: number;
   paid: number;
   gross: number;
   plan_json: string;
@@ -133,6 +134,7 @@ export async function companies(workspaceId: string) {
   const rows = await all<Row>(
     `SELECT t.id,t.slug,t.status,t.stage,t.spent_usd,t.budget_usd,t.pause_reason,t.verdict,
     c.stripe_link,
+    (SELECT COUNT(*)::int FROM messages WHERE test_id=t.id AND brief_viewed_at IS NOT NULL) AS viewed,
     (SELECT COUNT(*)::int FROM run_payments WHERE test_id=t.id) AS paid,
     (SELECT COALESCE(SUM(amount_cents),0)::float8 FROM run_payments WHERE test_id=t.id) AS gross,
     c.plan_json,c.ends_at,c.published_page,c.booking_url,c.event_type,c.checkout_url,p.id AS page_id,p.slug AS page_slug,

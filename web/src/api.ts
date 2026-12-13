@@ -297,6 +297,7 @@ export interface SystemReport {
 }
 
 export interface BatchMessage {
+  source?: import('../../src/explorations').Source;
   id: string;
   subject: string | null;
   body: string;

@@ -145,6 +145,7 @@ export async function announceTakeoff(test: Test): Promise<void> {
     const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
     const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
     numbers =
+      (m.company ? `${m.company.bookedProspects} distinct recipients booked calls. ` : '') +
       `${m.sent} sent, ${s(m.positive, 'positive reply', 'positive replies')}, ${s(m.signups, 'sign-up')}, ${s(m.linkClicks, 'click')}. ` +
       (test.signal_score != null ? `Signal score ${pct(test.signal_score)} (the cautious end of the 95% interval; the bar is ${pct(config.takeoffBar)} after ${config.takeoffMinSent} sent). ` : '') +
       `Spent $${test.spent_usd.toFixed(2)} of $${test.budget_usd.toFixed(2)}, cycle ${test.cycle + 1}.`;

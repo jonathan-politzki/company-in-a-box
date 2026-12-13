@@ -23,10 +23,11 @@ export interface SignalInput {
   sent: number;
   positive: number;
   signups: number;
+  company?: { bookedProspects: number };
 }
 
-/** A positive response is a positive reply or a sign-up. Null until something was sent. */
-export const signalScore = (m: SignalInput): number | null => (m.sent <= 0 ? null : wilsonLower(Math.min(m.sent, m.positive + m.signups), m.sent));
+/** For a company only leads matched to a booking count. Organic bookings have no email denominator. */
+export const signalScore = (m: SignalInput): number | null => (m.sent <= 0 ? null : wilsonLower(Math.min(m.sent, m.company?.bookedProspects ?? (m.positive + m.signups)), m.sent));
 
 export const isTakeoff = (m: SignalInput): boolean => m.sent >= config.takeoffMinSent && (signalScore(m) ?? 0) >= config.takeoffBar;
 

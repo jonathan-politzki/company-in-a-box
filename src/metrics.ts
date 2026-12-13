@@ -1,6 +1,6 @@
 // The numbers a test is judged on. One place, so the learn stage, the portfolio and the dashboard agree.
 
-import { all, count } from './db';
+import { all, count, one } from './db';
 import type { Variant } from './types';
 
 export interface Counts {
@@ -29,6 +29,7 @@ export interface VariantMetrics extends Counts {
 }
 
 export interface TestMetrics extends Counts {
+  company?: { targetCalls: number; bookedProspects: number; paidSessions: number };
   prospects: number;
   byVariant: VariantMetrics[];
 }
@@ -49,7 +50,7 @@ type Row = { key: string | null; variant_id: string | null; n: number };
 
 /** Grouped queries per test, whatever the number of variants. */
 export async function testMetrics(testId: string): Promise<TestMetrics> {
-  const [variants, out, replies, events, prospects, calls] = await Promise.all([
+  const [variants, out, replies, events, prospects, calls, company] = await Promise.all([
     all<Variant>('SELECT * FROM variants WHERE test_id = ? ORDER BY created_at, label', testId),
     all<Row>("SELECT status AS key, variant_id, COUNT(*)::int AS n FROM messages WHERE test_id = ? AND direction = 'out' GROUP BY status, variant_id", testId),
     // A reply belongs to the variant its sender was sent.
@@ -68,6 +69,10 @@ export async function testMetrics(testId: string): Promise<TestMetrics> {
     all<Row>('SELECT kind AS key, variant_id, COUNT(*)::int AS n FROM events WHERE test_id = ? GROUP BY kind, variant_id', testId),
     count('SELECT COUNT(*)::int AS n FROM prospects WHERE test_id = ?', testId),
     all<Row>("SELECT 'booked' AS key,variant_id,COUNT(*)::int AS n FROM company_calls WHERE test_id=? AND state='booked' GROUP BY variant_id", testId),
+    one<NonNullable<TestMetrics['company']>>(`SELECT (plan_json::jsonb->>'targetCalls')::int AS "targetCalls",
+        (SELECT COUNT(DISTINCT prospect_id)::int FROM company_calls WHERE test_id=? AND state='booked') AS "bookedProspects",
+        (SELECT COUNT(*)::int FROM run_payments WHERE test_id=?) AS "paidSessions"
+      FROM company_runs WHERE test_id=?`, testId,testId,testId),
   ]);
 
   const total = zeroCounts();
@@ -89,6 +94,7 @@ export async function testMetrics(testId: string): Promise<TestMetrics> {
 
   return {
     ...total,
+    ...(company ? {company} : {}),
     prospects,
     byVariant: variants.map((v) => ({ variantId: v.id, label: v.label, angle: v.angle, subject: v.subject, ...per.get(v.id)! })),
   };

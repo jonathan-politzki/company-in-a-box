@@ -76,7 +76,8 @@ const defaults: LearnDeps = { generateJson, insightsForTest, testMetrics, reques
 export function numbersLine(m: TestMetrics): string {
   return (
     `${m.sent} sent, ${m.replies} replies (${m.positive} positive, ${m.neutral} neutral, ${m.negative} negative), ` +
-    `${m.unsubscribes} unsubscribes, ${m.bounces} bounces, ${m.linkClicks} link clicks, ${m.pageViews} page views, ${m.signups} sign-ups`
+    `${m.unsubscribes} unsubscribes, ${m.bounces} bounces, ${m.linkClicks} link clicks, ${m.pageViews} page views, ${m.signups} sign-ups` +
+    (m.company ? `, ${m.calls}/${m.company.targetCalls} booked calls (${m.company.bookedProspects} matched leads), ${m.company.paidSessions} paid sessions` : '')
   );
 }
 
@@ -103,7 +104,9 @@ export function enforce(d: Decision, m: TestMetrics, minSentToKill: number): { a
   const keep = (why: string) => ({ action: 'keep' as const, override: `${why}; continuing instead.` });
   if (d.decision === 'conclude') {
     if (!d.verdict) return keep('The model concluded without a verdict');
-    if (d.verdict === 'pull' && m.positive === 0 && m.signups === 0) return keep('A "pull" verdict needs at least one positive reply or sign-up, and there are none');
+    if (m.company && d.verdict === 'pull' && m.calls < m.company.targetCalls) return keep('The company has not reached its booked-call target');
+    if (m.company && d.verdict === 'no_pull' && (m.calls >= m.company.targetCalls || m.company.paidSessions)) return keep('Review confirmed demand before ruling out this offer');
+    if (!m.company && d.verdict === 'pull' && m.positive === 0 && m.signups === 0) return keep('A "pull" verdict needs at least one positive reply or sign-up, and there are none');
     if (d.verdict === 'no_pull' && m.sent < minSentToKill) return keep(`A "no pull" verdict needs at least ${minSentToKill} emails sent, and only ${m.sent} were`);
   } else if ((d.decision === 'sharpen' || d.decision === 'pivot') && !d.new_hypothesis) {
     return keep(`The model chose to ${d.decision} without writing a new hypothesis`);
@@ -153,7 +156,7 @@ export function learnInput(opts: {
     replies: opts.replies.slice(0, MAX_REPLIES).map((r) => ({ classification: r.classification, variant: r.variant, text: untrusted('prospect_reply', clip(r.body, MAX_REPLY_CHARS)) })),
     replies_not_shown: Math.max(0, opts.replies.length - MAX_REPLIES),
     signups: opts.signups.slice(0, MAX_SIGNUPS).map((s) => ({ at: s.at, variant: s.variant, answers: signupData(s.data_json) })),
-    rules: { min_sent_for_no_pull: opts.minSentToKill, min_sent_for_playbook_proposal: opts.minSentForPlaybookChange, pull_needs: 'at least one positive reply or sign-up' },
+    rules: { min_sent_for_no_pull: opts.minSentToKill, min_sent_for_playbook_proposal: opts.minSentForPlaybookChange, pull_needs: opts.metrics.company ? `${opts.metrics.company.targetCalls} booked calls and evidence of purchase intent. Review paid sessions before concluding.` : 'at least one positive reply or sign-up' },
     playbooks_that_exist: opts.playbooks,
   };
 }

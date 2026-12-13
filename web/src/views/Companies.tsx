@@ -320,6 +320,7 @@ function Company({ r, data, reload, fork }: { r: Run; data: Portfolio; reload: (
           <h2>
             <a href={root}>{r.plan.name}</a>
           </h2>
+          {!!r.viewed && <p className="co-good">{r.viewed} pilot briefs opened</p>}
           {!!r.paid && (
             <p className="co-good">
               {usd(r.gross / 100)} gross · {r.paid} paid

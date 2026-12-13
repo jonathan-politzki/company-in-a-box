@@ -16,12 +16,13 @@
 // test; the database allows one waiting or sent email per prospect per test; the held emails and their approval
 // commit together, so there is never a batch without an approval or two approvals for one batch.
 
+import { briefId, evidenceFor, openingPicker } from '../briefs';
 import { z } from 'zod';
 import { all, count, insert, insertIfAbsent, newId, now, one, run, tx, update } from '../db';
 import { effect } from '../effects';
 import { latestApproval, requestApproval } from '../gate';
 import {
-  OPT_OUT, SUPPRESSED_PROBLEM, isUnitedStates, messageProblems, normEmail, outboundSettings, postalAddressProblem, prospectProblems, sendingReady,
+  wordCount, OPT_OUT, SUPPRESSED_PROBLEM, isUnitedStates, messageProblems, normEmail, outboundSettings, postalAddressProblem, prospectProblems, sendingReady,
   type OutboundSettings,
 } from '../guards';
 import { trackedUrl } from '../links';
@@ -83,6 +84,7 @@ const qs = (xs: unknown[]) => xs.map(() => '?').join(', ');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface EmailValues {
+  evidence?:string;
   first_name: string;
   company: string;
   link: string;
@@ -174,7 +176,7 @@ export function draftProblems(d: Draft, hasPage: boolean, over: Partial<Outbound
   if (!hasPage && LINK_TAG.test(`${d.subject}\n${d.body}`)) out.push('there is no landing page, so {{link}} must not be used');
   if (LINK_TAG.test(d.subject)) out.push('the subject must not contain {{link}}');
   if (d.body.includes(OPT_OUT) || /unsubscribe/i.test(d.body)) out.push('do not write an opt-out line or a sign-off: they are added for you');
-  out.push(...messageProblems(renderEmail(d, { first_name: 'Alex', company: 'Acme', link: `${s.publicBaseUrl}/r/sample` }, s), s, { draft: true }));
+  out.push(...messageProblems(renderEmail(d, { first_name: 'Alex', company: 'Acme', evidence:'We need a faster way to handle requests', link: `${s.publicBaseUrl}/r/sample` }, s), s, { draft: true }));
   return out;
 }
 
@@ -230,6 +232,7 @@ export function makeOutreach(over: Partial<OutreachDeps> & { /** An Apollo clien
 
     /** A batch is filed: ask the policy, and say where the test goes next. */
     const afterFiling = async (approval: Approval, lead: string): Promise<StageResult> => {
+      if(test.kind==='population')return {next:'awaiting_approval',summary:lead+' Check the quote and proposed pilot before approving.'};
       let decision: { approved: boolean; reason: string };
       try {
         decision = await deps.autoApprove(approval.id);
@@ -396,11 +399,15 @@ export function makeOutreach(over: Partial<OutreachDeps> & { /** An Apollo clien
     // ---- 3. held messages ----
     const createdAt = now();
     const rows: Message[] = [];
+    const pick = test.kind==='population' ? await openingPicker(test.id,variants) : null;
     for (const [i, p] of chosen.entries()) {
-      const variant = variants[i % variants.length];
-      const id = newId('m');
-      const email = renderEmail(variant, { first_name: p.first_name!.trim(), company: (p.company ?? '').trim(), link: page ? linkFor(id, s) : '' }, s);
+      const evidence = pick ? await evidenceFor(test.id,p) : undefined;
+      if(pick && !evidence){await drop(p,'No recent evidence matching this work email');continue;}
+      const variant = pick ? pick() : variants[i % variants.length];
+      const id = pick ? briefId() : newId('m');
+      const email = renderEmail(variant, { evidence,first_name: p.first_name!.trim(), company: (p.company ?? '').trim(), link: page ? linkFor(id, s) : '' }, s);
       const problems = messageProblems(email, s, { draft: true });
+      if (pick && wordCount(email.body.split(OPT_OUT)[0])>60) problems.push('over the 60 word limit');
       if (problems.length) {
         await drop(p, `email could not be written cleanly: ${problems[0]}`);
         continue;
@@ -435,7 +442,7 @@ export function makeOutreach(over: Partial<OutreachDeps> & { /** An Apollo clien
             : 'Send mode: Instantly, but there is no mailbox to send from.';
 
     // The class is the playbook that wrote the emails: approval earned by idea tests never carries over to discovery.
-    const policyClass = await batchClass(outreachPlaybook(test.kind));
+    const policyClass = test.kind==='population' ? 'reviewed-briefs' : await batchClass(outreachPlaybook(test.kind));
     const filed = await tx(async () => {
       const kept: Message[] = [];
       for (const m of rows) {
@@ -497,7 +504,11 @@ async function draftVariants(
 ): Promise<{ drafts: Draft[] } | { refused: string[] }> {
   const kind = ctx.test.kind;
   const discovery = kind === 'discovery';
-  const angles = hypothesis.angles.slice(0, 3);
+  const angles = kind==='population' ? [
+    {name:'Evidence first',pitch:'Lead with the public request.'},
+    {name:'Pilot outline',pitch:'Open with the short pilot outline we put together.'},
+    {name:'Question first',pitch:'Lead with a specific process question.'}
+  ] : hypothesis.angles.slice(0, 3);
   if (!angles.length) throw new Error(discovery ? 'The discovery hypothesis has no questions to ask' : 'The hypothesis has no pitch angles to write variants for');
 
   // Everything the model is told about the sender. There is nothing else for it to draw on.
@@ -531,7 +542,8 @@ async function draftVariants(
         ...(sender ? { sender } : {}),
         has_page: hasPage,
         ...(hasPage && await one('SELECT 1 FROM company_runs WHERE test_id=?', ctx.test.id) ? { goal: 'book_discovery_call' } : {}),
-        word_limit: WORD_TARGET,
+        ...(kind==='population'?{brief:true}:{}),
+        word_limit: kind==='population'?38:WORD_TARGET,
       };
   const unit = discovery ? 'question' : 'angle';
 
@@ -548,6 +560,8 @@ async function draftVariants(
     drafts.forEach((d, i) => {
       const at = `variant ${i + 1} (${d.angle})`;
       for (const p of draftProblems(d, hasPage, s)) problems.push(`${at}: ${p}`);
+      if(kind==='population' && ((d.body.match(/\{\{evidence\}\}/g)??[]).length!==1 || d.subject.includes('{{evidence}}') || wordCount(d.body)>38 || /\b(?:maybe|perhaps|probably|might|possibly)\b/i.test(d.body)))
+        problems.push(at+': Include {{evidence}} exactly once in the body. Use at most 38 words with no hedging.');
       if (discovery && (d.body.match(/\?/g) ?? []).length !== 1) problems.push(`${at}: ask exactly one question (one question mark in the body)`);
       for (const p of senderProblems(d, profile, kind)) senderIssues.push(`${at}: ${p}`);
     });

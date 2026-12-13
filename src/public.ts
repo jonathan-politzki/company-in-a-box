@@ -12,6 +12,7 @@
 // daily salt; no address is ever stored.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { publicBrief } from './briefs';
 import { bookCall, bookingForm, nativeReady } from './native-calendar';
 import { paymentUrl,recordPayment,signedByStripe,stripeSecret } from './payments';
 import { calendarReady, ingestBooking, signedByCal } from './calendar';
@@ -577,6 +578,8 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     }
     if (!page) return notFound(c);
     // The destination is built from stored ids and our own configuration, never from the request.
+    if (message.status==='sent' && /^m_[a-f0-9]{40}$/.test(message.id) && await publicBrief(message.id,false))
+      return c.redirect(config.publicBaseUrl+'/briefs/'+message.id,302);
     const query = `?m=${encodeURIComponent(message.id)}`;
     return c.redirect(ownTestId ? `/${query}` : `${pageUrl(page.slug)}${query}`, 302);
   }
@@ -722,6 +725,10 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.get('/p/:slug', guard(async (c) => viewPage(c, await slugPage(c), false)));
   app.get('/r/:messageId', guard((c) => followLink(c, c.req.param('messageId') ?? '', null)));
   app.post('/p/:slug/signup', guard(async (c) => signUp(c, await slugPage(c), false)));
+  app.get('/briefs/:token',guard(async c=>{
+    const html=await publicBrief(c.req.param('token')??'',c.req.method==='GET'&&!isBot(c.req));
+    return html ? sendHtml(c,html) : notFound(c);
+  }));
   app.get('/pay/:token',guard(async c=>{
     const url=await paymentUrl(c.req.param('token')??'');
     return url ? c.redirect(url,302) : notFound(c);

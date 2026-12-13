@@ -161,6 +161,11 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
           <ol className="emails">
             {shown.map((m) => (
               <li key={m.id}>
+                {m.source && <div className="notice">
+                  <a href={m.source.url} rel="noreferrer" target="_blank">{m.source.domain} · {m.source.published.slice(0,10)}</a>
+                  <p>“{m.source.quote}”</p>
+                  <strong>Proposed pilot</strong><p>{m.source.action}</p>
+                </div>}
                 <EmailPreview
                   to={recipientLine(m)}
                   subject={m.subject}

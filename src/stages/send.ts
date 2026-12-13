@@ -34,6 +34,7 @@ import { log } from '../log';
 import { senderForTest, senderLine, type SenderResolution } from '../senders';
 import { InstantlyAuthError, instantly as defaultInstantly, type InstantlyCampaign, type InstantlyClient, type InstantlyLead } from '../tools/instantly';
 import type { Message, Prospect, StageContext, StageFn, StageResult, Test, Variant } from '../types';
+import { evidenceFor } from '../briefs';
 import { linkFor, renderEmail } from './outreach';
 
 export interface SendDeps {
@@ -58,7 +59,7 @@ const SHARED = 'shared';
 /** How long after sending the first look for replies happens. */
 const FIRST_SIGNAL_HOURS = 3;
 /** The variant as Instantly holds it: its own variables where ours were. */
-const INSTANTLY_VALUES = { first_name: '{{firstName}}', company: '{{companyName}}', link: '{{pivot_link}}' };
+const INSTANTLY_VALUES = { evidence:'{{pivot_evidence}}', first_name: '{{firstName}}', company: '{{companyName}}', link: '{{pivot_link}}' };
 
 /** What the ledger keeps about leads added to a campaign: ids only, no addresses. */
 interface AddResult {
@@ -153,6 +154,7 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
     const variantOf = async (m: Message) => (m.variant_id ? await one<Variant>('SELECT * FROM variants WHERE id = ?', m.variant_id) : undefined);
 
     /** Every guard except the cap, which is a reservation, not a check. */
+    const excerpts = new Map<string,string>();
     const problemsFor = async (m: Message, isLive: boolean) => {
       const [prospect, variant] = [await prospectOf(m), await variantOf(m)];
       const problems: string[] = [];
@@ -161,7 +163,10 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
       problems.push(...messageProblems({ subject: m.subject, body: m.body }, s, { live: isLive }));
       if (prospect) problems.push(...(await prospectProblems(prospect, { now: deps.now(), workspaceId: ws })));
       if (prospect && variant) {
-        const again = renderEmail(variant, { first_name: prospect.first_name?.trim() ?? '', company: prospect.company?.trim() ?? '', link: linkFor(m.id, s) }, s);
+        const evidence = test.kind==='population' ? await evidenceFor(test.id,prospect):undefined;
+        if(test.kind==='population'&&!evidence)problems.push('The public source is stale or no longer matches this recipient');
+        if(evidence) excerpts.set(m.id,evidence);
+        const again = renderEmail(variant, { evidence,first_name: prospect.first_name?.trim() ?? '', company: prospect.company?.trim() ?? '', link: linkFor(m.id, s) }, s);
         if (again.subject !== m.subject || again.body !== m.body) {
           problems.push('the held text no longer matches its variant and settings, so what would go is not what was approved');
         }
@@ -364,7 +369,7 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
                 firstName: prospect.first_name?.trim(),
                 lastName: prospect.name?.trim().split(/\s+/).slice(1).join(' ') || null,
                 company: prospect.company?.trim(),
-                customVariables: { pivot_link: linkFor(message.id, s), pivot_message_id: message.id },
+                customVariables: { pivot_link: linkFor(message.id, s), pivot_message_id: message.id, ...(excerpts.has(message.id)?{pivot_evidence:excerpts.get(message.id)!}:{}) },
               }));
               let unnamed = false;
               try {

@@ -10,6 +10,16 @@ reader to talk through one specific recent instance of the problem. They can
 pick a time on the page at {{link}} or simply reply. Keep the invitation
 easy to decline. Never promise a demo, results or an existing product.
 
+When `brief` is true, the following specific rules override the general
+template rules. Write one note per listed style, at most 38 words before the
+footer. Include the literal tag {{evidence}} exactly once, inside quotation
+marks in the body. It will contain a short excerpt from the organization's
+published request. Introduce it as an excerpt without speculating about
+the reader's role. The {{link}} leads to a short, tailored pilot outline
+with a source and next step, then to the booking page. Ask one question.
+Avoid maybe, might, perhaps, possibly and probably. Do not imply that
+any implementation work has been done or that you know the reader.
+
 ## What you are given
 
 A JSON object with:
