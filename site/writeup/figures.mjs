@@ -323,20 +323,20 @@ function system(view = null, title = null) {
   /* The brain */
   panel(366, 158, 560, 762, 'wf-ink');
   t(386, 188, 'Brain', 'wf-t wf-inv'); t(386, 206, 'what decides', 'wf-s wf-inv');
-  // built first
-  o.push(`<rect class="wf-lane" x="386" y="224" width="520" height="150" rx="14"/>`);
-  k(402, 246, 'BUILT FIRST: A HARNESS', true);
-  [['Router', '39 events, 58 skills'], ['Control arm', '20% held back'], ['One session a job', '40 calls, 1 dollar'], ['One answer', 'drafts and notes']].forEach(([a, b], i) => idea(402 + i * 124, 260, 116, 58, a, b));
-  t(402, 348, 'Every new kind of work is new code. The ceiling is my rules.', 'wf-x wf-inv');
-  // being built
-  o.push(`<rect class="wf-lane wf-lane-hot" x="386" y="390" width="520" height="252" rx="14"/>`);
-  k(402, 412, 'BEING BUILT: GOALS', true);
-  [['Log', 'every event, whole'], ['Reader', 'a cheap model reads it all'], ['Notes', 'what each thing means']].forEach(([a, b], i) => idea(402 + i * 166, 426, 158, 58, a, b));
-  k(402, 510, 'RESIDENTS: ONE GOAL FILE EACH, AND EVERY TOOL', true);
-  ['replies', 'convert', 'outcomes', 'conversations', 'explore', 'what works'].forEach((g, i) => idea(402 + i * 81.6, 522, 76, 34, g));
-  t(402, 582, 'Subagents, web search, a shell in a container, no call cap. Never holds a key.', 'wf-x wf-inv');
-  t(402, 600, 'One resident reads the traces and rewrites the instructions.', 'wf-x wf-inv');
-  t(402, 624, 'A better model makes all of it better. The ceiling is the model.', 'wf-x wf-inv');
+  // switching to: goals
+  o.push(`<rect class="wf-lane wf-lane-hot" x="386" y="224" width="520" height="252" rx="14"/>`);
+  k(402, 246, 'SWITCHING TO: GOALS', true);
+  [['Log', 'every event, whole'], ['Reader', 'a cheap model reads it all'], ['Notes', 'what each thing means']].forEach(([a, b], i) => idea(402 + i * 166, 260, 158, 58, a, b));
+  k(402, 344, 'A FEW AGENTS: ONE GOAL EACH, AND EVERY TOOL', true);
+  ['replies', 'convert', 'outcomes', 'conversations', 'explore', 'what works'].forEach((g, i) => idea(402 + i * 81.6, 356, 76, 34, g));
+  t(402, 416, 'Subagents, web search, a shell in a container, no call cap. Never holds a key.', 'wf-x wf-inv');
+  t(402, 434, 'One of them reads the traces and rewrites the instructions.', 'wf-x wf-inv');
+  t(402, 458, 'A better model makes all of it better. The ceiling is the model.', 'wf-x wf-inv');
+  // until now: a harness
+  o.push(`<rect class="wf-lane" x="386" y="492" width="520" height="150" rx="14"/>`);
+  k(402, 514, 'UNTIL NOW: A HARNESS', true);
+  [['Router', '39 events, 58 skills'], ['Control arm', '20% held back'], ['One session a job', '40 calls, 1 dollar'], ['One answer', 'drafts and notes']].forEach(([a, b], i) => idea(402 + i * 124, 528, 116, 58, a, b));
+  t(402, 616, 'Every new kind of work is new code. The ceiling is my rules.', 'wf-x wf-inv');
   // shared
   k(402, 676, 'WHAT BOTH DRAW ON', true);
   [['Skills', '58 pages'], ['Cards', 'who we sell to'], ['Playbooks', 'saved routines'], ['Forge', 'tools written live'], ['Agent bus', 'agents ask agents']].forEach(([a, b], i) => idea(402 + i * 100, 688, 92, 56, a, b));
@@ -491,26 +491,26 @@ function units() {
 /* ------------------------------------- 19. Inside the brain: from a trigger to an agent */
 function flow() {
   const o = [];
-  [['An event', ['a sign-up, a reply, an error']], ['The clock', ['90 jobs on a schedule']], ['Me', ['I ask, on any channel']]].forEach(([t, subs], i) => {
-    const y = 34 + i * 104;
-    o.push(box(20, y, 176, 84, t, subs));
-    o.push(arrow(`M196 ${y + 42} C216 ${y + 42} 212 180 232 180`));
+  ['Mail, calls and meetings', 'Product and payments', 'The market', 'What the agents did'].forEach((t, i) => {
+    const y = 46 + i * 62;
+    o.push(cell(20, y, 190, 44, t));
+    o.push(arrow(`M210 ${y + 22} C228 ${y + 22} 224 162 240 162`));
   });
-  o.push(box(240, 126, 164, 108, 'Router', ['which skill is this?', '39 events, 58 skills']));
-  o.push(arrow('M404 180 H430'));
-  o.push(box(438, 126, 164, 108, 'A cheap check', ['do we sell to them?', 'if not: dropped, free'], 'dash'));
-  o.push(arrow('M602 180 H628', true));
-  // the agent, and what it is handed
-  o.push(`<rect class="wf-ink" x="636" y="34" width="304" height="292" rx="16"/>`, `<text class="wf-t wf-inv" x="654" y="64">One agent, for this one job</text>`, `<text class="wf-s wf-inv" x="654" y="82">it starts fresh and ends when the job does</text>`);
-  [['Skill', 'the instructions for this kind of job'], ['Cards', 'who we sell to'], ['Tools', 'what it is allowed to call'], ['Memory', 'what we already know']].forEach(([a, b], i) => {
-    const y = 100 + i * 54;
-    o.push(`<rect class="wf-tile wf-tile-inv" x="654" y="${y}" width="268" height="44" rx="10"/>`, `<text class="wf-c wf-inv wf-b" x="670" y="${y + 27}">${a}</text>`, `<text class="wf-x wf-inv" x="906" y="${y + 26.5}" text-anchor="end">${b}</text>`);
+  o.push(box(248, 106, 140, 112, 'Log', ['every event, whole', 'nothing trimmed'], 'ink'));
+  o.push(arrow('M388 162 H410'));
+  o.push(box(418, 106, 150, 112, 'Reader', ['a cheap model', 'reads every item'], 'dash'));
+  o.push(arrow('M568 162 H590', true));
+  // a few agents, each holding a goal
+  o.push(`<rect class="wf-box wf-hot" x="598" y="30" width="342" height="296" rx="16"/>`, `<text class="wf-t" x="616" y="60">A few agents, each holding a goal</text>`, `<text class="wf-s" x="616" y="78">every tool, its own subagents, a computer</text>`);
+  ['Answer replies', 'Close conversations', 'Start conversations', 'Record outcomes', 'Explore sources', 'What is working'].forEach((g, i) => {
+    o.push(cell(616 + (i % 2) * 158, 98 + Math.floor(i / 2) * 54, 150, 42, g));
   });
-  o.push(cell(636, 344, 148, 38, 'Subagents, for parts', 'dash'), cell(792, 344, 148, 38, 'A computer, if no tool', 'dash'));
-  o.push(`<path class="wf-line wf-thin" d="M710 326 V344"/>`, `<path class="wf-line wf-thin" d="M866 326 V344"/>`);
-  o.push(arrow('M636 290 C600 290 610 363 588 363', true));
-  o.push(cell(240, 344, 346, 38, 'Out: a draft, a note or a ticket. Then the gate.', 'hot'));
-  return svg(960, 400, 'Inside the brain: work starts from an event, the clock or the owner asking. A router picks the skill, a cheap check drops what does not fit, and one agent is started for that one job with a skill, the cards, its tools and memory. It may start subagents or use a computer. What comes out is a draft, a note or a ticket, which goes to the gate.', o.join(''));
+  o.push(`<text class="wf-x" x="616" y="278">A goal is a file: what to achieve, and how success</text>`, `<text class="wf-x" x="616" y="292">shows up in the log. It does not say how.</text>`);
+  o.push(arrow('M598 290 C574 290 586 363 566 363', true));
+  o.push(cell(248, 344, 316, 38, 'Out: a proposed action. Then the gate.', 'hot'));
+  o.push(cell(598, 344, 342, 38, 'One agent rewrites what the others start from', 'dash'));
+  o.push(`<path class="wf-line wf-thin" d="M769 326 V344"/>`);
+  return svg(960, 400, 'Inside the brain: everything the company sees goes into one log, whole. A cheap model reads every item. A few agents each hold a goal, with every tool, their own subagents and a computer. What they propose goes to the gate, and one agent rewrites the instructions the others start from.', o.join(''));
 }
 
 /* ------------------------------------------------------------ 13. Computer use */
@@ -575,7 +575,7 @@ export const TOURS = {
   ladder: { loop: 7, dot: false, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 210 - i * 44, box: [20 + i * 236, 168 - i * 44, 212, 84] })).concat([{ x: 1100, y: 78, box: null }]) },
   handoff: { loop: 8, dot: true, stops: [0, 1, 2, 3].map((i) => ({ x: 126 + i * 236, y: 73, box: [20 + i * 236, 30, 212, 86] })) },
   flow: { loop: 8, dot: true, stops: [
-    { x: 108, y: 180, box: [20, 138, 176, 84] }, { x: 322, y: 180, box: [240, 126, 164, 108] }, { x: 520, y: 180, box: [438, 126, 164, 108] }, { x: 788, y: 180, box: [636, 34, 304, 292] }, { x: 940, y: 180, box: null } ] },
+    { x: 115, y: 162, box: [20, 46, 190, 230] }, { x: 318, y: 162, box: [248, 106, 140, 112] }, { x: 493, y: 162, box: [418, 106, 150, 112] }, { x: 769, y: 162, box: [598, 30, 342, 296] }, { x: 940, y: 162, box: null } ] },
   gate: { loop: 7, dot: true, stops: [...row(6, 20, 118, 20, 44, 70), { x: 894, y: 79, box: [848, 44, 92, 70] }] },
   breaker: { loop: 8, dot: false, stops: [
     { x: 158, y: 132, box: [70, 96, 176, 72] }, { x: 480, y: 132, box: [392, 96, 176, 72] }, { x: 802, y: 132, box: [714, 96, 176, 72] }, { x: 1124, y: 132, box: null } ] },
