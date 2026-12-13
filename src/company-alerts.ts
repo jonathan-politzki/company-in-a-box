@@ -34,7 +34,7 @@ export async function companyAlerts(at = Date.now(), send = slack) {
     `WITH mine AS (
     SELECT c.test_id FROM company_runs c JOIN tests t ON t.id=c.test_id WHERE t.workspace_id='ws_default'
  ) SELECT 'call' AS kind,b.uid AS id,b.changed_at AS at FROM company_calls b JOIN mine USING(test_id) WHERE b.state='booked' AND b.changed_at>=?
- UNION ALL SELECT 'payment',session_id,paid_at FROM run_payments JOIN mine USING(test_id) WHERE paid_at>=?
+ UNION ALL SELECT 'payment',ref,paid_at FROM payments_received JOIN mine USING(test_id) WHERE paid_at>=?
  UNION ALL SELECT 'reply',m.id,m.created_at FROM messages m JOIN mine USING(test_id)
  WHERE m.direction='in' AND m.classification IN ('positive','neutral','negative') AND m.created_at>=? ORDER BY at,id`,
     cutoff,

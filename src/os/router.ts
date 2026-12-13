@@ -1,8 +1,7 @@
 // CompanyOS Hono API & Public Edge Sub-Routers.
 // Keeps all Company-in-a-Box HTTP endpoints modular in one file so src/server.ts and src/public.ts
-// mount them with two lines each. Every /api/os/* route inherits Pivot's workspace authentication
-// and readOnly guards; public routes (/book/:slug, /briefs/:token, /pay/:token, /app/:slug,
-// /os/review, /.well-known/agent-facts.json, /webhooks/stripe) apply strict CSP & signature checks.
+// mount them with two lines each. Every /api/os/* route inherits the dashboard's workspace authentication
+// and readOnly guards; the public routes here are the ones only a company has (see createCompanyOsPublicRoutes).
 
 import { createHash } from 'node:crypto';
 import { Hono, type Context } from 'hono';
@@ -25,12 +24,9 @@ import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from '.
 import {
   attachStripeCheckoutSession,
   createCompanyInvoice,
-  ingestStripeWebhookEvent,
   listCompanyInvoices,
-  renderPublicInvoicePage,
-  verifyStripeWebhookSignature,
 } from './billing';
-import { bookCompanyCall, getAvailableBookingSlots, renderPublicBookingPage } from './booking-engine';
+import { getAvailableBookingSlots } from './booking-engine';
 import { buildCompanyProductArtifact, getLiveProductArtifactBySlug, listProductArtifacts } from './builder';
 import {
   addCanvasBlock,
@@ -42,7 +38,7 @@ import {
   removeCanvasEdge,
   removeCanvasNode,
 } from './catalog';
-import { buildFreeWorkBrief, listFreeWorkBriefs, renderFreeWorkBriefByToken } from './free-work';
+import { buildFreeWorkBrief, listFreeWorkBriefs } from './free-work';
 import {
   buildGenomeFromCompany,
   exportOpenSourceCompanyRepo,
@@ -639,57 +635,47 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
   return os;
 }
 
-const cspBlockHashes = (html: string, tag: 'style' | 'script'): string =>
-  [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))]
-    .map((m) => `'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`)
-    .join(' ') || "'none'";
+/** What the public edge (src/public.ts) lends these routes, so there is one set of headers, one body cap and one error path. */
+export interface PublicEdge {
+  /** Send one of our HTML documents with a policy that allows only its own inline blocks. */
+  html(c: Context, html: string, status?: 200 | 400 | 403 | 404): Response;
+  /** The body as text, or null when it is larger than `max` bytes. */
+  body(c: Context, max: number): Promise<string | null>;
+  /** Security headers on every response, and any failure turned into a plain 500. */
+  guard(handler: (c: Context) => Response | Promise<Response>): (c: Context) => Response | Promise<Response>;
+}
 
-const cspForHtml = (html: string): string =>
-  `default-src 'none'; style-src ${cspBlockHashes(html, 'style')}; script-src ${cspBlockHashes(html, 'script')}; img-src data:; ` +
-  "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const FORM_MAX_BYTES = 16 * 1024;
 
-/** Public Edge routes for CompanyOS (`/book/:slug`, `/briefs/:token`, `/pay/:token`, `/app/:slug`, `/os/review`, NANDA `AgentFacts`, Stripe webhooks). */
-export function createCompanyOsPublicRoutes(): Hono {
+/**
+ * The public routes only a company has: its prototype (/app/:slug), open booking slots as JSON, AgentFacts, the
+ * signed review deck (/os/review) and the owner's phone line. Pages every test shares (/book, /pay, /briefs) and
+ * the Stripe webhook are in src/public.ts, once.
+ */
+export function createCompanyOsPublicRoutes(edge: PublicEdge): Hono {
   const pub = new Hono();
-
-  const htmlReply = (c: Context, html: string, status: 200 | 400 | 403 | 404 = 200) => {
-    c.header('Content-Security-Policy', cspForHtml(html));
-    c.header('X-Content-Type-Options', 'nosniff');
-    c.header('X-Frame-Options', 'DENY');
-    c.header('Referrer-Policy', 'same-origin');
-    return c.html(html, status);
+  const htmlReply = edge.html;
+  const form = async (c: Context): Promise<Record<string, string> | null> => {
+    const raw = await edge.body(c, FORM_MAX_BYTES);
+    return raw === null ? null : Object.fromEntries(new URLSearchParams(raw));
   };
 
   // MIT Project NANDA AgentFacts & A2A Discovery
-  pub.get('/.well-known/agent-facts.json', async (c) => {
+  pub.get('/.well-known/agent-facts.json', edge.guard(async (c) => {
     const rows = await all<{ test_id: string }>('SELECT test_id FROM company_blueprints WHERE public_agent_facts = 1 ORDER BY updated_at DESC LIMIT 100');
     const facts = (await Promise.all(rows.map((r) => buildCompanyAgentFacts(r.test_id)))).filter(Boolean);
     return c.json({ protocol: 'nanda-agentfacts/1.0', count: facts.length, companies: facts });
-  });
+  }));
 
-  pub.get('/c/:slug/agent-facts.json', async (c) => {
-    const slug = c.req.param('slug');
+  pub.get('/c/:slug/agent-facts.json', edge.guard(async (c) => {
+    const slug = c.req.param('slug') ?? '';
     const test = await one<{ id: string }>('SELECT id FROM tests WHERE slug = ? OR id = ? LIMIT 1', slug, slug);
     const facts = test ? await buildCompanyAgentFacts(test.id) : null;
     return facts ? c.json(facts) : c.text('Not found', 404);
-  });
+  }));
 
-  // Preemptive Free-Work 4-Slide Executive Briefs (/briefs/:token)
-  pub.get('/briefs/:token', async (c) => {
-    const ua = c.req.header('user-agent') ?? '';
-    const isBot = c.req.method === 'HEAD' || /bot|crawl|spider|preview|scan|curl|python/i.test(ua);
-    const html = await renderFreeWorkBriefByToken(c.req.param('token'), { isBot });
-    return html ? htmlReply(c, html) : c.text('Not found', 404);
-  });
-
-  // Self-Hosted Native Google Calendar & Meet Booking Page (/book/:slug)
-  pub.get('/book/:slug', async (c) => {
-    const html = await renderPublicBookingPage(c.req.param('slug'));
-    return html ? htmlReply(c, html) : c.text('Not found', 404);
-  });
-
-  pub.get('/book/:slug/slots.json', async (c) => {
-    const avail = await getAvailableBookingSlots(c.req.param('slug'), { viewerTimezone: c.req.query('tz') });
+  pub.get('/book/:slug/slots.json', edge.guard(async (c) => {
+    const avail = await getAvailableBookingSlots(c.req.param('slug') ?? '', { viewerTimezone: c.req.query('tz') });
     if (!avail) return c.json({ error: 'Not found' }, 404);
     return c.json({
       company: avail.blueprint.display_name,
@@ -697,71 +683,26 @@ export function createCompanyOsPublicRoutes(): Hono {
       timezone: avail.viewerTimezone,
       slots: avail.slots,
     });
-  });
-
-  pub.post('/book/:slug', async (c) => {
-    const slug = c.req.param('slug');
-    const ct = c.req.header('content-type') ?? '';
-    const raw = await c.req.text();
-    const fields: Record<string, any> = ct.includes('application/json') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw));
-    try {
-      const booked = await bookCompanyCall(slug, {
-        startIso: String(fields.startIso ?? ''),
-        name: String(fields.name ?? ''),
-        email: String(fields.email ?? ''),
-        company: fields.company ? String(fields.company) : undefined,
-        notes: fields.notes ? String(fields.notes) : undefined,
-        timezone: fields.timezone ? String(fields.timezone) : undefined,
-      });
-      if (ct.includes('application/json')) return c.json({ ok: true, booking: booked });
-      const html = await renderPublicBookingPage(slug, { bookedTime: booked.humanTime });
-      return html ? htmlReply(c, html) : c.text('Booked', 200);
-    } catch (e: any) {
-      if (ct.includes('application/json')) return c.json({ ok: false, error: e?.message || 'Booking failed' }, 400);
-      const html = await renderPublicBookingPage(slug, { error: e?.message || 'Could not complete booking.' });
-      return html ? htmlReply(c, html, 400) : c.text('Bad request', 400);
-    }
-  });
+  }));
 
   // Live Interactive Prototype & MVP Product Artifacts (/app/:slug)
-  pub.get('/app/:slug', async (c) => {
-    const art = await getLiveProductArtifactBySlug(c.req.param('slug'));
+  pub.get('/app/:slug', edge.guard(async (c) => {
+    const art = await getLiveProductArtifactBySlug(c.req.param('slug') ?? '');
     return art ? htmlReply(c, art.html_bundle) : c.text('Not found', 404);
-  });
-
-  // Self-Serve Signed Invoice & Stripe Checkout Page (/pay/:token) + Stripe Webhook
-  pub.get('/pay/:token', async (c) => {
-    const html = await renderPublicInvoicePage(c.req.param('token'));
-    return html ? htmlReply(c, html) : c.text('Not found', 404);
-  });
-
-  pub.post('/webhooks/stripe', async (c) => {
-    const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim() ?? '';
-    if (!secret) return c.text('Not found', 404);
-    const raw = await c.req.text();
-    const sig = c.req.header('stripe-signature') ?? '';
-    if (!verifyStripeWebhookSignature(raw, sig, secret)) return c.json({ ok: false }, 401);
-    let payload: unknown;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      return c.json({ ok: false }, 400);
-    }
-    const res = await ingestStripeWebhookEvent(payload);
-    return c.json({ ok: true, ...res });
-  });
+  }));
 
   // Signed Two-Step Mobile Tinder-Swipe Morning Deck (/os/review)
-  pub.get('/os/review', async (c) => {
+  pub.get('/os/review', edge.guard(async (c) => {
     const ws = c.req.query('ws') ?? '';
     const exp = Number(c.req.query('exp'));
     const sig = c.req.query('sig') ?? '';
     if (!verifyMobileSwipeToken(ws, exp, sig)) return c.text('Expired or invalid review link', 403);
     return htmlReply(c, await renderMobileSwipePageHtml(ws, exp, sig));
-  });
+  }));
 
-  pub.post('/os/review', async (c) => {
-    const fields = Object.fromEntries(new URLSearchParams(await c.req.text()));
+  pub.post('/os/review', edge.guard(async (c) => {
+    const fields = await form(c);
+    if (!fields) return c.text('Too large', 413);
     const ws = String(fields.ws ?? '');
     const exp = Number(fields.exp);
     const sig = String(fields.sig ?? '');
@@ -770,30 +711,30 @@ export function createCompanyOsPublicRoutes(): Hono {
     await decideSwipeCard(ws, String(fields.cardId ?? ''), decision, { reason: fields.reason ? String(fields.reason) : undefined });
     const flash = decision === 'approve' ? 'Approved!' : decision === 'skip' ? 'Skipped & saved rule to company memory.' : 'Saved for later.';
     return htmlReply(c, await renderMobileSwipePageHtml(ws, exp, sig, flash));
-  });
+  }));
 
   // Signed Twilio Voice & SMS Operator Door In
-  pub.post('/webhooks/twilio/sms', async (c) => {
+  pub.post('/webhooks/twilio/sms', edge.guard(async (c) => {
     const token = process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
     if (!token) return c.text('Not found', 404);
-    const raw = await c.req.text();
-    const params = Object.fromEntries(new URLSearchParams(raw));
+    const params = await form(c);
+    if (!params) return c.text('Too large', 413);
     const sig = c.req.header('x-twilio-signature') ?? '';
     if (!verifyTwilioWebhookSignature(c.req.url, params, sig, token)) return c.text('Unauthorized', 401);
     c.header('Content-Type', 'text/xml; charset=utf-8');
     return c.body(await handleOwnerPhoneSms(params), 200);
-  });
+  }));
 
-  pub.post('/webhooks/twilio/voice', async (c) => {
+  pub.post('/webhooks/twilio/voice', edge.guard(async (c) => {
     const token = process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
     if (!token) return c.text('Not found', 404);
-    const raw = await c.req.text();
-    const params = Object.fromEntries(new URLSearchParams(raw));
+    const params = await form(c);
+    if (!params) return c.text('Too large', 413);
     const sig = c.req.header('x-twilio-signature') ?? '';
     if (!verifyTwilioWebhookSignature(c.req.url, params, sig, token)) return c.text('Unauthorized', 401);
     c.header('Content-Type', 'text/xml; charset=utf-8');
     return c.body(await handleOwnerPhoneVoice(params), 200);
-  });
+  }));
 
   return pub;
 }

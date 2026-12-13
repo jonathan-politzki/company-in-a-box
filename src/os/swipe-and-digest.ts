@@ -259,7 +259,7 @@ export async function buildExecutiveDigest(workspaceId: string, sinceHours = 24)
       "SELECT COUNT(*)::int AS n FROM company_calls c JOIN tests t ON t.id = c.test_id WHERE t.workspace_id = ? AND c.state = 'booked'",
       workspaceId,
     ),
-    all<{ amount_cents: number }>("SELECT amount_cents FROM billing_invoices WHERE workspace_id = ? AND status = 'paid'", workspaceId),
+    all<{ amount_cents: number }>("SELECT p.amount_cents FROM payments_received p JOIN tests t ON t.id = p.test_id WHERE t.workspace_id = ? AND p.currency = 'usd'", workspaceId),
   ]);
 
   const totalRevenueUsd = paidRows.reduce((sum, r) => sum + Number(r.amount_cents), 0) / 100;

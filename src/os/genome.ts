@@ -231,7 +231,7 @@ export async function exportOpenSourceCompanyRepo(
     testMetrics(testId),
     one<{ html: string }>("SELECT html FROM pages WHERE test_id = ? AND status != 'retired' ORDER BY created_at DESC LIMIT 1", testId),
     one<{ html_bundle: string }>("SELECT html_bundle FROM product_artifacts WHERE test_id = ? AND status = 'live' ORDER BY created_at DESC LIMIT 1", testId),
-    all<{ amount_cents: number }>("SELECT amount_cents FROM billing_invoices WHERE test_id = ? AND status = 'paid'", testId),
+    all<{ amount_cents: number }>("SELECT amount_cents FROM payments_received WHERE test_id = ? AND currency = 'usd'", testId),
   ]);
 
   const files: string[] = [];

@@ -14,10 +14,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { publicBrief } from './briefs';
 import { bookCall, bookingForm, nativeReady } from './native-calendar';
-import { paymentUrl,recordPayment,signedByStripe,stripeSecret } from './payments';
+import { ingestStripeEvent,paymentUrl,signedByStripe,stripeSecret } from './payments';
 import { calendarReady, ingestBooking, signedByCal } from './calendar';
 import { companyPage } from './company-runtime';
-import { ingestStripeWebhookEvent, renderPublicInvoicePage } from './os/billing';
+import { renderPublicInvoicePage } from './os/billing';
 import { bookCompanyCall, renderPublicBookingPage } from './os/booking-engine';
 import { renderFreeWorkBriefByToken } from './os/free-work';
 import { createCompanyOsPublicRoutes } from './os/router';
@@ -749,8 +749,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     if(!signedByStripe(body,c.req.header('stripe-signature')??''))return c.json({ok:false},401);
     let input:unknown;
     try{input=JSON.parse(body)}catch{return c.json({ok:false},400)}
-    await recordPayment(input);
-    await ingestStripeWebhookEvent(input);
+    await ingestStripeEvent(input);
     return c.json({ok:true});
   }));
   app.get('/book/:slug',guard(async c=>{
@@ -807,7 +806,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.post('/webhooks/cal',calWebhook);
   app.post('/webhooks/calcom',calWebhook);
   app.post('/webhooks/instantly', guard(instantlyWebhook));
-  app.route('/', createCompanyOsPublicRoutes());
+  app.route('/', createCompanyOsPublicRoutes({ html: sendHtml, body: readBody, guard }));
 
   // Used when this app is served on its own (`pivot public`).
   app.notFound((c) => {

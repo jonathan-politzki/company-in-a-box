@@ -71,7 +71,7 @@ export async function testMetrics(testId: string): Promise<TestMetrics> {
     all<Row>("SELECT 'booked' AS key,variant_id,COUNT(*)::int AS n FROM company_calls WHERE test_id=? AND state='booked' GROUP BY variant_id", testId),
     one<NonNullable<TestMetrics['company']>>(`SELECT (plan_json::jsonb->>'targetCalls')::int AS "targetCalls",
         (SELECT COUNT(DISTINCT prospect_id)::int FROM company_calls WHERE test_id=? AND state='booked') AS "bookedProspects",
-        (SELECT COUNT(*)::int FROM run_payments WHERE test_id=?) AS "paidSessions"
+        (SELECT COUNT(*)::int FROM payments_received WHERE test_id=?) AS "paidSessions"
       FROM company_runs WHERE test_id=?`, testId,testId,testId),
   ]);
 

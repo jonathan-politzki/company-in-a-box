@@ -232,7 +232,7 @@ function Publication({ r, data, reload }: { r: Run; data: Portfolio; reload: () 
         <label className="field">
           <span>Dedicated Stripe Payment Link ID for tracking (optional)</span>
           <input value={stripeLink} readOnly={!!r.stripe_link} onChange={(e) => setStripe(e.target.value)} placeholder="plink_…" />
-          <small>{data.stripeReady ? 'Counts live USD payments only.' : 'Set PIVOT_STRIPE_WEBHOOK_SECRET to track payments.'}</small>
+          <small>{data.stripeReady ? 'Counts live USD payments only.' : 'Set STRIPE_WEBHOOK_SECRET to track payments.'}</small>
         </label>
       )}
       <div className="co-bar">

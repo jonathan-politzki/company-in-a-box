@@ -1,6 +1,6 @@
 // Self-serve /pay/:token invoices, Stripe Checkout sessions (via effect()), and constant-time HMAC-SHA256 webhooks.
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { config } from '../config';
 import { all, getTest, insert, newId, now, one, run, tx, update } from '../db';
 import { effect } from '../effects';
@@ -114,36 +114,13 @@ export async function attachStripeCheckoutSession(invoiceId: string) {
   return { sessionId: String(created?.id ?? ''), url: String(created?.url ?? '') };
 }
 
-/** Verify Stripe's `Stripe-Signature: t=...,v1=...` header in constant time with 5-minute replay tolerance. */
-export function verifyStripeWebhookSignature(
-  rawBody: string,
-  signatureHeader: string,
-  secret = process.env.STRIPE_WEBHOOK_SECRET?.trim() ?? '',
-  nowSec = Math.floor(Date.now() / 1000),
-): boolean {
-  if (!secret || !signatureHeader) return false;
-  const parts = signatureHeader.split(',').map((p) => p.trim());
-  const tPart = parts.find((p) => p.startsWith('t='))?.slice(2);
-  const v1Parts = parts.filter((p) => p.startsWith('v1=')).map((p) => p.slice(3));
-  const ts = Number(tPart);
-  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > 300 || v1Parts.length === 0) return false;
-
-  const expected = createHmac('sha256', secret).update(`${ts}.${rawBody}`, 'utf8').digest('hex');
-  const expBuf = Buffer.from(expected, 'hex');
-  return v1Parts.some((sig) => {
-    if (!/^[0-9a-f]{64}$/i.test(sig)) return false;
-    const buf = Buffer.from(sig, 'hex');
-    return buf.length === expBuf.length && timingSafeEqual(buf, expBuf);
-  });
-}
-
 /**
- * Handle a verified Stripe Checkout webhook event idempotently. An invoice is settled only by money that
+ * Settle an invoice from a Stripe Checkout event that src/payments.ts has already verified. Idempotent. An invoice is settled only by money that
  * arrived: the session must say `payment_status: "paid"` and carry the invoice's own amount and currency.
  * A checkout can complete unpaid (a bank debit still clearing); Stripe then sends
  * `checkout.session.async_payment_succeeded` when the money lands, and that event settles it.
  */
-export async function ingestStripeWebhookEvent(payload: unknown): Promise<{ settled: boolean; invoiceId: string | null }> {
+export async function settleInvoice(payload: unknown): Promise<{ settled: boolean; invoiceId: string | null }> {
   if (!payload || typeof payload !== 'object') return { settled: false, invoiceId: null };
   const ev = payload as Record<string, any>;
   if (ev.type !== 'checkout.session.completed' && ev.type !== 'checkout.session.async_payment_succeeded') return { settled: false, invoiceId: null };

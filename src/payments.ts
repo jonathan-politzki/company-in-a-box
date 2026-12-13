@@ -1,8 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { insertIfAbsent, one, now } from './db';
+import { settleInvoice } from './os/billing';
 
-export const stripeSecret = () => process.env.PIVOT_STRIPE_WEBHOOK_SECRET?.trim() ?? '';
+/** The signing secret of the one Stripe webhook (/webhooks/stripe). PIVOT_STRIPE_WEBHOOK_SECRET is its older name, still read. */
+export const stripeSecret = () => process.env.STRIPE_WEBHOOK_SECRET?.trim() || process.env.PIVOT_STRIPE_WEBHOOK_SECRET?.trim() || '';
 export function signedByStripe(raw: string, header: string, at = Date.now()) {
   const parts = header.split(',');
   const t = parts.find((p) => p.startsWith('t='))?.slice(2);
@@ -39,6 +41,15 @@ export async function recordPayment(input: unknown) {
   );
   if (!run) return false;
   return insertIfAbsent('run_payments', { test_id: run.test_id, session_id: session.id, amount_cents: session.amount_total, paid_at: at });
+}
+/**
+ * Everything a verified Stripe event can mean here, in one place: a payment through a published Payment Link
+ * (run_payments) or a paid invoice (billing_invoices). An event is one or the other, never both: a Payment Link
+ * session carries `payment_link`, an invoice session carries the invoice id Pivot put in its metadata.
+ */
+export async function ingestStripeEvent(input: unknown): Promise<void> {
+  await recordPayment(input);
+  await settleInvoice(input);
 }
 export async function paymentUrl(token: string) {
   if (!/^[a-f0-9]{40}$/.test(token)) return null;

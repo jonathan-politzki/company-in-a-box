@@ -57,7 +57,7 @@ export async function review(workspace: string, at = Date.now()) {
     ),
     all<Payment>(
       `SELECT c.test_id,c.plan_json::jsonb->>'name' AS name,b.paid_at,b.amount_cents::float8 AS cents
-    FROM run_payments b JOIN company_runs c ON c.test_id=b.test_id JOIN tests t ON t.id=c.test_id
+    FROM payments_received b JOIN company_runs c ON c.test_id=b.test_id JOIN tests t ON t.id=c.test_id
     WHERE t.workspace_id=? AND b.paid_at>=? ORDER BY b.paid_at DESC LIMIT 40`,
       workspace,
       since,
