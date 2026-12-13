@@ -530,6 +530,7 @@ async function draftVariants(
         sender_company: s.senderCompany || null,
         ...(sender ? { sender } : {}),
         has_page: hasPage,
+        ...(hasPage && await one('SELECT 1 FROM company_runs WHERE test_id=?', ctx.test.id) ? { goal: 'book_discovery_call' } : {}),
         word_limit: WORD_TARGET,
       };
   const unit = discovery ? 'question' : 'angle';

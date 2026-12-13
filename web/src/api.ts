@@ -12,6 +12,7 @@ export interface Counts {
   positive: number;
   linkClicks: number;
   signups: number;
+  calls: number;
 }
 /** desk_done: a desk check finished; it waits for a person to read it and promote or conclude it. */
 export type NeedsReason = 'approval' | 'uncertain_effect' | 'paused' | 'desk_done';
@@ -315,10 +316,12 @@ export type ApprovalDetail = Omit<Approval, 'payload_json'> & {
     /** What the test holds now. */
     senderNow: string | null;
   } | null;
+  spend?: import('../../src/studies').SpendPayload;
   playbookChange: { playbook: string; reason: string; before: string; after: string } | null;
 };
 
 export interface Status {
+  demo?: boolean;
   live: boolean;
   /** The reason all sending is stopped, or null when it is not. */
   sendingStopped: string | null;

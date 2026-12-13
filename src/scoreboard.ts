@@ -237,7 +237,7 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
   // ---- 4. the numbers for the tests on this page, grouped, in one statement
   const metrics = new Map<string, Counts & { prospects: number }>(rows.map((r) => [r.id, { ...zeroCounts(), prospects: 0 }]));
   if (rows.length) {
-    const grouped = await q<{ src: 'out' | 'in' | 'ev' | 'pr'; test_id: string; key: string | null; n: number }>(
+    const grouped = await q<{ src: 'out' | 'in' | 'ev' | 'pr' | 'call'; test_id: string; key: string | null; n: number }>(
       `WITH ids AS (SELECT unnest(string_to_array(?, ',')) AS id)
        SELECT 'out' AS src, m.test_id, m.status AS key, COUNT(*)::int AS n
          FROM messages m JOIN ids ON ids.id = m.test_id WHERE m.direction = 'out' GROUP BY m.test_id, m.status
@@ -248,6 +248,9 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
        SELECT 'ev', e.test_id, e.kind, COUNT(*)::int
          FROM events e JOIN ids ON ids.id = e.test_id GROUP BY e.test_id, e.kind
        UNION ALL
+       SELECT 'call', c.test_id, NULL::text, COUNT(*)::int
+         FROM company_calls c JOIN ids ON ids.id = c.test_id WHERE c.state='booked' GROUP BY c.test_id
+       UNION ALL
        SELECT 'pr', p.test_id, NULL::text, COUNT(*)::int
          FROM prospects p JOIN ids ON ids.id = p.test_id GROUP BY p.test_id`,
       rows.map((r) => r.id).join(','), // ids never contain a comma
@@ -255,7 +258,8 @@ export async function scoreboard(input: ScoreboardQuery): Promise<Scoreboard> {
     for (const g of grouped) {
       const m = metrics.get(g.test_id);
       if (!m) continue;
-      if (g.src === 'pr') m.prospects = Number(g.n);
+      if (g.src === 'call') m.calls = Number(g.n);
+      else if (g.src === 'pr') m.prospects = Number(g.n);
       else {
         const field = g.key ? COUNT_FIELDS[g.src]?.[g.key] : undefined;
         if (field) m[field] += Number(g.n);

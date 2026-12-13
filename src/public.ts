@@ -12,6 +12,8 @@
 // daily salt; no address is ever stored.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { calendarReady, ingestBooking, signedByCal } from './calendar';
+import { companyPage } from './company-runtime';
 import { isIP } from 'node:net';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -549,6 +551,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   // ----- the three things a stranger can do -----
 
   async function viewPage(c: Context, page: Page | undefined, ownDomain: boolean): Promise<Response> {
+    page = await companyPage(page);
     if (!page) return notFound(c);
     const fromQuery = idOrNull(c.req.query('m'));
     const who = await attribution(page.test_id, fromQuery, idOrNull(getCookie(c, ATTRIBUTION_COOKIE)));
@@ -564,7 +567,8 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   async function followLink(c: Context, rawId: string, ownTestId: string | null): Promise<Response> {
     const message = await outboundMessage(idOrNull(rawId));
     if (!message || (ownTestId && message.test_id !== ownTestId)) return notFound(c);
-    const page = await currentPageFor(message);
+    const page = await companyPage(await currentPageFor(message));
+    if (!page && await one('SELECT 1 FROM company_runs WHERE test_id=?', message.test_id)) return notFound(c);
     if (!isBot(c.req)) {
       await countClick(message, page?.id ?? null);
       rememberMessage(c, message.id, !!ownTestId);
@@ -581,6 +585,7 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
     // The same work whether or not the page exists: one count against the address, then the answer.
     const rate = await limiter.hit('signup', await addressToken(c), SIGNUP_RULE);
     if (!page) return notFound(c);
+    if (!await companyPage(page)) return notFound(c);
     const ids = { test: page.test_id, page: page.id };
 
     const reply = async (status: Status, heading: string, message: string, back?: string): Promise<Response> => {
@@ -715,6 +720,18 @@ export function createPublicApp(overrides: Partial<PublicDeps> = {}): Hono {
   app.get('/p/:slug', guard(async (c) => viewPage(c, await slugPage(c), false)));
   app.get('/r/:messageId', guard((c) => followLink(c, c.req.param('messageId') ?? '', null)));
   app.post('/p/:slug/signup', guard(async (c) => signUp(c, await slugPage(c), false)));
+  app.post('/webhooks/cal', guard(async c => {
+    if (!calendarReady()) return notFound(c);
+    const rate = await limiter.hit('cal-webhook', await addressToken(c), WEBHOOK_RULE);
+    if (!rate.allowed) return c.json({ ok: false }, 429);
+    const raw = await readBody(c, WEBHOOK_MAX_BYTES);
+    if (raw === null) return c.json({ ok: false }, 413);
+    if (!signedByCal(raw, c.req.header('x-cal-signature-256') ?? '')) return c.json({ ok: false }, 401);
+    let payload: unknown;
+    try { payload = JSON.parse(raw); } catch { return c.json({ ok: false }, 400); }
+    await ingestBooking(payload);
+    return c.json({ ok: true });
+  }));
   app.post('/webhooks/instantly', guard(instantlyWebhook));
 
   // Used when this app is served on its own (`pivot public`).

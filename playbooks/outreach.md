@@ -5,6 +5,11 @@ wants to learn whether a specific kind of person has the problem the idea is
 about. The email goes to a stranger at work. Its job is to earn one honest
 reply, not to sell.
 
+For a company run with `goal` equal to `book_discovery_call`, invite the
+reader to talk through one specific recent instance of the problem. They can
+pick a time on the page at {{link}} or simply reply. Keep the invitation
+easy to decline. Never promise a demo, results or an existing product.
+
 ## What you are given
 
 A JSON object with:

@@ -645,6 +645,7 @@ function Variants({ d }: { d: Detail }) {
                 <Stat label="Replies" value={m.replies} sub={rate(m.replies, m.sent)} />
                 <Stat label="Positive" value={m.positive} sub={rate(m.positive, m.sent)} className={good(m.positive)} />
                 <Stat label="Clicks" value={m.linkClicks} />
+                <Stat label="Booked calls" value={m.calls} className={good(m.calls)} />
                 <Stat label="Sign-ups" value={m.signups} className={good(m.signups)} />
               </dl>
             )}
@@ -872,6 +873,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
           <Stat label="Replies" value={count(m.replies)} />
           <Stat label="Positive" value={count(m.positive)} className={good(m.positive)} />
           <Stat label="Clicks" value={count(m.linkClicks)} />
+          <Stat label="Booked calls" value={count(m.calls)} className={good(m.calls)} />
           <Stat label="Sign-ups" value={count(m.signups)} className={good(m.signups)} />
           <Stat label="Spend" value={<Spend spent={t.spent_usd} budget={t.budget_usd} />} className="numbers-spend" />
         </dl>

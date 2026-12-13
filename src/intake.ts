@@ -19,7 +19,7 @@ import { attr, unwrap } from './tools/shared';
 import type { Intake, IntakeLink, StageContext, Test } from './types';
 
 /** The most a person can drop in. A restated idea is far shorter. */
-export const MAX_DROP_CHARS = 12_000;
+export { MAX_DROP_CHARS } from './company-plan';
 /** What tests.idea may hold. */
 export const MAX_IDEA_CHARS = 4000;
 /** A drop this short, on one line and with no link, is already an idea. */

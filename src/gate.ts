@@ -2,6 +2,8 @@
 // playbooks, spending) is held here until it is decided. A decision and what follows from it
 // (cancelling held messages, moving the test on, queueing its next job) commit together.
 
+import { companySendBlock, expired } from './company-runtime';
+import { config } from './config';
 import { all, getTest, insert, newId, now, one, run, tx, update } from './db';
 import { enqueueStage } from './jobs';
 import { currentPlaybook, savePlaybookVersion } from './playbooks';
@@ -65,6 +67,13 @@ export async function decide(id: string, decision: Decision, note?: string, deci
     }
     const approval = (await getApproval(id))!;
 
+    if (decision === 'approved' && approval.test_id) {
+      if (await expired(approval.test_id)) throw new Error('Company run ended.');
+      if (approval.kind === 'send_batch' && config.sendMode === 'instantly') {
+        const reason = await companySendBlock(approval.test_id, JSON.parse(approval.payload_json).pageId);
+        if (reason) throw new Error(reason);
+      }
+    }
     if (approval.kind === 'send_batch') {
       const { messageIds } = JSON.parse(approval.payload_json) as SendBatchPayload;
       if (decision === 'rejected') for (const mid of messageIds) await run("UPDATE messages SET status = 'cancelled' WHERE id = ? AND status = 'held'", mid);

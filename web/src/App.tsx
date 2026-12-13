@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, getToken, setToken, usePoll } from './api';
 import type { Status } from './api';
+import { Companies } from './views/Companies';
 import { Board, Launch } from './views/Home';
 import { Approvals } from './views/Approvals';
 import { TestDetailView } from './views/TestDetail';
@@ -10,11 +11,11 @@ import { Ideas } from './views/Ideas';
 import { Repos } from './views/Repos';
 import { Form, Meter } from './ui';
 
-type View = 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
+type View = 'companies' | 'home' | 'board' | 'ideas' | 'repos' | 'approvals' | 'learnings' | 'system';
 type Route = { view: View } | { view: 'test'; id: string; tab: string };
 
 /** The first part of the address, for each view that has one. */
-const PATHS: Record<string, View> = { approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
+const PATHS: Record<string, View> = { companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
 
 function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -166,6 +167,7 @@ function StatusArea({ status }: { status: Status }) {
 /** The main navigation: where each link goes and the view it is current for. */
 const NAV: [string, string, View][] = [
   ['#/', 'New test', 'home'],
+  ['#/companies', 'Companies', 'companies'],
   ['#/tests', 'Tests', 'board'],
   ['#/ideas', 'Ideas', 'ideas'],
   ['#/open-source', 'Open source', 'repos'],
@@ -188,6 +190,7 @@ export function App() {
   const blocked = error && (error.status === 401 || error.status === 403 || (!status && error.status === 0));
   const current = route.view === 'test' ? 'board' : route.view;
   const views: Record<View, () => JSX.Element> = {
+    companies: () => <Companies status={status} />,
     home: () => <Launch status={status} />,
     board: () => <Board />,
     ideas: () => <Ideas />,
@@ -236,6 +239,7 @@ export function App() {
             {route.view !== 'system' && <a href="#/system">Open System to allow it again</a>}
           </div>
         )}
+        {status?.demo && <p className="showcase-note">Local demo · Chicago is a sample. New runs stay queued in memory. No providers or workers run. Restart to reset.</p>}
         {viewer && !blocked && (
           <p className="showcase-note" role="note">
             Public showcase. Everything here is real and can be read; nothing can be changed without the owner&apos;s sign-in, and email addresses are masked.

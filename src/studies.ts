@@ -14,6 +14,7 @@ import { getApproval, requestApproval } from './gate';
 import { generateJson, loadPlaybook, playbookHash, type CostSink } from './llm';
 import { clip, squash } from './repos/util';
 import { notesForModel } from './stages/hypothesize';
+import { expired } from './company-runtime';
 import { JEAN_PROVIDER, jean as defaultJean, type JeanAnswerRow, type JeanClient, type JeanDesign, type JeanQuestion } from './tools/jean';
 import type { Approval, ApprovalKind, Hypothesis, ResearchNote } from './types';
 
@@ -468,6 +469,7 @@ export async function launchApprovedStudy(approvalId: string, over: Partial<Stud
     return hold(`Jean credit is ${usd(credit.availableMinor)}, less than the approved ${usd(p.maxSpendMinor)}. Add credit, then launch again.`);
   }
 
+  if (await expired(study.test_id)) return hold('Company run ended.');
   if (!study.launched_at) {
     const launch = { ...base, key: `jean.study.launch:${ext}`, kind: 'jean.study.launch', request: { study: ext, approval: approval.id }, repeatable: false };
     const launched = await definiteOr(
@@ -490,6 +492,7 @@ export async function launchApprovedStudy(approvalId: string, over: Partial<Stud
   }
   if (!quote.creditCovers) return hold(`Jean says the credit does not cover ${usd(quote.fromCreditMinor)}; nothing was spent.`);
 
+  if (await expired(study.test_id)) return hold('Company run ended.');
   const confirm = {
     ...base,
     key: `jean.recruit.confirm:${ext}`,

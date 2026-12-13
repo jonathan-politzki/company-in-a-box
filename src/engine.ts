@@ -16,11 +16,12 @@ import type { JobHandler } from './worker';
 import type { RunnableStage, Stage, StageContext, StageFn, Test, TestKind, Verdict } from './types';
 import { research } from './stages/research';
 import { hypothesize } from './stages/hypothesize';
-import { gateHooks } from './gate';
+import { expired } from './company-runtime';
+import { decide, pendingApprovals, gateHooks } from './gate';
 import { MAX_DROP_CHARS, MAX_IDEA_CHARS, needsIntake, withoutLinks } from './intake';
 import { deskMemoStep, getMemo } from './memo';
 import { runBrainJob } from './portfolio-brain';
-import { launchApprovedStudy, markSpendRejected, pullStudyResults } from './studies';
+import { designStudy, requestStudySpend, launchApprovedStudy, markSpendRejected, pullStudyResults } from './studies';
 import { panel } from './stages/panel';
 import { makeScreen } from './stages/screen';
 import { segment } from './discovery/segment';
@@ -227,6 +228,7 @@ export const runStageJob: JobHandler = async (job, workerId) => {
       await update('tests', test.id, { status: 'paused', pause_reason: reason, updated_at: now() });
       await complete(job, workerId);
     });
+  if (await expired(test.id)) return pauseInstead('Company run ended. Review calls or fork a new run.');
   if (test.spent_usd >= test.budget_usd) return pauseInstead(`Budget of $${test.budget_usd.toFixed(2)} is spent. Resume with more budget to continue.`);
   const stage = test.stage;
   // The stop switch: no send stage runs while a person has stopped sending.
@@ -347,8 +349,45 @@ const runStudiesPullJob: JobHandler = async (job, workerId) => {
   await completeThen(job, workerId, still > 0 ? { kind: 'system.studies_pull', runAt: later(30 * 60_000) } : undefined);
 };
 
+// Close even when waiting for approval, budget, a desk review or a mailbox.
+export const closeCompany: JobHandler = async (job, workerId) => {
+  const id = job.test_id!;
+  await tx(async () => {
+    const test = await one<Test>('SELECT * FROM tests WHERE id=? FOR UPDATE', id);
+    await complete(job, workerId);
+    if (!test || test.status === 'concluded' || !await expired(id)) return;
+    // A stage already running owns its transition. Let it commit first.
+    if (await one("SELECT 1 FROM jobs WHERE test_id=? AND kind='stage' AND status='running'", id)) {
+      await enqueue({ kind: 'company.close', testId: id, runAt: later(30000), priority: 1000 });
+      return;
+    }
+    for (const a of await pendingApprovals(id)) await decide(a.id, 'rejected', 'Company run ended.');
+    const calls = await count("SELECT COUNT(*)::int AS n FROM company_calls WHERE test_id=? AND state='booked'", id);
+    await concludeTest(id, 'inconclusive', `Run ended with ${calls} confirmed booking(s). Review the conversations before deciding.`);
+  });
+};
+
+// Explicitly requested by the operator. Send the draft to Jean, then file
+// a separate, priced decision. No interview recruitment in this job.
+export const draftCompanyStudy: JobHandler = async (job, workerId) => {
+  const test = await mustGet(job.test_id!);
+  const hypothesis = await getActiveHypothesis(test.id);
+  if (test.status !== 'active' || test.spent_usd >= test.budget_usd || await expired(test.id)
+      || !hypothesis || hypothesis.id !== JSON.parse(job.payload_json).hypothesisId) return complete(job, workerId);
+  const study = await designStudy(test.id, {
+    log() {},
+    async addCost(usd) {
+      if (usd > 0) await run('UPDATE tests SET spent_usd=spent_usd+? WHERE id=?', usd, test.id);
+    },
+  });
+  if (['draft','failed'].includes(study.status) && !await expired(test.id)) await requestStudySpend(study.id);
+  await complete(job, workerId);
+};
+
 export const HANDLERS: Record<string, JobHandler> = {
   stage: runStageJob,
+  'company.close': closeCompany,
+  'company.study': draftCompanyStudy,
   'system.allocate': runAllocateJob,
   'system.repo_index': runRepoIndexJob,
   'system.study_launch': runStudyLaunchJob,
@@ -356,15 +395,13 @@ export const HANDLERS: Record<string, JobHandler> = {
   'system.brain': runBrainJob,
 };
 
-// A spend approval: a rejection marks the study in the same transaction; an approval queues the launch.
+// The spend decision and the job it authorizes must commit together.
 gateHooks.inDecision = async (approval, decision) => {
   if (approval.kind === 'spend' && decision === 'rejected') await markSpendRejected(approval.id);
-};
-gateHooks.afterDecision = async (approval, decision) => {
   if (approval.kind !== 'spend' || decision !== 'approved') return;
   // Tied to the test, so launches for different tests never collide on the one-open-system-job rule.
   // One attempt: launching spends money, and its effect key makes a repeat harmless anyway.
-  await enqueue({ kind: 'system.study_launch', testId: approval.test_id, payload: { approvalId: approval.id }, maxAttempts: 1 }).catch(() => {});
+  await enqueue({ kind: 'system.study_launch', testId: approval.test_id, payload: { approvalId: approval.id }, maxAttempts: 1 });
 };
 
 /** Queue the recurring system jobs. Call when a worker starts. */

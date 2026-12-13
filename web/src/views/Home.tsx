@@ -266,7 +266,7 @@ function NeedsYou({ a, reload, showAll }: { a: Attention; reload: () => void; sh
           <ul className="needs-list">
             {a.approvals.items.map((x) => (
               <Need key={x.id} href="#/approvals" button="Review" needs>
-                <span className="tag tag-needs">{x.kind === 'send_batch' ? 'Approve a batch' : 'Approve a playbook change'}</span>
+                <span className="tag tag-needs">{x.kind === 'spend' ? 'Review Jean spend' : x.kind === 'send_batch' ? 'Approve a batch' : 'Approve a playbook change'}</span>
                 <b>{x.summary}</b>
                 {x.test?.slug && (
                   <span className="sub">
@@ -425,6 +425,7 @@ export function Launch({ status }: { status: Status | null }) {
     <main className="page launch">
       <div className="launch-head">
         <h1>What should Pivot test?</h1>
+        <a className="btn btn-primary" href="#/companies">Run a company for a week →</a>
         <p>
           Give it an idea, a kind of person to ask, or an open-source project. Pivot builds a small company around it and takes it to market: research, a
           customer, a landing page, people to ask, and the pitches.

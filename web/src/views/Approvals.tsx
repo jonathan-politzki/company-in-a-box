@@ -84,13 +84,13 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
   const emails = plural(held, 'real email');
 
   const decide = (what: 'approve' | 'reject') => action.run(() => post(`/approvals/${a.id}/${what}`, { note: note.trim() || undefined }));
-  const approveLabel = batch ? (reallySends ? `Approve and send ${emails}` : 'Approve dry run') : 'Approve change';
+  const approveLabel = a.spend ? `Approve up to $${(a.spend.maxSpendMinor / 100).toFixed(2)}` : batch ? (reallySends ? `Approve and send ${emails}` : 'Approve dry run') : 'Approve change';
   const shown = batch ? batch.messages.filter((m) => variant === 'all' || m.variant?.id === variant) : [];
 
   return (
     <article className={`approval ${reallySends ? 'approval-live' : ''}`}>
       <header className="approval-head">
-        <p className="approval-kind">{batch ? 'Send a batch of email' : 'Change a playbook'}</p>
+        <p className="approval-kind">{a.spend ? 'Recruit people through Jean' : batch ? 'Send a batch of email' : 'Change a playbook'}</p>
         <h2>{a.summary}</h2>
         <p className="approval-meta">
           {a.test ? (
@@ -184,6 +184,13 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
         </>
       )}
 
+      {a.spend && <div className="stack">
+        <p className="mode-line is-live">This spends Jean credit separately from the test budget, even in email dry run.</p>
+        <h3>Who qualifies</h3>
+        {a.spend.screener.map((s,i) => <p key={i}>{s.text} · {s.options.filter(o=>o.qualifies).map(o=>o.label).join(', ')}</p>)}
+        <h3>Interview questions</h3>
+        {a.spend.questions.map((q,i) => <p key={i}>{i+1}. {q}</p>)}
+      </div>}
       {a.playbookChange && (
         <>
           <div className="reason">
@@ -211,7 +218,7 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
           {confirming ? (
             <>
               <button className="btn btn-danger" disabled={action.busy} onClick={() => void decide('approve')}>
-                {action.busy ? 'Approving…' : `Yes, send ${emails}`}
+                {action.busy ? 'Approving…' : a.spend ? 'Confirm recruitment and spend' : `Yes, send ${emails}`}
               </button>
               <button className="btn" disabled={action.busy} onClick={() => setConfirming(false)}>Go back</button>
             </>
@@ -220,7 +227,7 @@ function ApprovalItem({ a, live, onDecided }: { a: ApprovalDetail; live: boolean
               <button
                 className={`btn ${reallySends ? 'btn-danger' : 'btn-primary'}`}
                 disabled={action.busy || (!!batch && held === 0)}
-                onClick={() => (reallySends ? setConfirming(true) : void decide('approve'))}
+                onClick={() => ((reallySends || a.spend) ? setConfirming(true) : void decide('approve'))}
               >
                 {action.busy ? 'Working…' : approveLabel}
               </button>

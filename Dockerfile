@@ -24,6 +24,7 @@ COPY web/package.json web/package-lock.json ./web/
 RUN --mount=type=cache,target=/root/.npm npm --prefix web ci --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
+COPY examples/chicago.json ./examples/chicago.json
 COPY web ./web
 RUN npm --prefix web run build
 

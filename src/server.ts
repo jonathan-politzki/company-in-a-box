@@ -3,6 +3,10 @@
 // Every /api request belongs to a workspace (src/auth.ts) and sees only that workspace's rows:
 // a test id from another workspace is a 404, the same as one that does not exist.
 
+import { companies, launchCompanies, launchSchema, publish, publishSchema } from './companies';
+import { companyPage, expired } from './company-runtime';
+import { studyEvidence, studyModeLive, type SpendPayload } from './studies';
+import { jeanConfigProblem } from './tools/jean';
 import { generateJson } from './llm';
 import { getMemo, memoNow } from './memo';
 import { MAX_DROP_CHARS, MAX_IDEA_CHARS } from './intake';
@@ -442,6 +446,9 @@ export async function approvalDetail(a: Approval) {
   const testRow = a.test_id ? await one<Test>('SELECT * FROM tests WHERE id = ?', a.test_id) : undefined;
   const test = testRow ? { id: testRow.id, slug: testRow.slug, idea: testRow.idea, status: testRow.status } : null;
 
+  if (a.kind === 'spend') {
+    return { ...rest, test, batch: null, playbookChange: null, spend: JSON.parse(payload_json) as SpendPayload };
+  }
   if (a.kind === 'send_batch') {
     const payload = safeParse<Partial<SendBatchPayload>>(payload_json, {});
     const messageIds = strings(payload.messageIds);
@@ -1743,7 +1750,7 @@ function createApi(): Hono<Env> {
   // A bulk create carries up to MAX_BULK_IDEAS ideas; everything else is small.
   const small = tooLarge(64 * 1024);
   const large = tooLarge(3 * 1024 * 1024);
-  api.use('*', (c, next) => (c.req.path.endsWith('/tests/bulk') ? large(c, next) : small(c, next)));
+  api.use('*', (c, next) => (c.req.path.endsWith('/tests/bulk') || c.req.path.endsWith('/companies') ? large(c, next) : small(c, next)));
 
   api.onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.message }, err.status);
@@ -1852,6 +1859,44 @@ function createApi(): Hono<Env> {
     });
   });
 
+  // Company plans are private and use the installation's calendar and Jean credentials.
+  opGet('/companies', 'Company plans', c => companies(ws(c)));
+  api.post('/companies', async c => {
+    needOperator(who(c), 'Starting companies');
+    const result = launchSchema.safeParse(await readBody(c));
+    if (!result.success) throw new ApiError(400, 'Check the plan format, name, idea, days, call goal and local budget.');
+    const ids = await launchCompanies(ws(c), result.data);
+    return c.json({ ids }, 201);
+  });
+  api.post('/companies/:id/publish', async c => {
+    needOperator(who(c), 'Publishing a company');
+    const test = await openTest(c);
+    const result = publishSchema.safeParse(await readBody(c));
+    if (!result.success) throw new ApiError(400, 'Use a Cal.com event link, numeric event type ID and optionally a Stripe Payment Link.');
+    const changed = await mapErrors(() => publish(test, result.data), [[/company_runs_event_type_key/, 409, () => 'That calendar event belongs to another company.']]);
+    if (!changed) throw new ApiError(409, 'Check the current page, deadline and original calendar event ID before publishing.');
+    return c.json({ ok: true });
+  });
+  api.post('/companies/:id/unpublish', async c => {
+    needOperator(who(c), 'Taking down a company page');
+    const test = await theTest(c);
+    await run('UPDATE company_runs SET published_page=NULL WHERE test_id=?', test.id);
+    return c.json({ ok: true });
+  });
+  opGet('/companies/:id/study', 'Study evidence', async c => ({ evidence: await studyEvidence((await theTest(c)).id) }));
+  api.post('/companies/:id/study', async c => {
+    needOperator(who(c), 'Recruiting through Jean');
+    const test = await openTest(c);
+    if (jeanConfigProblem()) throw new ApiError(409, 'Set JEAN_API_KEY and JEAN_API_URL before drafting a study.');
+    const h = await one<{id:string}>(`SELECT h.id FROM company_runs c JOIN hypotheses h ON h.test_id=c.test_id
+      WHERE c.test_id=? AND h.status='active'`, test.id);
+    if (!h || test.status !== 'active' || test.spent_usd>=test.budget_usd || await expired(test.id)) {
+      throw new ApiError(409, 'A study needs an active company, a hypothesis, remaining time and budget.');
+    }
+    await enqueue({ kind:'company.study', testId:test.id, payload:{ hypothesisId: h.id }, maxAttempts: 1 });
+    return c.json({ queued:true }, 202);
+  });
+
   // ----- creating tests
 
   api.post('/tests', async (c) => {
@@ -1884,7 +1929,8 @@ function createApi(): Hono<Env> {
     const test = await theTest(c);
     const page = await one<Page>("SELECT * FROM pages WHERE test_id = ? ORDER BY (status <> 'retired') DESC, created_at DESC LIMIT 1", test.id);
     if (!page) throw new ApiError(404, 'This test has no page yet.');
-    return c.json({ id: page.id, slug: page.slug, title: page.title, status: page.status, url: pageUrl(page.slug), html: page.html });
+    const preview = await companyPage(page, true);
+    return c.json({ id: page.id, slug: page.slug, title: page.title, status: page.status, url: pageUrl(page.slug), html: preview!.html });
   });
 
   api.post('/tests/:id/pause', async (c) => {
@@ -2159,10 +2205,14 @@ function createApi(): Hono<Env> {
     api.post(`/approvals/:id/${action}`, async (c) => {
       const a = await needApproval(ws(c), c.req.param('id')!);
       if (a.status !== 'pending') throw new ApiError(409, `This was already ${a.status}.`);
+      if (a.kind === 'spend' && decision === 'approved') {
+        needOperator(who(c), 'Spending Jean credit');
+        if (!studyModeLive()) throw new ApiError(409, 'Set PIVOT_STUDY_MODE=live to recruit real people.');
+      }
       // A playbook is the prompt every workspace's tests run on.
       if (a.kind === 'playbook_change' && decision === 'approved') needOperator(who(c), 'A playbook');
       const note = optionalNote(await readBody(c));
-      const decided = await mapErrors(() => decide(a.id, decision, note), [[/already (approved|rejected)/, 409, () => 'This was already decided.']]);
+      const decided = await mapErrors(() => decide(a.id, decision, note), [[/^(Company run ended|This company run|Publish the reviewed)/, 409], [/already (approved|rejected)/, 409, () => 'This was already decided.']]);
       return c.json({ approval: await approvalDetail(decided), ...mode() });
     });
   }

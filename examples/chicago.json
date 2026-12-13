@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "Chicago maintenance desk",
+  "idea": "Help Chicago property managers triage maintenance requests. Offer a walkthrough of one building’s intake process. Test two reasons to talk, time spent routing requests and missed urgent repairs. This is an exploratory service. We have no deployed integrations yet.",
+  "days": 7,
+  "targetCalls": 3,
+  "prototype": "time-estimator"
+}

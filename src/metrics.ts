@@ -18,6 +18,7 @@ export interface Counts {
   linkClicks: number;
   pageViews: number;
   signups: number;
+  calls: number;
 }
 
 export interface VariantMetrics extends Counts {
@@ -32,7 +33,7 @@ export interface TestMetrics extends Counts {
   byVariant: VariantMetrics[];
 }
 
-export const zeroCounts = (): Counts => ({ sent: 0, dryRun: 0, replies: 0, positive: 0, neutral: 0, negative: 0, unsubscribes: 0, bounces: 0, autoReplies: 0, linkClicks: 0, pageViews: 0, signups: 0 });
+export const zeroCounts = (): Counts => ({ sent: 0, dryRun: 0, replies: 0, positive: 0, neutral: 0, negative: 0, unsubscribes: 0, bounces: 0, autoReplies: 0, linkClicks: 0, pageViews: 0, signups: 0, calls: 0 });
 
 /** Which count a grouped row adds to: outgoing message status, reply classification, event kind. */
 export const COUNT_FIELDS: Record<'out' | 'in' | 'ev', Record<string, keyof Counts>> = {
@@ -48,7 +49,7 @@ type Row = { key: string | null; variant_id: string | null; n: number };
 
 /** Grouped queries per test, whatever the number of variants. */
 export async function testMetrics(testId: string): Promise<TestMetrics> {
-  const [variants, out, replies, events, prospects] = await Promise.all([
+  const [variants, out, replies, events, prospects, calls] = await Promise.all([
     all<Variant>('SELECT * FROM variants WHERE test_id = ? ORDER BY created_at, label', testId),
     all<Row>("SELECT status AS key, variant_id, COUNT(*)::int AS n FROM messages WHERE test_id = ? AND direction = 'out' GROUP BY status, variant_id", testId),
     // A reply belongs to the variant its sender was sent.
@@ -66,6 +67,7 @@ export async function testMetrics(testId: string): Promise<TestMetrics> {
     ),
     all<Row>('SELECT kind AS key, variant_id, COUNT(*)::int AS n FROM events WHERE test_id = ? GROUP BY kind, variant_id', testId),
     count('SELECT COUNT(*)::int AS n FROM prospects WHERE test_id = ?', testId),
+    all<Row>("SELECT 'booked' AS key,variant_id,COUNT(*)::int AS n FROM company_calls WHERE test_id=? AND state='booked' GROUP BY variant_id", testId),
   ]);
 
   const total = zeroCounts();
@@ -82,6 +84,7 @@ export async function testMetrics(testId: string): Promise<TestMetrics> {
   add(out, COUNT_FIELDS.out);
   add(replies, COUNT_FIELDS.in);
   add(events, COUNT_FIELDS.ev);
+  add(calls, { booked: 'calls' });
   [total, ...per.values()].forEach(countReplies);
 
   return {

@@ -23,6 +23,7 @@
 // An action whose outcome is unknown throws UncertainEffectError. It is never caught here: the engine pauses the
 // test and a person checks Instantly.
 
+import { companySendBlock } from '../company-runtime';
 import { createHash } from 'node:crypto';
 import { all, count, isSuppressed, one, run, tx, update } from '../db';
 import { effect, isDefiniteFailure } from '../effects';
@@ -218,6 +219,9 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
       await releaseSendSlot(m.id, reason);
     };
 
+    const blocked = () => companySendBlock(test.id, batch.payload.pageId);
+    const reason = await blocked();
+    if (reason) return hold(reason, reason);
     const stoppedNow = await deps.stopped();
     if (stoppedNow !== null) {
       return hold(
@@ -306,7 +310,7 @@ export function makeSend(over: Partial<SendDeps> = {}): StageFn {
       // The stop switch is read again right before every step that changes Instantly, not only when the stage
       // starts: a person who stops sending must not watch a batch already under way go out.
       let halted: string | null = null;
-      const halt = async (): Promise<boolean> => (halted = await deps.stopped()) !== null;
+      const halt = async (): Promise<boolean> => (halted = await deps.stopped() ?? await blocked()) !== null;
       for (const group of groups.values()) {
         const variant = group[0].variant;
         const name = campaignName(test.slug, variant);
