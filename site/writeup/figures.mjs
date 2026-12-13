@@ -412,29 +412,47 @@ function ladder() {
 /* ------------------------------------- 16. Company on the left, market on the right */
 function market() {
   const o = [];
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // left: the company
-  o.push(`<rect class="wf-ink" x="20" y="34" width="220" height="352" rx="16"/>`, `<text class="wf-t wf-inv" x="38" y="64">Company</text>`, `<text class="wf-s wf-inv" x="38" y="82">we can build almost anything</text>`);
+  o.push(`<rect class="wf-ink" x="20" y="34" width="160" height="400" rx="16"/>`, `<text class="wf-t wf-inv" x="36" y="64">Company</text>`, `<text class="wf-s wf-inv" x="36" y="82">we can build anything</text>`);
   ['Product', 'Code', 'Data', 'Finances', 'Brain'].forEach((n, i) => {
-    o.push(`<rect class="wf-tile wf-tile-inv" x="38" y="${104 + i * 54}" width="184" height="42" rx="10"/>`, `<text class="wf-c wf-inv wf-b" x="130" y="${130 + i * 54}" text-anchor="middle">${n}</text>`);
+    o.push(`<rect class="wf-tile wf-tile-inv" x="36" y="${104 + i * 62}" width="128" height="46" rx="10"/>`, `<text class="wf-c wf-inv wf-b" x="100" y="${132 + i * 62}" text-anchor="middle">${n}</text>`);
   });
-  // right: the market, as a field of companies narrowing to the people to reach
-  o.push(`<rect class="wf-box" x="640" y="34" width="300" height="352" rx="16"/>`, `<text class="wf-t" x="658" y="64">Market</text>`, `<text class="wf-s" x="658" y="82">we can know every company and person</text>`);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < 12; r++) for (let c = 0; c < 17; c++) {
-    const x = 662 + c * 16, y = 108 + r * 16, v = rnd();
-    // nearer the bridge (the left edge), more of them are worth reaching
-    const near = 1 - c / 17, kind = v < 0.05 + near * 0.1 ? 'hot' : v < 0.2 + near * 0.3 ? 'mid' : 'all';
-    o.push(`<circle class="wf-co wf-co-${kind}" cx="${x}" cy="${y}" r="${kind === 'hot' ? 4 : 3}"/>`);
+  // middle: the bridge
+  o.push(`<text class="wf-t" x="325" y="58" text-anchor="middle">Bridge</text>`, `<text class="wf-s" x="325" y="76" text-anchor="middle">the hard part</text>`);
+  o.push(`<text class="wf-k" x="198" y="106">TODAY</text>`);
+  ['Outbound, written for one person', 'Advertising', 'Content and social', 'Conferences', 'A call with me'].forEach((n, i) => o.push(cell(196, 114 + i * 40, 258, 32, n)));
+  o.push(`<text class="wf-k" x="198" y="340">NEXT: AGENTS ON THE BRIDGE</text>`);
+  o.push(cell(196, 348, 258, 34, 'Self-serve, inside their own Claude', 'hot'), cell(196, 390, 258, 34, 'An agent that walks them through it', 'hot'));
+  o.push(arrow('M180 234 H190'), arrow('M454 234 H464', true));
+  // right: the market, read from the far edge inward: every company, the ones that would buy, the people inside
+  o.push(`<rect class="wf-box" x="470" y="34" width="470" height="400" rx="16"/>`, `<text class="wf-t" x="488" y="64">Market</text>`, `<text class="wf-s" x="488" y="82">every company, every person, and how each company is organized</text>`);
+  // every company, by size
+  o.push(`<text class="wf-k" x="792" y="110">EVERY COMPANY</text>`);
+  ['Fortune 500', 'Mid-market', 'Small and new'].forEach((name, b) => {
+    const y = 120 + b * 98;
+    o.push(`<rect class="wf-box wf-dash wf-faint" x="790" y="${y}" width="134" height="88" rx="10"/>`, `<text class="wf-x" x="800" y="${y + 16}">${name}</text>`);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) o.push(`<circle class="wf-co wf-co-${rnd() < 0.22 ? 'mid' : 'all'}" cx="${803 + c * 15.4}" cy="${y + 32 + r * 14}" r="2.8"/>`);
+  });
+  // the ones that would buy
+  o.push(`<text class="wf-k" x="644" y="110">WOULD BUY</text>`);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 5; c++) {
+    const v = rnd();
+    o.push(`<rect class="wf-co wf-co-${v < 0.2 ? 'hot' : 'mid'}" x="${646 + c * 23}" y="${124 + r * 23}" width="15" height="15" rx="4"/>`);
   }
-  o.push(`<circle class="wf-co wf-co-all" cx="664" cy="330" r="3"/>`, label(674, 334, 'every company', 'start'), `<circle class="wf-co wf-co-mid" cx="664" cy="348" r="3"/>`, label(674, 352, 'would buy', 'start'), `<circle class="wf-co wf-co-hot" cx="664" cy="367" r="4"/>`, label(674, 371, 'the people to reach', 'start'));
-  // the bridge
-  o.push(`<text class="wf-t" x="440" y="58" text-anchor="middle">Bridge</text>`, `<text class="wf-s" x="440" y="76" text-anchor="middle">the hard part</text>`);
-  o.push(`<text class="wf-k" x="272" y="104">TODAY</text>`);
-  ['Outbound, written for one person', 'Advertising', 'Content and social', 'Conferences', 'A call with me'].forEach((n, i) => o.push(cell(270, 112 + i * 40, 340, 32, n)));
-  o.push(`<text class="wf-k" x="272" y="330">NEXT: AGENTS ON THE BRIDGE</text>`);
-  o.push(cell(270, 338, 166, 34, 'Self-serve, in Claude', 'hot'), cell(444, 338, 166, 34, 'An agent on the call', 'hot'));
-  o.push(arrow('M240 210 H264'), arrow('M610 210 H634', true));
-  return svg(960, 410, 'A map: the company on the left, the whole market on the right as a field of companies narrowing to the people worth reaching, and the bridge between them: outbound, advertising, content, conferences and calls today, agents next', o.join(''));
+  o.push(`<text class="wf-x" x="644" y="328">scored, with the reasons,</text>`, `<text class="wf-x" x="644" y="341">and what they buy today</text>`);
+  // inside one company: the few people who decide
+  o.push(`<text class="wf-k" x="488" y="110">THE PEOPLE TO REACH</text>`);
+  const top = [554, 146], mid = [510, 554, 598], low = [499, 521, 543, 565, 587, 609];
+  mid.forEach((x) => o.push(`<path class="wf-line wf-thin2" d="M${top[0]} ${top[1]} L${x} 196"/>`));
+  low.forEach((x, i) => o.push(`<path class="wf-line wf-thin2" d="M${mid[Math.floor(i / 2)]} 196 L${x} 246"/>`));
+  o.push(`<circle class="wf-co wf-co-mid" cx="${top[0]}" cy="${top[1]}" r="8"/>`);
+  mid.forEach((x, i) => o.push(`<circle class="wf-co wf-co-${i === 1 ? 'hot' : 'mid'}" cx="${x}" cy="196" r="7"/>`));
+  low.forEach((x, i) => o.push(`<circle class="wf-co wf-co-${i === 2 || i === 5 ? 'hot' : 'all'}" cx="${x}" cy="246" r="6"/>`));
+  o.push(`<text class="wf-x" x="488" y="282">inside each one, the few</text>`, `<text class="wf-x" x="488" y="295">people who decide, and</text>`, `<text class="wf-x" x="488" y="308">what each has said in public</text>`);
+  o.push(arrow('M786 230 H776'), arrow('M638 230 H628', true));
+  o.push(`<text class="wf-s" x="488" y="416">About 950 companies mapped in our market so far.</text>`);
+  return svg(960, 454, 'A map: the company on the left, the bridge in the middle, and the market on the right, read from the far edge inward: every company grouped by size, the ones that would buy, and inside one company the few people to reach. The bridge is outbound, advertising, content, conferences and calls today, and agents next.', o.join(''));
 }
 
 /* ------------------------------------------------- 17. One job handed to an agent */

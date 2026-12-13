@@ -150,6 +150,7 @@ ol.wu-list { list-style: decimal; }
 }
 
 /* The companies of the market map, and the agents of the handoff figure. */
+.wf-co { stroke: none; }
 .wf-co-all { fill: var(--line); }
 .wf-co-mid { fill: var(--ink-3); }
 .wf-co-hot { fill: var(--accent); }

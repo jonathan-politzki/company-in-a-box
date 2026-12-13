@@ -167,7 +167,6 @@ function page({ meta, blocks }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(meta.title)} | Company in a Box</title>
 <meta name="description" content="${esc(meta.deck)}">
-<meta name="robots" content="noindex, nofollow">
 <link rel="canonical" href="${canonical}">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="article">
