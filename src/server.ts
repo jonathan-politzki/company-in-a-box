@@ -8,7 +8,7 @@ import { explorationList, explorationSchema, loadProposals, queueExploration } f
 import { companies, launchCompanies, launchSchema, publish, publishSchema } from './company/runs/companies';
 import { companyPage, expired } from './company/runs/company-runtime';
 import { createAuthRoutes, createCompanyOsApi } from './company/router';
-import { createHouseApi, renderHousePageHtml } from './house/router';
+import { createHouseApi, renderBootstrapPageHtml, renderHousePageHtml } from './house/router';
 import { studyEvidence, studyModeLive, type SpendPayload } from './market/studies';
 import { jeanConfigProblem } from './tools/jean';
 import { generateJson } from './model/llm';
@@ -2370,6 +2370,7 @@ export function createApp(opts: { mode?: 'api' | 'serve' } = {}): Hono {
   app.route('/api', createApi());
   app.get('/review',c=>c.redirect('/#/review'));
   app.get('/house', async (c) => c.html(await renderHousePageHtml(c.req.query('company'))));
+  app.get('/bootstrap', async (c) => c.html(await renderBootstrapPageHtml(c.req.query('company'))));
   if (mode === 'serve') app.route('/', publicApp);
   app.all('*', (c) => serveUi(c));
   return app;

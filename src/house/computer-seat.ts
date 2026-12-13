@@ -381,9 +381,10 @@ export async function runQueuedComputerUseTasks(
     else if (result.status === 'needs_human') needsHuman++;
     else failed++;
 
+    const dbStatus = result.status === 'completed' ? 'completed' : result.status === 'needs_human' ? 'awaiting_login' : 'blocked';
     const ts = now();
     await update('operator_tasks', task.id, {
-      status: result.status,
+      status: dbStatus,
       live_view_note: result.reason.slice(0, 500),
       result_json: JSON.stringify(result),
       updated_at: ts,

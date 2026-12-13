@@ -15,6 +15,7 @@ import {
 } from './log';
 import { runHouseReader } from './reader';
 import { runHouseResident } from './resident';
+import { getBootstrapStatus, handleConciergeReply, sendConciergeUpdate, startSelfBootstrap } from './bootstrap-concierge';
 
 const ws = (c: Context): string => (c.get('workspaceId' as never) as string | undefined) || 'ws_default';
 
@@ -129,6 +130,48 @@ export function createHouseApi(): Hono {
     return c.json({ slug, version: nextVer });
   });
 
+  // ----- Self-Bootstrapping Computer-Use + SMS/Voice Concierge -----
+  h.get('/:id/bootstrap', async (c) => {
+    const co = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    return c.json(await getBootstrapStatus(co.id));
+  });
+
+  h.post('/:id/bootstrap/start', async (c) => {
+    const co = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json().catch(() => ({}));
+    return c.json(
+      await startSelfBootstrap(co.id, {
+        ownerPhone: typeof body?.ownerPhone === 'string' ? body.ownerPhone : undefined,
+        includeOptional: body?.includeOptional !== false,
+      }),
+    );
+  });
+
+  h.post('/:id/bootstrap/reply', async (c) => {
+    const co = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json().catch(() => ({}));
+    return c.json(
+      await handleConciergeReply(co.id, String(body?.message ?? ''), {
+        ownerPhone: typeof body?.ownerPhone === 'string' ? body.ownerPhone : null,
+      }),
+    );
+  });
+
+  h.post('/:id/bootstrap/call', async (c) => {
+    const co = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json().catch(() => ({}));
+    const st = await getBootstrapStatus(co.id);
+    const msg =
+      typeof body?.message === 'string' && body.message.trim()
+        ? body.message.trim()
+        : `Company in a Box update for ${st.companyName}. ${st.nextHumanQuestion || 'All setup steps are complete.'}`;
+    return c.json(
+      await sendConciergeUpdate(co.id, co.workspace_id, typeof body?.ownerPhone === 'string' ? body.ownerPhone : st.ownerPhone, msg, {
+        call: true,
+      }),
+    );
+  });
+
   return h;
 }
 
@@ -192,6 +235,65 @@ export async function renderHousePageHtml(testId?: string): Promise<string> {
     <div class="card">
       <h2>Reader &amp; Resident Notes (${notes.length})</h2>
       ${notes.length ? notes.map((n) => `<div class="row"><span class="pill">${escapeHtml(n.kind)}</span> <b>${escapeHtml(n.entity_key || n.author)}</b><div class="muted">${escapeHtml(n.content)}</div></div>`).join('') : '<div class="muted">No notes written yet.</div>'}
+    </div>
+  </section>
+</main>
+</body>
+</html>`;
+}
+
+/** Interactive Self-Bootstrap Concierge page (`/bootstrap`): enter your phone, auto-setup everything, answer questions live. */
+export async function renderBootstrapPageHtml(testId?: string): Promise<string> {
+  const companies = await all<{ id: string; slug: string; idea: string }>(
+    'SELECT id, slug, idea FROM tests ORDER BY created_at DESC LIMIT 20',
+  );
+  const selected = (testId ? companies.find((c) => c.id === testId || c.slug === testId) : companies[0]) ?? null;
+  if (!selected) {
+    return '<!doctype html><html><body style="font-family:system-ui;padding:40px"><h1>Self-Bootstrap Concierge</h1><p>Create a company first in Studio, then return here to auto-setup your stack.</p></body></html>';
+  }
+  const st = await getBootstrapStatus(selected.id);
+  const readyCount = st.stack.filter((s) => s.ready).length;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auto-Setup Concierge — ${escapeHtml(st.companyName)}</title>
+<style>
+  body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:#0f1218;color:#f3f4f6;line-height:1.5}
+  .wrap{max-width:920px;margin:0 auto;padding:32px 20px 64px}
+  h1{margin:0 0 6px;font-size:26px}
+  .muted{color:#9ca3af;font-size:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:#171c26;border:1px solid #273042;border-radius:14px;padding:18px}
+  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+  .ok{background:#064e3b;color:#6ee7b7}.miss{background:#3b1d2e;color:#fda4af}
+  .row{padding:9px 0;border-bottom:1px solid #232a38;font-size:13px}
+  .row:last-child{border-bottom:0}
+  a{color:#93c5fd}
+  code{background:#111827;padding:2px 6px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Auto-Setup Concierge · ${escapeHtml(st.companyName)}</h1>
+  <div class="muted">${readyCount}/${st.stack.length} stack integrations ready · Phone: ${escapeHtml(st.ownerPhone || 'not set yet')}</div>
+  <section class="grid">
+    <div class="card">
+      <h2>Company Stack Checklist</h2>
+      ${st.stack
+        .map(
+          (s) =>
+            `<div class="row"><span class="pill ${s.ready ? 'ok' : 'miss'}">${s.ready ? 'READY' : s.optional ? 'OPTIONAL' : 'NEEDED'}</span> <b>${escapeHtml(s.label)}</b><div class="muted"><a href="${escapeHtml(s.setupUrl)}" target="_blank" rel="noreferrer">${escapeHtml(s.setupUrl)}</a></div></div>`,
+        )
+        .join('')}
+    </div>
+    <div class="card">
+      <h2>Live Concierge Thread &amp; Next Question</h2>
+      ${st.nextHumanQuestion ? `<div class="row"><b>Waiting on you:</b><div class="muted">${escapeHtml(st.nextHumanQuestion)}</div></div>` : '<div class="row"><span class="pill ok">ALL READY</span> Everything in your stack is wired!</div>'}
+      <div class="row muted">Trigger via API or SMS:<br><code>POST /api/house/${escapeHtml(selected.id)}/bootstrap/start</code><br><code>POST /api/house/${escapeHtml(selected.id)}/bootstrap/reply</code></div>
+      ${st.messages.map((m) => `<div class="row"><b>${escapeHtml(m.kind)}</b><div class="muted">${escapeHtml(m.body)}</div></div>`).join('')}
     </div>
   </section>
 </main>

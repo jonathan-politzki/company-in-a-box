@@ -476,7 +476,24 @@ export async function handleOwnerPhoneSms(params: Record<string, string>, worksp
   const upper = body.toUpperCase();
   let replyText: string;
 
-  if (upper === 'APPROVE' || upper === '1') {
+  if (upper === 'SETUP' || upper === 'DONE' || /^KEY\s+[A-Z0-9_]+\s*=/i.test(body)) {
+    const active = await one<{ id: string }>(
+      "SELECT id FROM tests WHERE workspace_id = ? AND status = 'active' ORDER BY updated_at DESC LIMIT 1",
+      workspaceId,
+    );
+    if (!active) {
+      replyText = 'No active company found. Create one in Studio first.';
+    } else {
+      const { startSelfBootstrap, handleConciergeReply } = await import('../house/bootstrap-concierge');
+      if (upper === 'SETUP') {
+        const started = await startSelfBootstrap(active.id, { ownerPhone: from });
+        replyText = started.notification.preview;
+      } else {
+        const handled = await handleConciergeReply(active.id, body, { ownerPhone: from });
+        replyText = handled.replyText;
+      }
+    }
+  } else if (upper === 'APPROVE' || upper === '1') {
     const cards = await getUnifiedSwipeDeck(workspaceId, 1);
     if (!cards[0]) {
       replyText = 'Swipe queue is empty.';
