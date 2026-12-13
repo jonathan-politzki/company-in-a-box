@@ -1,20 +1,20 @@
 // Evals for the capability index: the gate, the capability card and the gap.
 //
-//   npx tsx evals/repos.ts <repo-gate|capability-card|repo-gap|all> [--gap-model fast|smart] [--case <name>] [--repeat <n>]
+//   npx tsx playbooks/evals/repos.ts <repo-gate|capability-card|repo-gap|all> [--gap-model fast|smart] [--case <name>] [--repeat <n>]
 //
 // The cases with these stages are real projects frozen from GitHub (metadata and the opening of the
 // README). The calibration the index must hold: yc-software/qm (a proven team product nobody sells)
 // scores clearly high; a project whose company already sells a cloud (supabase, posthog) scores clearly
 // low; an awesome-list is refused at the gate before any model call. Each case is built with the code the
 // index uses (decideGate, draftCard, gapInput, finalGapScore) and checked in plain code. Run by hand; it
-// costs cents (the card is on the fast model). Kept apart from evals/run.ts; the cases share evals/cases/.
+// costs cents (the card is on the fast model). Kept apart from playbooks/evals/run.ts; the cases share playbooks/evals/cases/.
 
 import { type CaseResult, type Check, check, config, costByModel, exitWith, generateJson, hasAny, inventedFigures, loadCases, loadPlaybook, noInventedUrls, pairs, parseArgs, playbookHash, report, runCases, sink } from './lib';
 
-const { decideGate } = await import('../src/capabilities/gate');
-const { draftCard, cardText, sellAngleIdea } = await import('../src/capabilities/card');
-const { gapInput, gapSchema, finalGapScore, GAP_CANDIDATE_THRESHOLD } = await import('../src/repos/index-job');
-const { classifyLicense } = await import('../src/repos/license');
+const { decideGate } = await import('../../src/capabilities/gate');
+const { draftCard, cardText, sellAngleIdea } = await import('../../src/capabilities/card');
+const { gapInput, gapSchema, finalGapScore, GAP_CANDIDATE_THRESHOLD } = await import('../../src/repos/index-job');
+const { classifyLicense } = await import('../../src/repos/license');
 
 type Stage = 'repo-gate' | 'capability-card' | 'repo-gap';
 const STAGES: Stage[] = ['repo-gate', 'capability-card', 'repo-gap'];
@@ -116,7 +116,7 @@ async function main(): Promise<number> {
   const gapModel = args.flag('gap-model') === 'smart' ? 'smart' : 'fast';
   const stages: Stage[] = args.which === 'all' ? STAGES : STAGES.includes(args.which as Stage) ? [args.which as Stage] : [];
   if (!stages.length) {
-    console.error(`Usage: npx tsx evals/repos.ts <${STAGES.join('|')}|all> [--gap-model fast|smart] [--case <name>] [--repeat <n>]`);
+    console.error(`Usage: npx tsx playbooks/evals/repos.ts <${STAGES.join('|')}|all> [--gap-model fast|smart] [--case <name>] [--repeat <n>]`);
     return 2;
   }
   const jobs = loadCases((c) => stages.includes(c.stage), args.only, args.repeat);

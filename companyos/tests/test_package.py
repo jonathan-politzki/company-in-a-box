@@ -9,9 +9,9 @@ import tempfile
 import unittest
 import zipfile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "_build_backend"))
+sys.path.insert(0, str(ROOT / "companyos" / "_build"))
 
 import backend as pep517_backend  # noqa: E402
 from companyos.bootstrap import doctor, parse_env_file, resolve_app_dir, upsert_env_values  # noqa: E402

@@ -1,6 +1,6 @@
 # Company in a Box
 
-NORTH_STAR.md is what this is for (the ends; read it first). docs/VISION.md is the why in more words; docs/ARCHITECTURE.md is how it works today; docs/PATHS.md lists the ways in. The ends are fixed; the means are replaceable.
+docs/NORTH_STAR.md is what this is for (the ends; read it first). docs/VISION.md is the why in more words; docs/ARCHITECTURE.md is how it works today; docs/PATHS.md lists the ways in. The ends are fixed; the means are replaceable.
 
 ## Layout
 
@@ -37,7 +37,7 @@ NORTH_STAR.md is what this is for (the ends; read it first). docs/VISION.md is t
 - `src/company/*.ts`: the company layer. A company is a test with more attached (blueprint, agents, briefs, prototype, booking page, invoices, review deck, export and fork). It uses the engine's parts and never has its own: `src/company/payments.ts` (the one Stripe webhook and verifier), the `payments_received` view (the one place to read revenue), `src/public.ts` (the one `/book`, `/pay`, `/briefs`), `decide()` in gate.ts, `src/company/cost.ts` (the one way to spend a company's budget outside a stage). docs/ARCHITECTURE.md, "Seams that are still open", lists what is still duplicated: read it before adding to any of those.
 - Names: the product is Company in a Box. `pivot` is the engine's command and `PIVOT_` its settings prefix; both stay.
 - `src/model/playbooks.ts`: the playbook in force (`currentPlaybook`), version history, rollback. `src/core/control.ts`: the stop-sending switch.
-- `playbooks/*.md`: the shipped prompt for each stage; approved changes live in the database. `evals/`: fixed cases that judge a playbook change (`npm run eval -- <stage>`, real model, costs money).
+- `playbooks/*.md`: the shipped prompt for each stage; approved changes live in the database. `playbooks/evals/`: fixed cases that judge a playbook change (`npm run eval -- <stage>`, real model, costs money).
 - `data/`, `companies/`: runtime data and exports, with personal data. Git-ignored.
 
 ## Rules

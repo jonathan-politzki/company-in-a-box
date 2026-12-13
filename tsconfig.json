@@ -12,5 +12,5 @@
     "resolveJsonModule": true,
     "noUncheckedIndexedAccess": false
   },
-  "include": ["src", "evals"]
+  "include": ["src", "playbooks/evals"]
 }

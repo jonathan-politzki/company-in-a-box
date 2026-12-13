@@ -10,6 +10,7 @@ web/node_modules
 web/dist
 docs
 scripts
+playbooks/evals
 *.md
 !playbooks/*.md
 **/*.test.ts

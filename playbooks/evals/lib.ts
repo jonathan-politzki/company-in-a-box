@@ -11,10 +11,10 @@ process.env.PIVOT_DATA_DIR = scratch;
 process.env.DATABASE_URL = '';
 if (process.env.PIVOT_ENV === 'test') throw new Error('Evals call the real model; do not run them with PIVOT_ENV=test');
 
-const { all, closeDb } = await import('../src/core/db');
-export const { config } = await import('../src/core/config');
-export const { generateJson, loadPlaybook, playbookHash } = await import('../src/model/llm');
-export const { pool } = await import('../src/market/panel');
+const { all, closeDb } = await import('../../src/core/db');
+export const { config } = await import('../../src/core/config');
+export const { generateJson, loadPlaybook, playbookHash } = await import('../../src/model/llm');
+export const { pool } = await import('../../src/market/panel');
 
 export type Model = 'smart' | 'fast';
 
@@ -66,7 +66,7 @@ export function parseArgs(argv: string[]) {
   return { which, flag, only: flag('case'), repeat: Math.max(1, Math.min(10, Number(flag('repeat')) || 1)) };
 }
 
-/** The cases in evals/cases/ that pass the filter, each repeated `repeat` times. */
+/** The cases in playbooks/evals/cases/ that pass the filter, each repeated `repeat` times. */
 export function loadCases(keep: (c: any) => boolean, only: string | undefined, repeat: number): any[] {
   const dir = join(dirname(fileURLToPath(import.meta.url)), 'cases');
   const cases = readdirSync(dir)

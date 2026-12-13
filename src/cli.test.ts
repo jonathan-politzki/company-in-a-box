@@ -530,7 +530,7 @@ describe('processes', () => {
       if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = savedKey;
     }
-    assert.equal(readFileSync(join(config.root, 'bin', 'pivot'), 'utf8').includes('spawnSync'), false, 'the launcher runs in-process so signals reach Company in a Box');
+    assert.equal(readFileSync(join(config.root, 'scripts', 'pivot'), 'utf8').includes('spawnSync'), false, 'the launcher runs in-process so signals reach Company in a Box');
   });
 });
 

@@ -1,8 +1,8 @@
 // Evals: judge a playbook before a change to it ships.
 //
-//   npx tsx evals/run.ts <hypothesize|screen|panel|learn|all> [--model smart|fast] [--case <name>] [--repeat <n>]
+//   npx tsx playbooks/evals/run.ts <hypothesize|screen|panel|learn|all> [--model smart|fast] [--case <name>] [--repeat <n>]
 //
-// Each case in evals/cases/*.json is a fixed, realistic input for one stage. The runner builds the model
+// Each case in playbooks/evals/cases/*.json is a fixed, realistic input for one stage. The runner builds the model
 // input with the code the stage uses, calls the real model with the playbook as it is on disk now, and
 // checks the output in plain code: no model grades another model. It prints the failed checks, the pass
 // rate, the cost, and the hash of each playbook as sent, so runs before and after a change can be compared.
@@ -11,10 +11,10 @@
 
 import { type CaseResult, type Check, check, config, costByModel, exitWith, generateJson, hasAny, loadCases, loadPlaybook, noInventedUrls, pairs, parseArgs, pct, playbookHash, pool, report, runCases, sink, inventedFigures, type Model } from './lib';
 
-const hyp = await import('../src/stages/hypothesize');
-const scr = await import('../src/stages/screen');
-const lrn = await import('../src/stages/learn');
-const pnl = await import('../src/market/panel');
+const hyp = await import('../../src/stages/hypothesize');
+const scr = await import('../../src/stages/screen');
+const lrn = await import('../../src/stages/learn');
+const pnl = await import('../../src/market/panel');
 
 type Stage = 'hypothesize' | 'screen' | 'panel' | 'learn';
 const STAGES: Stage[] = ['hypothesize', 'screen', 'panel', 'learn'];
@@ -192,7 +192,7 @@ async function main(): Promise<number> {
   const model: Model = args.flag('model') === 'fast' ? 'fast' : 'smart';
   const stages: Stage[] = args.which === 'all' ? STAGES : STAGES.includes(args.which as Stage) ? [args.which as Stage] : [];
   if (!stages.length) {
-    console.error(`Usage: npx tsx evals/run.ts <${STAGES.join('|')}|all> [--model smart|fast] [--case <name>] [--repeat <n>]`);
+    console.error(`Usage: npx tsx playbooks/evals/run.ts <${STAGES.join('|')}|all> [--model smart|fast] [--case <name>] [--repeat <n>]`);
     return 2;
   }
   if (!config.anthropicApiKey && !process.env.ANTHROPIC_AUTH_TOKEN) console.error('Note: ANTHROPIC_API_KEY is not set in .env; relying on the SDK to find credentials.');

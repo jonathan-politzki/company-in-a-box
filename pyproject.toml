@@ -1,7 +1,7 @@
 [build-system]
 requires = []
 build-backend = "backend"
-backend-path = ["_build_backend"]
+backend-path = ["companyos/_build"]
 
 [project]
 name = "company-in-a-box"

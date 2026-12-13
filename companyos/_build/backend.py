@@ -27,7 +27,7 @@ SUMMARY = (
     "Mini-Company studio, CLI, MCP server, and Python SDK."
 )
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Top-level files bundled into `companyos/_app/` inside non-editable wheels & sdists
 APP_TOP_FILES = [
@@ -43,7 +43,6 @@ APP_TOP_FILES = [
 
 # Top-level directories bundled into `companyos/_app/`
 APP_TOP_DIRS = [
-    "bin",
     "examples",
     "migrations",
     "playbooks",
@@ -238,7 +237,7 @@ def build_wheel(wheel_directory: str, config_settings=None, metadata_directory=N
 
     entries: list[tuple[str, bytes, int]] = []
     for src_path, arcname in [*_iter_python_package_files(), *_iter_bundled_app_files()]:
-        mode = 0o755 if os.access(src_path, os.X_OK) or arcname.endswith("bin/pivot") else 0o644
+        mode = 0o755 if os.access(src_path, os.X_OK) or arcname.endswith("scripts/pivot") else 0o644
         entries.append((arcname, src_path.read_bytes(), mode))
 
     return _write_wheel(wheel_file, entries)
@@ -265,7 +264,7 @@ def build_sdist(sdist_directory: str, config_settings=None) -> str:
         p = ROOT / top
         if p.is_file():
             include_files.append((p, top))
-    for d in ["_build_backend", "companyos", *APP_TOP_DIRS]:
+    for d in ["companyos", *APP_TOP_DIRS]:
         for full in _iter_tree(ROOT / d):
             include_files.append((full, full.relative_to(ROOT).as_posix()))
     for w in WEB_PATHS:

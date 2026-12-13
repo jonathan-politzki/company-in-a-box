@@ -1,15 +1,15 @@
 // Evals for the research brief: the synthesis step of the research team.
 //
-//   npx tsx evals/research.ts [research-brief] [--model smart|fast] [--case <name>] [--repeat <n>]
+//   npx tsx playbooks/evals/research.ts [research-brief] [--model smart|fast] [--case <name>] [--repeat <n>]
 //
 // Each case with stage "research-brief" is a fixed set of notes from the research lines. The runner builds
 // the input with the code the stage uses (briefInput), calls the real model with the playbook on disk,
 // applies the same rules (cleanBrief), and checks the output in plain code. Run by hand; it costs cents.
-// Kept apart from evals/run.ts; the cases share evals/cases/.
+// Kept apart from playbooks/evals/run.ts; the cases share playbooks/evals/cases/.
 
 import { type CaseResult, type Check, check, config, costByModel, exitWith, generateJson, hasAny, loadCases, loadPlaybook, noInventedUrls, parseArgs, playbookHash, report, runCases, sink, type Model } from './lib';
 
-const { briefInput, briefSchema, cleanBrief } = await import('../src/research/brief');
+const { briefInput, briefSchema, cleanBrief } = await import('../../src/research/brief');
 
 async function evalBrief(c: any, model: Model): Promise<CaseResult> {
   const input = briefInput({ idea: c.idea, notes: c.notes, lines: c.lines });

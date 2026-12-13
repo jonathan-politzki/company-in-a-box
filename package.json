@@ -13,7 +13,7 @@
     "market-testing"
   ],
   "bin": {
-    "pivot": "./bin/pivot"
+    "pivot": "./scripts/pivot"
   },
   "scripts": {
     "pivot": "tsx src/cli.ts",
@@ -27,7 +27,7 @@
     "typecheck": "tsc --noEmit",
     "test": "PIVOT_ENV=test node --import tsx --test --test-concurrency=4 \"src/**/*.test.ts\"",
     "web:build": "npm --prefix web run build",
-    "eval": "tsx evals/run.ts",
+    "eval": "tsx playbooks/evals/run.ts",
     "keys": "node scripts/borrow-keys.mjs"
   },
   "dependencies": {

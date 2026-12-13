@@ -57,7 +57,6 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
-COPY bin ./bin
 COPY migrations ./migrations
 COPY playbooks ./playbooks
 COPY examples ./examples
