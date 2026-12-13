@@ -223,6 +223,20 @@ function ways() {
   ].join(''));
 }
 
+/* ------------------------------------------------- 11. Three ways to build it */
+function spectrum() {
+  return svg(960, 300, 'Three ways to build an automated company, from a workflow where the process is drawn in code, to a harness where a model decides inside a box, to goals where a model reads everything and decides. In all three the limits stay code.', [
+    box(20, 30, 290, 118, '1. A workflow', ['you draw every step', 'a model fills in one of them', 'the ceiling is your flowchart']),
+    box(335, 30, 290, 118, '2. A harness', ['rules route each job to a boxed model', 'it decides, inside the box', 'the ceiling is your rules']),
+    box(650, 30, 290, 118, '3. Goals', ['a model reads everything', 'agents get a goal and every tool', 'the ceiling is the model'], 'ink'),
+    arrow('M40 186 H920', true),
+    label(480, 178, 'MORE IS DECIDED BY THE MODEL'),
+    label(40, 206, 'cheap, predictable, brittle', 'start'),
+    label(920, 206, 'costs more, needs traces, gets better by itself', 'end'),
+    cell(20, 236, 920, 42, 'In all three, the limits stay code: the send gate, the caps, the do-not-contact list, the stop switch', 'hot'),
+  ].join(''));
+}
+
 /**
  * What moves, for a page that wants motion: a signal's route through a figure. Each stop is a
  * point the signal passes and, when it is a part of the system, the box that lights as it gets
@@ -240,8 +254,10 @@ export const TOURS = {
   house: { loop: 10, dot: true, stops: [...row(7, 20, 114, 22, 40, 72), { x: 893, y: 166, box: null }, { x: 213, y: 166, box: null }, { x: 213, y: 112, box: null }] },
   layers: { loop: 7, dot: true, stops: [
     { x: 110, y: 92, box: [20, 50, 180, 84] }, { x: 320, y: 92, box: [240, 50, 160, 84] }, { x: 520, y: 92, box: [440, 50, 160, 84] }, { x: 720, y: 92, box: [640, 50, 160, 84] }, { x: 890, y: 92, box: [840, 50, 100, 84] } ] },
+  spectrum: { loop: 8, dot: false, stops: [
+    { x: 165, y: 89, box: [20, 30, 290, 118] }, { x: 480, y: 89, box: [335, 30, 290, 118] }, { x: 795, y: 89, box: [650, 30, 290, 118] }, { x: 1110, y: 89, box: null } ] },
   ways: { loop: 7, dot: true, stops: [
     { x: 155, y: 72, box: [20, 30, 270, 84] }, { x: 480, y: 72, box: [345, 30, 270, 84] }, { x: 805, y: 72, box: [670, 30, 270, 84] } ] },
 };
 
-export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways() };
+export const FIGURES = { shape: shape(), gate: gate(), breaker: breaker(), house: house(), kinds: kinds(), session: session(), control: control(), layers: layers(), propose: propose(), ways: ways(), spectrum: spectrum() };
