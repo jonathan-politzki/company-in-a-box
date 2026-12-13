@@ -9,6 +9,7 @@ import { createApp } from '../server';
 import { publicApp } from '../public';
 import { all, closeDb, count, one, run } from '../db';
 import { createTest } from '../engine';
+import { requestApproval } from '../gate';
 import { detectVendor, resolveTarget, toOpenAiMessages } from '../model-gateway';
 import { architectMiniCompany, decomposeBrainDump, executeCompanyAgent } from './architect';
 import { signedByStripe } from '../payments';
@@ -918,4 +919,19 @@ test('12. Runtime Primitives: Apprentice Onboarding & Cadence Graduation, @agent
     if (prevPin === undefined) delete process.env.PHONE_PIN;
     else process.env.PHONE_PIN = prevPin;
   }
+});
+
+test('13. A phone link, a text or a call can decide a send batch, never spending or a playbook: those need the operator', async () => {
+  const t = await createTest('Approvals reached from the swipe deck', { deskOnly: true });
+  const ws = t.workspace_id;
+  const spend = await requestApproval({ testId: t.id, kind: 'spend', summary: 'Recruit 5 people', payload: {} });
+  const playbook = await requestApproval({ testId: null, kind: 'playbook_change', summary: 'Change outreach', payload: {}, workspaceId: ws });
+  for (const a of [spend, playbook]) {
+    await assert.rejects(() => decideSwipeCard(ws, `ap:${a.id}`, 'approve'), /Only the operator can approve/);
+    assert.equal((await one<{ status: string }>('SELECT status FROM approvals WHERE id = ?', a.id))?.status, 'pending');
+  }
+  // Even the operator cannot approve spending on real people while study mode is not live.
+  await assert.rejects(() => decideSwipeCard(ws, `ap:${spend.id}`, 'approve', { operator: true }), /PIVOT_STUDY_MODE=live/);
+  // Saying no is always allowed.
+  assert.equal((await decideSwipeCard(ws, `ap:${spend.id}`, 'skip')).status, 'skipped');
 });

@@ -1,6 +1,7 @@
 // Unified Morning Swipe Deck, HMAC-SHA256 two-step mobile `/os/review` page, taste-memory training
 // on left-swipe skip reasons, and the 08:45 Above-the-Line daily executive digest.
 
+import { studyModeLive } from '../studies';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../config';
 import { all, count, insert, newId, now, one, run, tx, update } from '../db';
@@ -101,17 +102,23 @@ export async function decideSwipeCard(
   workspaceId: string,
   cardId: string,
   decision: SwipeDecision,
-  opts: { reason?: string; editedBody?: string } = {},
+  opts: { reason?: string; editedBody?: string; /** True only for the signed-in operator of this installation. */ operator?: boolean } = {},
 ) {
   if (cardId.startsWith('ap:')) {
     const approvalId = cardId.slice(3);
-    const ap = await one<{ id: string; workspace_id: string; test_id: string | null; status: string }>(
-      'SELECT id, workspace_id, test_id, status FROM approvals WHERE id = ? AND workspace_id = ?',
+    const ap = await one<{ id: string; workspace_id: string; test_id: string | null; status: string; kind: string }>(
+      'SELECT id, workspace_id, test_id, status, kind FROM approvals WHERE id = ? AND workspace_id = ?',
       approvalId,
       workspaceId,
     );
     if (!ap) throw new Error(`No approval ${approvalId}`);
     if (decision === 'later') return { id: cardId, status: 'later' as const };
+    // The same rule as the dashboard (POST /api/approvals/:id/approve): spending and a playbook change are shared
+    // by every workspace, so only the operator approves them, and never from a phone link, a text or a call.
+    if (decision === 'approve' && ap.kind !== 'send_batch') {
+      if (!opts.operator) throw new Error(`Only the operator can approve a ${ap.kind.replace('_', ' ')}. Approve it in the dashboard.`);
+      if (ap.kind === 'spend' && !studyModeLive()) throw new Error('Set PIVOT_STUDY_MODE=live to recruit real people.');
+    }
     await decide(approvalId, decision === 'approve' ? 'approved' : 'rejected', opts.reason?.trim() || undefined);
     if (decision === 'skip' && opts.reason?.trim() && ap.test_id) {
       await insert('company_memories', {

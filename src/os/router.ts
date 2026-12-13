@@ -616,6 +616,7 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
     const res = await decideSwipeCard(ws(c), c.req.param('cardId') ?? '', body?.decision as SwipeDecision, {
       reason: body?.reason,
       editedBody: body?.editedBody,
+      operator: c.get('who').operator === true,
     });
     return c.json({ ...res, remaining: (await getUnifiedSwipeDeck(ws(c), 50)).length });
   };
