@@ -18,6 +18,7 @@ import { research } from '../stages/research';
 import { hypothesize } from '../stages/hypothesize';
 import { alertsEnabled, companyAlerts } from '../company/runs/company-alerts';
 import { runDueCompanyHeartbeats } from '../company/dispatcher';
+import { runQueuedComputerUseTasks } from '../house/computer-seat';
 import { explorationJob } from '../company/runs/explorations';
 import { expired } from '../company/runs/company-runtime';
 import { decide, pendingApprovals, gateHooks } from './gate';
@@ -401,6 +402,9 @@ export const HANDLERS: Record<string, JobHandler> = {
   'system.company_heartbeats': async (job, workerId) => {
     if (process.env.PIVOT_COMPANY_HEARTBEATS === 'off') return complete(job, workerId);
     await runDueCompanyHeartbeats({ limit: 5 });
+    if (process.env.COMPANYOS_COMPUTER_USE === '1') {
+      await runQueuedComputerUseTasks({ limit: 3 });
+    }
     await completeThen(job, workerId, { kind: 'system.company_heartbeats', runAt: later(60_000) });
   },
   'system.allocate': runAllocateJob,

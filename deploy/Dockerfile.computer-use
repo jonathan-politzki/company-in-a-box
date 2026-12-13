@@ -1,0 +1,49 @@
+# Cloud VM Computer-Use Container for Company in a Box.
+# Runs the CompanyOS server + House engine + Playwright Chromium Computer-Use seat side by side
+# on any single cloud VM (GCP e2-medium, Hetzner, DigitalOcean, EC2).
+#
+# Build:
+#   docker build -f deploy/Dockerfile.computer-use -t company-in-a-box-vm .
+# Run (keys stay outside the image in ~/.companyos.env):
+#   docker run -d --name companyos-vm --restart unless-stopped \
+#     --env-file ~/.companyos.env \
+#     -v companyos-data:/app/data \
+#     -p 127.0.0.1:4747:4747 company-in-a-box-vm
+
+FROM mcr.microsoft.com/playwright:v1.49.1-noble
+
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      git curl ca-certificates poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Ensure Node 22+ is available and install global Playwright driver matching the base image
+RUN npm install -g playwright@1.49.1 \
+    && useradd --create-home --shell /bin/bash companyos \
+    && mkdir -p /app /app/data \
+    && chown -R companyos:companyos /app
+
+WORKDIR /app
+
+COPY --chown=companyos:companyos package.json package-lock.json ./
+COPY --chown=companyos:companyos web/package.json web/package-lock.json ./web/
+RUN npm ci --no-audit --no-fund \
+    && npm --prefix web ci --no-audit --no-fund
+
+COPY --chown=companyos:companyos . .
+RUN npm run web:build \
+    && chown -R companyos:companyos /app
+
+USER companyos
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=4747 \
+    NODE_PATH=/usr/lib/node_modules \
+    COMPANYOS_COMPUTER_USE=1
+
+EXPOSE 4747
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:4747/healthz || exit 1
+
+CMD ["npx", "tsx", "src/cli.ts", "serve"]

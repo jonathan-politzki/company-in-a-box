@@ -20,7 +20,7 @@ An open-source, self-hosted **"company-in-a-box"** runtime (`https://github.com/
 - **No secrets or real PII in git.** All tests must run offline with `PIVOT_ENV=test` and fake models (`npm run typecheck`, `npm test`, `npm run web:build`, `python3 -m unittest discover -s companyos/tests`).
 - **Real evidence vs synthetic:** Synthetic panel scores are a cheap filter, always labelled synthetic, never counted as real demand. Any verified payment must protect a company from being killed as `no_pull`.
 - **Prompt injection boundary:** Agents read untrusted text from strangers while holding tools. The send gate, read-only SQL scoping, and first-period approvals are what stand between stranger text and outward actions.
-- **Keep it runnable on one server (`companyos up` / Docker):** Embedded PGlite locally, Postgres in production, zero required external SaaS beyond one model key.
+- **Keep it runnable on one server (`companyos up` / Docker / Cloud VM with Computer-Use):** Embedded PGlite locally, Postgres in production, zero required external SaaS beyond one model key, PLUS a cloud VM container setup (`Playwright` / Chromium seat worker + Caddy HTTPS) so agents can execute browser/computer-use tasks in the cloud when no API exists — while stopping cleanly at CAPTCHA or human-auth gates and logging every browser outcome back into the unified log.
 
 ## What to Hand Back
 

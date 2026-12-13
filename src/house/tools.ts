@@ -8,6 +8,7 @@ import { all, insert, newId, now, one, run, update } from '../core/db';
 import type { AgentTool } from '../model/llm';
 import { dispatchApprovedSwipeItem } from '../company/dispatcher';
 import { ensureMiniCompany } from '../company/catalog';
+import { assertSafeOutboundUrl } from '../company/provisioner';
 import { exa } from '../tools/exa';
 import { entityTimeline, searchHouse, type HouseInstruction } from './log';
 
@@ -294,6 +295,50 @@ export function buildHouseTools(ctx: HouseToolContext): AgentTool[] {
           numResults: Math.max(1, Math.min(10, Number(input.num_results || 5))),
         });
         return { configured: true, results: res.results };
+      },
+    }),
+
+    traced(ctx, seqRef, {
+      name: 'dispatch_computer_use',
+      description: 'Queue a sandboxed cloud Computer-Use browser task (Playwright/Chromium seat) for workflows without an API. Stops automatically at CAPTCHA or human-auth gates.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short task title.' },
+          target_url: { type: 'string', description: 'HTTPS URL to open in the cloud browser seat.' },
+          instructions: { type: 'string', description: 'Step-by-step goal for the browser seat.' },
+          allowed_domains: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional domain allowlist (e.g. ["example.com"]).',
+          },
+        },
+        required: ['title', 'target_url', 'instructions'],
+      },
+      async run(input) {
+        const safeUrl = assertSafeOutboundUrl(String(input.target_url ?? ''));
+        const allowed = Array.isArray(input.allowed_domains)
+          ? input.allowed_domains.map((x) => String(x).trim()).filter(Boolean)
+          : [new URL(safeUrl).hostname];
+        const taskId = newId('opt');
+        const ts = now();
+        await insert('operator_tasks', {
+          id: taskId,
+          workspace_id: ctx.workspaceId,
+          test_id: ctx.testId,
+          connector_id: null,
+          kind: 'web_workflow',
+          title: String(input.title).slice(0, 160),
+          target_url: safeUrl,
+          instructions: String(input.instructions).slice(0, 4000),
+          allowed_domains_json: JSON.stringify(allowed),
+          status: 'queued',
+          live_view_note: `Queued by House Resident (${ctx.goalSlug}) for cloud Computer-Use seat.`,
+          result_json: null,
+          created_at: ts,
+          updated_at: ts,
+        });
+        return { taskId, status: 'queued', targetUrl: safeUrl, allowedDomains: allowed };
       },
     }),
   ];

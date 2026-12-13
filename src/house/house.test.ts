@@ -4,6 +4,7 @@ import { all, closeDb, insert, newId, now, one, run } from '../core/db';
 import { createTest } from '../core/engine';
 import { ensureMiniCompany } from '../company/catalog';
 import { ensureHouseInstructions, entityTimeline, houseStats, ingestHouseEvent, searchHouse, syncCompanyToHouse } from './log';
+import { runQueuedComputerUseTasks, validateComputerUseTarget } from './computer-seat';
 import { runHouseReader } from './reader';
 import { runHouseResident } from './resident';
 import { renderHousePageHtml } from './router';
@@ -177,4 +178,47 @@ test('3. House Resident runs with all traced tools, rewrites reader instructions
   const html = await renderHousePageHtml(t.id);
   assert.match(html, /The House/);
   assert.match(html, /what-is-working/);
+});
+
+test('4. Cloud Computer-Use seat enforces SSRF + domain allowlists, claims tasks atomically, and logs outcomes into house_events', async () => {
+  assert.throws(() => validateComputerUseTarget('http://169.254.169.254/latest/meta-data/', []), /metadata|link-local/i);
+  assert.throws(() => validateComputerUseTarget('https://evil.example/steal', ['good.example']), /allowed_domains/i);
+  assert.equal(validateComputerUseTarget('https://app.good.example/form', ['good.example']), 'https://app.good.example/form');
+
+  const t = await createTest('Cloud Computer-Use test company', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'CloudSeatCo' });
+
+  const runRes = await runHouseResident(t.id, 'explore-sources', {
+    syncFirst: false,
+    runAgent: (async (args: any) => {
+      const cuTool = args.tools.find((tool: any) => tool.name === 'dispatch_computer_use');
+      assert.ok(cuTool, 'Residents must have dispatch_computer_use tool');
+      const queued = JSON.parse(await cuTool.run({
+        title: 'Inspect vendor directory',
+        target_url: 'https://directory.example.org/hvac',
+        instructions: 'Extract commercial HVAC listings without touching any form.',
+        allowed_domains: ['directory.example.org'],
+      }));
+      assert.equal(queued.status, 'queued');
+      return { summary: 'Queued cloud Computer-Use directory inspection.', actionsProposed: 0, notesWritten: 0, instructionsRewritten: [] };
+    }) as any,
+  });
+  assert.equal(runRes.toolCalls, 1);
+
+  const seatSummary = await runQueuedComputerUseTasks({
+    limit: 5,
+    executor: async (task) => ({
+      ok: true,
+      status: 'completed',
+      finalUrl: task.target_url,
+      pageTitle: 'Chicago HVAC Directory',
+      textExcerpt: 'Found 14 commercial HVAC contractors.',
+      reason: 'Completed directory inspection in cloud Chromium seat.',
+    }),
+  });
+  assert.ok(seatSummary.completed >= 1);
+
+  const found = await searchHouse(t.id, 'Chicago HVAC Directory');
+  assert.equal(found.events.length, 1);
+  assert.equal(found.events[0].source, 'computer_use');
 });
