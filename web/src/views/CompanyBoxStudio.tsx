@@ -587,6 +587,8 @@ export function CompanyBoxStudio({ status: _status }: { status: Status | null })
   const [invoiceUsd, setInvoiceUsd] = useState('500');
   const [mcpUrl, setMcpUrl] = useState('');
   const [mcpLabel, setMcpLabel] = useState('Linear / Notion MCP');
+  const [apprenticeTranscript, setApprenticeTranscript] = useState('');
+  const [apprenticeChannel, setApprenticeChannel] = useState('linkedin');
   const [exportMsg, setExportMsg] = useState<string | null>(null);
 
   const companies = overview?.digest.companies ?? [];
@@ -944,6 +946,30 @@ export function CompanyBoxStudio({ status: _status }: { status: Status | null })
                 </a>
               </div>
               {exportMsg && <p className="showcase-note">{exportMsg}</p>}
+            </div>
+
+            <div className="cbx-card">
+              <h3>Train-by-Doing Apprentice Onboarding (daily &rarr; weekly &rarr; monthly)</h3>
+              <p className="sub">Paste a raw Computer-Use or chat session where you coached a workflow. CompanyOS distills a specialist role with Do/Never rules that starts on daily check-in and graduates automatically after clean runs.</p>
+              <Form
+                className="stack"
+                onSubmit={() =>
+                  apprenticeTranscript.trim() &&
+                  void action.run(async () => {
+                    const r = await post<{ slug: string; cadence: string }>(`/os/companies/${activeId}/apprentices`, {
+                      transcript: apprenticeTranscript.trim(),
+                      channelHint: apprenticeChannel.trim() || undefined,
+                    });
+                    setExportMsg(`Onboarded specialist @${r.slug} (${r.cadence} apprentice cadence).`);
+                    setApprenticeTranscript('');
+                    reloadGraph();
+                  })
+                }
+              >
+                <input value={apprenticeChannel} onChange={(e) => setApprenticeChannel(e.target.value)} placeholder="Owned channel surface (e.g. linkedin, x, email, web)" />
+                <textarea rows={4} required value={apprenticeTranscript} onChange={(e) => setApprenticeTranscript(e.target.value)} placeholder="Paste raw coaching transcript, Do/Never corrections, and steps..." />
+                <button className="btn btn-primary" type="submit" disabled={action.busy}>Distill &amp; Onboard Apprentice Agent</button>
+              </Form>
             </div>
 
             <div className="cbx-card">

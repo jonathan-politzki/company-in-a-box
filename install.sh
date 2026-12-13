@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 1-line installer for CompanyOS ("Company-in-a-Box"):
-#   curl -fsSL https://raw.githubusercontent.com/jonathan-politzki/Market-Tester/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/jonathan-politzki/company-in-a-box/main/install.sh | bash
 set -euo pipefail
 
-REPO_URL="${COMPANYOS_REPO_URL:-https://github.com/jonathan-politzki/Market-Tester.git}"
+REPO_URL="${COMPANYOS_REPO_URL:-https://github.com/jonathan-politzki/company-in-a-box.git}"
 INSTALL_DIR="${COMPANYOS_INSTALL_DIR:-$HOME/.companyos/repo}"
 
 echo "==> Installing CompanyOS (Company-in-a-Box)..."

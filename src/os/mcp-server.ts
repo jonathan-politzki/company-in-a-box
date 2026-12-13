@@ -10,6 +10,14 @@ import { forkOpenSourceCompany } from './genome';
 import { launchMiniCompanyFromWedge, runPopulationHunt } from './population';
 import { sanitizeRemoteForkSource } from './provisioner';
 import {
+  forgeCompanyTool,
+  listAgentBusMessages,
+  onboardApprenticeFromTranscript,
+  replyAgentBusMessage,
+  runForgedCompanyTool,
+  sendAgentBusMessage,
+} from './runtime-primitives';
+import {
   buildSetupAndStackManifest,
   harvestSignalsToIdeaCandidates,
   prepareIncorporationPacket,
@@ -285,6 +293,72 @@ export const COMPANY_OS_MCP_TOOLS: McpToolDef[] = [
       additionalProperties: false,
     },
     run: (args, ws) => harvestSignalsToIdeaCandidates(ws, args.signals),
+  },
+  {
+    name: 'onboard_apprentice_role',
+    description: 'Distill a raw coaching or Computer-Use session transcript into a specialist Apprentice agent (`daily` cadence, groove steps, Do/Never rules) that graduates to weekly/monthly cadence.',
+    inputSchema: {
+      type: 'object',
+      properties: { testId: { type: 'string' }, transcript: { type: 'string' }, channelHint: { type: 'string' } },
+      required: ['testId', 'transcript'],
+      additionalProperties: false,
+    },
+    run: (args) => onboardApprenticeFromTranscript(String(args.testId), { transcript: String(args.transcript), channelHint: args.channelHint }),
+  },
+  {
+    name: 'agent_bus_message',
+    description: 'Send, read, or reply on the internal `@agent` peer-to-peer mailbox so specialist channel seats (`@linkedin`, `@x`, `@instagram`, `@outbound`) coordinate without account collision.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        testId: { type: 'string' },
+        action: { type: 'string', enum: ['send', 'inbox', 'reply'] },
+        fromAgentSlug: { type: 'string' },
+        toAgentSlug: { type: 'string' },
+        subject: { type: 'string' },
+        body: { type: 'string' },
+        messageId: { type: 'string' },
+      },
+      required: ['testId', 'action'],
+      additionalProperties: false,
+    },
+    async run(args) {
+      const tid = String(args.testId);
+      if (args.action === 'inbox') return listAgentBusMessages(tid, args.toAgentSlug);
+      if (args.action === 'reply') return replyAgentBusMessage(tid, String(args.messageId), String(args.body || ''));
+      return sendAgentBusMessage(tid, {
+        fromAgentSlug: String(args.fromAgentSlug || 'chief-of-staff'),
+        toAgentSlug: String(args.toAgentSlug || ''),
+        subject: String(args.subject || 'Teammate request'),
+        body: String(args.body || ''),
+      });
+    },
+  },
+  {
+    name: 'forge_runtime_tool',
+    description: 'Create, self-test, or execute a custom ES-module tool in an isolated zero-secret child Node process (`data/forged/<companyId>/<tool>.mjs`).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        testId: { type: 'string' },
+        action: { type: 'string', enum: ['forge', 'run'] },
+        name: { type: 'string' },
+        description: { type: 'string' },
+        codeMjs: { type: 'string' },
+        payload: { type: 'object' },
+      },
+      required: ['testId', 'action', 'name'],
+      additionalProperties: false,
+    },
+    run: (args) =>
+      args.action === 'run'
+        ? runForgedCompanyTool(String(args.testId), String(args.name), (args.payload as Record<string, unknown>) ?? {})
+        : forgeCompanyTool(String(args.testId), {
+            name: String(args.name),
+            description: String(args.description || args.name),
+            codeMjs: String(args.codeMjs || ''),
+            sampleInput: (args.payload as Record<string, unknown>) ?? {},
+          }),
   },
 ];
 

@@ -154,7 +154,20 @@ export async function decideSwipeCard(
 
     if (decision === 'approve') {
       if (agent && !edited) {
-        await run('UPDATE company_agents SET clean_approvals = clean_approvals + 1, updated_at = ? WHERE id = ?', now(), agent.id);
+        await run(
+          `UPDATE company_agents
+              SET clean_approvals = clean_approvals + 1,
+                  consecutive_errors = 0,
+                  cadence = CASE
+                    WHEN clean_approvals + 1 >= 20 AND skipped_drafts <= (clean_approvals + 1) / 4 THEN 'monthly'
+                    WHEN clean_approvals + 1 >= 5 AND skipped_drafts <= (clean_approvals + 1) / 4 AND cadence = 'daily' THEN 'weekly'
+                    ELSE cadence
+                  END,
+                  updated_at = ?
+            WHERE id = ?`,
+          now(),
+          agent.id,
+        );
       }
       if (edited) {
         await insert('company_memories', {

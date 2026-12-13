@@ -15,8 +15,16 @@ The design goal is operational leverage without losing taste or control: **runni
 The Python package (`company-in-a-box`, pure Python 3.9+ stdlib, zero Python dependencies) bootstraps the entire stack automatically—installing a SHA-256-verified portable Node 22 LTS runtime into `~/.companyos/runtime` if your machine does not have Node >= 22.5, configuring `.env` (or detecting local **Ollama** for \$0 local inference), running SQL migrations on embedded Postgres, building the web UI, and starting the server:
 
 ```sh
-pip install .
+pip install git+https://github.com/jonathan-politzki/company-in-a-box.git
 companyos up
+```
+
+Or from a local clone:
+
+```sh
+git clone https://github.com/jonathan-politzki/company-in-a-box.git
+cd company-in-a-box
+pip install . && companyos up
 ```
 
 Or run anywhere as a container stack:
@@ -67,6 +75,11 @@ CompanyOS combines two tightly coupled engines over a single PostgreSQL database
 5. **Two-Stage Company Formation (`src/os/stack-apis.ts`).**
    - **Day 0–7 (Validation, \$0 legal overhead):** Programmatically spin up an isolated **Stripe Connect Express** merchant sub-account (`POST /v1/accounts` + `account_links`) and hosted Payment Link (`POST /v1/products` -> `/v1/prices` -> `/v1/payment_links`) via API.
    - **Post-Pull (Graduation):** Once booked calls or paid pilots clear the bar, generate a Delaware C-Corp or LLC Formation Packet (cleared legal name options, NAICS, IRS Form SS-4 preview, 83(b) checklist) and queue a structured **Computer-Use browser trajectory** for **Stripe Atlas**, **Firstbase**, or **Clerky** that pre-fills the application and hard-stops at the officer KYC and signature screen, alongside programmatic GitHub repo creation, Porkbun registrar checks, Cloudflare DNS automation, and a standalone Dockerized export.
+6. **Train-by-Doing Apprentices, Peer `@agent` Bus & Zero-Secret Tool Forge (`src/os/runtime-primitives.ts`).**
+   - **Apprentice Onboarding (`daily -> weekly -> monthly`):** Paste a raw Claude Computer-Use or chat session where you coached a workflow; CompanyOS distills `Objective`, `Groove Steps`, `Do Rules`, and `Never-Do Rules` into a specialist agent starting on daily check-in (`approval_required`). Clean runs graduate it to `weekly` (5 clean runs) and `monthly` (20 clean runs); repeated errors or blocks auto-demote it one rung.
+   - **Peer-to-Peer `@agent` Mailbox:** Specialist seats own a single account surface (`@linkedin`, `@x`, `@instagram`, `@outbound`) so browser/API sessions never collide; teammates coordinate via `company_agent_messages` injected into each agent's prompt.
+   - **Zero-Secret Runtime Tool Forge:** Agents can create, self-test, and execute new ES-module tools (`data/forged/<companyId>/<tool>.mjs`) inside an isolated child Node process with a scrubbed environment (zero API keys, database URLs, or dashboard tokens).
+   - **Signed Phone / SMS Operator Line:** Optional Twilio webhooks (`POST /webhooks/twilio/sms` and `/webhooks/twilio/voice`) with constant-time `X-Twilio-Signature` HMAC-SHA1, caller allowlist, and mandatory `PHONE_PIN` DTMF check let you call or text your portfolio to hear booked calls or approve the top swipe card.
 
 ---
 
@@ -215,5 +228,17 @@ python3 -m unittest discover -s tests_python   # Python bootstrap, wheel & SDK t
 ```
 
 - Engineering invariants & contributor rules: [CLAUDE.md](CLAUDE.md) & [CONTRIBUTING.md](CONTRIBUTING.md)
-- Deeper design & operations docs: [VISION.md](VISION.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PATHS.md](docs/PATHS.md), [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- Deeper design & operations docs: [VISION.md](VISION.md), [NORTH_STAR.md](NORTH_STAR.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PATHS.md](docs/PATHS.md), [docs/RUNBOOK.md](docs/RUNBOOK.md)
 - License: [MIT](LICENSE)
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/#jonathan-politzki/company-in-a-box&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=jonathan-politzki/company-in-a-box&type=Date" />
+ </picture>
+</a>

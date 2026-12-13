@@ -17,12 +17,22 @@ type View = 'studio' | 'review' | 'companies' | 'home' | 'board' | 'ideas' | 're
 type Route = { view: View } | { view: 'test'; id: string; tab: string };
 
 /** The first part of the address, for each view that has one. */
-const PATHS: Record<string, View> = { studio: 'studio', review:'review',companies: 'companies', approvals: 'approvals', learnings: 'learnings', system: 'system', ideas: 'ideas', 'open-source': 'repos' };
+const PATHS: Record<string, View> = {
+  studio: 'studio',
+  'new-test': 'home',
+  review: 'review',
+  companies: 'companies',
+  approvals: 'approvals',
+  learnings: 'learnings',
+  system: 'system',
+  ideas: 'ideas',
+  'open-source': 'repos',
+};
 
 function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'tests') return parts[1] ? { view: 'test', id: decodeURIComponent(parts[1]), tab: parts[2] ?? '' } : { view: 'board' };
-  return { view: Object.hasOwn(PATHS, parts[0] ?? '') ? PATHS[parts[0]] : 'home' };
+  return { view: Object.hasOwn(PATHS, parts[0] ?? '') ? PATHS[parts[0]] : 'studio' };
 }
 
 function useRoute(): Route {
@@ -227,16 +237,13 @@ function StatusArea({ status }: { status: Status }) {
   );
 }
 
-/** The main navigation: where each link goes and the view it is current for. */
+/** The main navigation: unified CompanyOS operator views. */
 const NAV: [string, string, View][] = [
-  ['#/studio', 'Company-in-a-Box', 'studio'],
-  ['#/', 'New test', 'home'],
-  ['#/companies', 'Companies', 'companies'],
-  ['#/tests', 'Tests', 'board'],
-  ['#/ideas', 'Ideas', 'ideas'],
-  ['#/open-source', 'Open source', 'repos'],
-  ['#/approvals', 'Approvals', 'approvals'],
-  ['#/learnings', 'Learnings', 'learnings'],
+  ['#/', 'Studio', 'studio'],
+  ['#/review', 'Morning Swipe', 'review'],
+  ['#/companies', 'Portfolio', 'companies'],
+  ['#/open-source', 'OSS Wedges', 'repos'],
+  ['#/tests', 'Experiments', 'board'],
   ['#/system', 'System', 'system'],
 ];
 
@@ -244,10 +251,9 @@ export function App() {
   const route = useRoute();
   const { data: status, error } = usePoll<Status>('/status', 5000);
   const pending = status?.pendingApprovals ?? 0;
-  const newIdeas = status?.newIdeas ?? 0;
 
   useEffect(() => {
-    document.title = pending > 0 ? `(${pending}) Pivot` : 'Pivot';
+    document.title = pending > 0 ? `(${pending}) CompanyOS` : 'CompanyOS · Company-in-a-Box';
   }, [pending]);
 
   const viewer = status?.auth === 'viewer';
@@ -269,12 +275,12 @@ export function App() {
   return (
     <div className="shell">
       <header className="rail">
-        <a className="mark" href="#/" aria-label="Pivot, start a test">
+        <a className="mark" href="#/" aria-label="CompanyOS, Company-in-a-Box Studio">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="currentColor" className="mark-tile" />
             <path d="M8 21h7V11h9" fill="none" className="mark-stroke" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span>Pivot</span>
+          <span>CompanyOS</span>
         </a>
         {!blocked && (
           <nav className="nav" aria-label="Main">
@@ -283,11 +289,10 @@ export function App() {
                 key={href}
                 href={href}
                 aria-current={view === current ? 'page' : undefined}
-                className={href === '#/approvals' && pending > 0 ? 'has-pending' : undefined}
+                className={href === '#/review' && pending > 0 ? 'has-pending' : undefined}
               >
                 {label}
-                {href === '#/ideas' && newIdeas > 0 && <span className="count count-quiet">{newIdeas}</span>}
-                {href === '#/approvals' && pending > 0 && <span className="count">{pending}</span>}
+                {href === '#/review' && pending > 0 && <span className="count">{pending}</span>}
               </a>
             ))}
           </nav>

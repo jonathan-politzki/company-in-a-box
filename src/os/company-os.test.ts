@@ -35,6 +35,18 @@ import { handleMcpRpc } from './mcp-server';
 import { launchMiniCompanyFromWedge, runPopulationHunt } from './population';
 import { assertSafeOutboundUrl, buildCompanyDnsPlan, configureCompanyConnector, probeExternalMcpConnector, sanitizeRemoteForkSource } from './provisioner';
 import {
+  forgeCompanyTool,
+  formatTeammateRosterForPrompt,
+  handleOwnerPhoneSms,
+  handleOwnerPhoneVoice,
+  onboardApprenticeFromTranscript,
+  recordAgentOutcomeAndAdjustCadence,
+  replyAgentBusMessage,
+  runForgedCompanyTool,
+  sendAgentBusMessage,
+  verifyTwilioWebhookSignature,
+} from './runtime-primitives';
+import {
   harvestSignalsToIdeaCandidates,
   prepareIncorporationPacket,
   provisionCloudflareDnsRecords,
@@ -771,5 +783,104 @@ test('11. Security Boundaries (SSRF, Credential Isolation, Path Sandboxing) & De
     assert.equal(allowed.suppressed, false);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('12. Runtime Primitives: Apprentice Onboarding & Cadence Graduation, @agent Bus, Zero-Secret Tool Forge & Signed Twilio Phone Line', async () => {
+  const t = await createTest('Autonomous dispatch studio for commercial refrigeration fleets', { deskOnly: true });
+  await ensureMiniCompany(t.id, { displayName: 'ColdChain Ops' });
+
+  // 1. Train-by-Doing Apprentice Onboarding + Cadence Graduation & Auto-Demotion
+  const onboarded = await onboardApprenticeFromTranscript(
+    t.id,
+    {
+      channelHint: 'linkedin',
+      transcript: 'Session log: Read prospect LinkedIn posts first. Never exceed 8 touches/day. Never mention headcount cuts. Message @chief-of-staff if stuck.',
+    },
+    {
+      generateJson: (async () => ({
+        slug: 'linkedin-scout',
+        name: 'LinkedIn Cold-Chain Scout',
+        title: 'LinkedIn Specialist',
+        department: 'sales' as const,
+        ownedChannel: 'linkedin',
+        objective: 'Find commercial refrigeration service directors on LinkedIn and queue tailored notes.',
+        grooveSteps: ['Check @agent inbox', 'Read 5 recent prospect posts', 'Queue short notes to Morning Swipe'],
+        doRules: ['Always read recent posts before drafting'],
+        neverRules: ['Never exceed 8 touches per day', 'Never mention headcount cuts'],
+        dailyActionCap: 8,
+        dailyBudgetUsd: 3,
+      })) as any,
+    },
+  );
+  assert.equal(onboarded.slug, 'linkedin-scout');
+  assert.equal(onboarded.cadence, 'daily');
+
+  // Graduate daily -> weekly after 5 clean approvals, then demote back to daily on 2 consecutive errors
+  await run('UPDATE company_agents SET clean_approvals = 5 WHERE id = ?', onboarded.agentId);
+  const grad = await recordAgentOutcomeAndAdjustCadence(onboarded.agentId, 'clean_run');
+  assert.equal(grad.cadence, 'weekly');
+  await recordAgentOutcomeAndAdjustCadence(onboarded.agentId, 'blocked_or_error');
+  const demoted = await recordAgentOutcomeAndAdjustCadence(onboarded.agentId, 'blocked_or_error');
+  assert.equal(demoted.cadence, 'daily');
+
+  // 2. Peer-to-Peer @agent Bus
+  const sent = await sendAgentBusMessage(t.id, {
+    fromAgentSlug: 'chief-of-staff',
+    toAgentSlug: 'linkedin-scout',
+    subject: 'Look up Arctic Mechanical GM',
+    body: 'Check if their service director posted about summer dispatcher shortages.',
+  });
+  const roster = await formatTeammateRosterForPrompt(t.id, 'linkedin-scout');
+  assert.match(roster, /Look up Arctic Mechanical GM/);
+  const replied = await replyAgentBusMessage(t.id, sent.id, 'Confirmed: posted 3 days ago hiring 2 dispatchers.');
+  assert.equal(replied.status, 'replied');
+
+  // 3. Zero-Secret Runtime Tool Forge
+  const prevAnthropic = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-should-never-enter-forged-tool';
+  try {
+    const forged = await forgeCompanyTool(t.id, {
+      name: 'estimate_fleet_sla',
+      description: 'Computes fleet SLA savings and verifies secret env is scrubbed',
+      codeMjs: `export function run(input) { return { trucks: Number(input.trucks || 0), leakedKey: Boolean(process.env.ANTHROPIC_API_KEY) }; }`,
+      sampleInput: { trucks: 14 },
+    });
+    assert.equal(forged.ok, true);
+    const parsed = JSON.parse(forged.testOutput);
+    assert.equal(parsed.trucks, 14);
+    assert.equal(parsed.leakedKey, false, 'forged subprocess must have zero host API keys in env');
+
+    const rerun = await runForgedCompanyTool(t.id, 'estimate_fleet_sla', { trucks: 25 });
+    assert.equal(JSON.parse(rerun.output).trucks, 25);
+  } finally {
+    if (prevAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = prevAnthropic;
+  }
+
+  // 4. Signed Twilio Webhook Verification + SMS / Voice PIN Gate
+  const twilioToken = 'twilio_test_auth_token_12345';
+  const hookUrl = 'https://box.example.com/webhooks/twilio/sms';
+  const form = { From: '+13125550199', Body: 'SCOREBOARD' };
+  const validSig = createHmac('sha1', twilioToken).update(`${hookUrl}BodySCOREBOARDFrom+13125550199`, 'utf8').digest('base64');
+  assert.equal(verifyTwilioWebhookSignature(hookUrl, form, validSig, twilioToken), true);
+  assert.equal(verifyTwilioWebhookSignature(hookUrl, form, 'invalid-sig', twilioToken), false);
+
+  const prevOwners = process.env.PHONE_OWNER_NUMBERS;
+  const prevPin = process.env.PHONE_PIN;
+  process.env.PHONE_OWNER_NUMBERS = '+13125550199';
+  process.env.PHONE_PIN = '4829';
+  try {
+    const smsTwiml = await handleOwnerPhoneSms(form, 'ws_default');
+    assert.match(smsTwiml, /booked calls/i);
+    const badPinTwiml = await handleOwnerPhoneVoice({ From: '+13125550199', Digits: '0000' }, 'ws_default');
+    assert.match(badPinTwiml, /Invalid PIN/);
+    const okPinTwiml = await handleOwnerPhoneVoice({ From: '+13125550199', Digits: '4829' }, 'ws_default');
+    assert.match(okPinTwiml, /active companies/i);
+  } finally {
+    if (prevOwners === undefined) delete process.env.PHONE_OWNER_NUMBERS;
+    else process.env.PHONE_OWNER_NUMBERS = prevOwners;
+    if (prevPin === undefined) delete process.env.PHONE_PIN;
+    else process.env.PHONE_PIN = prevPin;
   }
 });

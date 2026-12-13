@@ -24,6 +24,7 @@ import {
   type Department,
 } from './catalog';
 import { assertSafeOutboundUrl } from './provisioner';
+import { formatTeammateRosterForPrompt, recordAgentOutcomeAndAdjustCadence } from './runtime-primitives';
 
 const DEPARTMENTS = ['executive', 'research', 'sales', 'marketing', 'product', 'operations'] as const;
 
@@ -513,6 +514,7 @@ export async function executeCompanyAgent(
       });
       out = { summary: `Queued supervised Computer-Use browser task (${taskId}).`, memoryLearned: null, actions: [] };
     } else {
+      const rosterBlock = await formatTeammateRosterForPrompt(testId, agent.slug);
       const systemPrompt = [
         `You are **${agent.name}** (${agent.title}, ${agent.department} department) at **${bp.display_name}**.`,
         '',
@@ -524,6 +526,8 @@ export async function executeCompanyAgent(
         '',
         '## Your Role & Instructions',
         agent.instructions,
+        '',
+        rosterBlock,
         '',
         memories.length
           ? ['## Learned Company Taste & Operator Swipe Rules (obey strictly)', ...memories.map((m) => `- [${m.kind}] ${m.rule_text}`)].join('\n')
@@ -615,9 +619,11 @@ export async function executeCompanyAgent(
       });
     });
 
+    await recordAgentOutcomeAndAdjustCadence(agent.id, 'clean_run');
     return { runId, summary: out.summary, queuedSwipeIds: queuedIds, earnedAutoApproved: earnedReady, costUsd: runCost };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    await recordAgentOutcomeAndAdjustCadence(agent.id, 'blocked_or_error').catch(() => {});
     await update('company_agent_runs', runId, { status: 'failed', summary: msg.slice(0, 500), cost_usd: runCost });
     throw err;
   }

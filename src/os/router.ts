@@ -63,6 +63,18 @@ import {
   searchCompanyDomains,
 } from './provisioner';
 import {
+  forgeCompanyTool,
+  handleOwnerPhoneSms,
+  handleOwnerPhoneVoice,
+  listAgentBusMessages,
+  listForgedCompanyTools,
+  onboardApprenticeFromTranscript,
+  replyAgentBusMessage,
+  runForgedCompanyTool,
+  sendAgentBusMessage,
+  verifyTwilioWebhookSignature,
+} from './runtime-primitives';
+import {
   buildSetupAndStackManifest,
   checkDomainViaPorkbunApi,
   harvestSignalsToIdeaCandidates,
@@ -479,6 +491,47 @@ export function createCompanyOsApi(): Hono<ApiEnv> {
     return c.json({ task: await completeBrowserLoginHandoff(test.id, c.req.param('taskId'), body?.accountHandle) });
   });
 
+  // --- Apprentice Onboarding, Peer-to-Peer @agent Bus & Zero-Secret Tool Forge ---
+  os.post('/companies/:id/apprentices', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json();
+    return c.json(await onboardApprenticeFromTranscript(test.id, { transcript: String(body?.transcript ?? ''), channelHint: body?.channelHint }));
+  });
+
+  os.get('/companies/:id/agent-bus', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    return c.json({ messages: await listAgentBusMessages(test.id, c.req.query('to')) });
+  });
+
+  os.post('/companies/:id/agent-bus', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json();
+    return c.json(await sendAgentBusMessage(test.id, body));
+  });
+
+  os.post('/companies/:id/agent-bus/:msgId/reply', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json();
+    return c.json(await replyAgentBusMessage(test.id, c.req.param('msgId') ?? '', String(body?.body ?? '')));
+  });
+
+  os.get('/companies/:id/forge', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    return c.json({ tools: await listForgedCompanyTools(test.id) });
+  });
+
+  os.post('/companies/:id/forge', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json();
+    return c.json(await forgeCompanyTool(test.id, body));
+  });
+
+  os.post('/companies/:id/forge/:toolName/run', async (c) => {
+    const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
+    const body = await c.req.json().catch(() => ({}));
+    return c.json(await runForgedCompanyTool(test.id, c.req.param('toolName') ?? '', body?.payload ?? {}));
+  });
+
   // --- Full Company Stack APIs (Stripe Connect, Atlas/Firstbase Formation, Cloudflare DNS, Porkbun, GitHub) ---
   os.post('/companies/:id/stack/stripe-connect', async (c) => {
     const test = await findWorkspaceCompany(ws(c), c.req.param('id'));
@@ -691,6 +744,29 @@ export function createCompanyOsPublicRoutes(): Hono {
     await decideSwipeCard(ws, String(fields.cardId ?? ''), decision, { reason: fields.reason ? String(fields.reason) : undefined });
     const flash = decision === 'approve' ? 'Approved!' : decision === 'skip' ? 'Skipped & saved rule to company memory.' : 'Saved for later.';
     return htmlReply(c, await renderMobileSwipePageHtml(ws, exp, sig, flash));
+  });
+
+  // Signed Twilio Voice & SMS Operator Door In
+  pub.post('/webhooks/twilio/sms', async (c) => {
+    const token = process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
+    if (!token) return c.text('Not found', 404);
+    const raw = await c.req.text();
+    const params = Object.fromEntries(new URLSearchParams(raw));
+    const sig = c.req.header('x-twilio-signature') ?? '';
+    if (!verifyTwilioWebhookSignature(c.req.url, params, sig, token)) return c.text('Unauthorized', 401);
+    c.header('Content-Type', 'text/xml; charset=utf-8');
+    return c.body(await handleOwnerPhoneSms(params), 200);
+  });
+
+  pub.post('/webhooks/twilio/voice', async (c) => {
+    const token = process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
+    if (!token) return c.text('Not found', 404);
+    const raw = await c.req.text();
+    const params = Object.fromEntries(new URLSearchParams(raw));
+    const sig = c.req.header('x-twilio-signature') ?? '';
+    if (!verifyTwilioWebhookSignature(c.req.url, params, sig, token)) return c.text('Unauthorized', 401);
+    c.header('Content-Type', 'text/xml; charset=utf-8');
+    return c.body(await handleOwnerPhoneVoice(params), 200);
   });
 
   return pub;
