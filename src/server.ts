@@ -1927,7 +1927,7 @@ function createApi(): Hono<Env> {
   api.post('/companies/:id/study', async c => {
     needOperator(who(c), 'Recruiting through Jean');
     const test = await openTest(c);
-    if (jeanConfigProblem()) throw new ApiError(409, 'Set JEAN_API_KEY and JEAN_API_URL before drafting a study.');
+    if (jeanConfigProblem()) throw new ApiError(409, 'Set JEAN_API_KEY before drafting a study (get one at https://app.jeantechnologies.com).');
     const h = await one<{id:string}>(`SELECT h.id FROM company_runs c JOIN hypotheses h ON h.test_id=c.test_id
       WHERE c.test_id=? AND h.status='active'`, test.id);
     if (!h || test.status !== 'active' || test.spent_usd>=test.budget_usd || await expired(test.id)) {

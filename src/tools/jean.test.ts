@@ -25,8 +25,8 @@ const design: JeanDesign = {
 test('the base address gains /api/v1 once; a missing setting is named, never its value', () => {
   assert.equal(apiBase('https://a.example'), 'https://a.example/api/v1');
   assert.equal(apiBase('https://a.example/api/v1/'), 'https://a.example/api/v1');
-  assert.equal(jeanConfigProblem({}), 'JEAN_API_KEY and JEAN_API_URL are not set');
-  assert.equal(jeanConfigProblem({ JEAN_API_KEY: 'x' }), 'JEAN_API_URL is not set');
+  assert.equal(jeanConfigProblem({}), 'JEAN_API_KEY is not set');
+  assert.equal(jeanConfigProblem({ JEAN_API_KEY: 'x' }), null);
   assert.equal(jeanConfigProblem({ JEAN_API_KEY: 'x', JEAN_API_URL: 'y' }), null);
 });
 

@@ -9,6 +9,8 @@ import { HttpError, request } from '../core/http';
 import { arr } from './shared';
 
 export const JEAN_PROVIDER = 'jean';
+/** Public hosted Jean API base URL; override with JEAN_API_URL for staging or self-hosted. */
+export const JEAN_DEFAULT_API_URL = 'https://app.jeantechnologies.com';
 
 /** A study design in Jean's shape (src/lib/design/schema.ts there). Only the fields Company in a Box writes. */
 export interface JeanDesign {
@@ -91,8 +93,8 @@ export function apiBase(url: string): string {
 
 /** Why the client cannot be used, or null. Names only; never a value. */
 export function jeanConfigProblem(env: NodeJS.ProcessEnv = process.env): string | null {
-  const missing = ['JEAN_API_KEY', 'JEAN_API_URL'].filter((n) => !env[n]?.trim());
-  return missing.length ? `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not set` : null;
+  if (!env.JEAN_API_KEY?.trim()) return 'JEAN_API_KEY is not set';
+  return null;
 }
 
 const int = (v: unknown, fallback = 0): number => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : fallback);
@@ -138,8 +140,8 @@ const MAX_ANSWER_PAGES = 100;
 export function makeJean(deps: JeanDeps = {}): JeanClient {
   async function call(method: 'GET' | 'POST', path: string, label: string, opts: { body?: unknown; query?: Record<string, string | number | undefined>; idempotencyKey?: string } = {}): Promise<any> {
     const apiKey = deps.apiKey ?? process.env.JEAN_API_KEY?.trim();
-    const baseUrl = deps.baseUrl ?? process.env.JEAN_API_URL?.trim();
-    if (!apiKey || !baseUrl) throw new Error(`Jean is not set up: ${jeanConfigProblem({ JEAN_API_KEY: apiKey, JEAN_API_URL: baseUrl }) ?? 'missing settings'}`);
+    const baseUrl = deps.baseUrl ?? (process.env.JEAN_API_URL?.trim() || JEAN_DEFAULT_API_URL);
+    if (!apiKey) throw new Error(`Jean is not set up: ${jeanConfigProblem({ JEAN_API_KEY: apiKey, JEAN_API_URL: baseUrl }) ?? 'missing settings'}`);
     try {
       return await request(JEAN_PROVIDER, `${apiBase(baseUrl)}${path}`, {
         method,
