@@ -138,7 +138,7 @@ The principle is the bitter lesson from AI research. Hand the model as much of t
 
 **A computer-use agent can do anything a person can do on a computer.** It has a screen, a browser, a keyboard and a mouse. So it has access to everything, and it is not limited to what an API allows.
 
-::fig computer | A real frame from the server: an agent filling in a contact form. It sees the screen, chooses one action, and looks again.
+::fig computer | Real frames from the server: an agent filling in a contact form, then on a public page. It sees the screen, chooses one action, and looks again.
 
 An API lets an agent do what someone decided in advance to allow. Most of the software a company touches has no API for the thing you need that day: a vendor's form, an ad account, a site with no integration, a tool that never built one. A computer goes past all of that.
 

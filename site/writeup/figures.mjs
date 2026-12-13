@@ -517,15 +517,16 @@ function flow() {
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
 // The ids (cu-*) are what the page's script moves: the cursor, the text appearing, the button.
 function computer() {
-  // A real frame from one of the server's desktops (2026-12-13): the agent filling in Jean's own
-  // contact form with test data. Cropped to the page; nothing in it is drawn.
+  // Real frames from the server's desktops (2026-12-13), shown in turn: the agent filling in Jean's
+  // own contact form with test data, then on Jean's public X page. Three stills from real runs, not
+  // one continuous recording. Cropped to the page; nothing in them is drawn.
   return svg(960, 478, 'Computer use: a real screenshot from a desktop on the server, where an agent is filling in a contact form. The model is sent the screen and answers with one action, again and again, while the owner can watch and every outward action waits at the send gate.', [
     // the server, and the desktop inside it
     `<rect class="wf-box wf-server" x="20" y="20" width="624" height="376" rx="16"/>`,
     `<circle class="wf-co wf-co-hot" cx="42" cy="42" r="4"/><circle class="wf-co wf-co-mid" cx="56" cy="42" r="4"/><circle class="wf-co wf-co-mid" cx="70" cy="42" r="4"/>`,
     `<text class="wf-k" x="90" y="46">ON THE SERVER: ONE AGENT'S DESKTOP</text>`,
-    `<text class="wf-k" x="628" y="46" text-anchor="end">A REAL FRAME</text>`,
-    `<image href="writeup-img/server-desktop.jpg" x="34" y="62" width="596" height="307" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 8px)"/>`,
+    `<text class="wf-k" x="628" y="46" text-anchor="end">REAL FRAMES</text>`,
+    `<image href="writeup-img/server-desktop.gif" x="34" y="62" width="596" height="307" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 8px)"/>`,
     `<rect class="wf-photo-edge" x="34" y="62" width="596" height="307" rx="8"/>`,
     label(332, 388, 'A real browser on a real screen. I sign in once, by hand.'),
     // the model and the loop
