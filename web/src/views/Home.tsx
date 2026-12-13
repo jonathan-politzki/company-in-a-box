@@ -23,7 +23,7 @@ const linesOf = (text: string) =>
 function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () => void }) {
   const [text, setText] = useState('');
   const [budget, setBudget] = useState('');
-  // null: Pivot's guess. A person's choice, once made, stands.
+  // null: CompanyOS's guess. A person's choice, once made, stands.
   const [oneChoice, setAsOne] = useState<boolean | null>(null);
   const [deskOnly, setDeskOnly] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -64,7 +64,7 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
         const idea = text.trim();
         const made = await post<{ test: TestSummary }>('/tests', { idea, budgetUsd, deskOnly });
         onCreated();
-        // A note is renamed once Pivot has read it, so its page is opened by id, which never changes.
+        // A note is renamed once CompanyOS has read it, so its page is opened by id, which never changes.
         openTest({ slug: made.test.dropped ? made.test.id : made.test.slug, idea: idea.slice(0, 280) }, true);
       }
     });
@@ -92,7 +92,7 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
       <p id="idea-count" className="idea-count" aria-live="polite">
         {lines.length <= 1 ? (
           <span className="muted">
-            {hasLinks ? 'Pivot reads the links first and restates the idea before researching it.' : 'To start many at once, paste a list with one idea on each line.'}
+            {hasLinks ? 'CompanyOS reads the links first and restates the idea before researching it.' : 'To start many at once, paste a list with one idea on each line.'}
           </span>
         ) : many ? (
           <>
@@ -102,7 +102,7 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
           </>
         ) : (
           <>
-            <b>1 idea</b> written over {lines.length} lines. Pivot reads it{hasLinks ? ' and its links' : ''} first and restates the idea in a few sentences.{' '}
+            <b>1 idea</b> written over {lines.length} lines. CompanyOS reads it{hasLinks ? ' and its links' : ''} first and restates the idea in a few sentences.{' '}
             <button type="button" className="linklike" onClick={() => setAsOne(false)}>Make it {unique.length} ideas, one per line</button>
           </>
         )}
@@ -124,10 +124,10 @@ function IdeaBox({ status, onCreated }: { status: Status | null; onCreated: () =
         />
         <p className="idea-hint">
           {deskOnly
-            ? 'Pivot researches the space, writes a hypothesis, asks a synthetic panel and scores it, then stops. Nothing is built and nothing is emailed.'
+            ? 'CompanyOS researches the space, writes a hypothesis, asks a synthetic panel and scores it, then stops. Nothing is built and nothing is emailed.'
             : many
               ? `Up to ${plural(n, 'test')} at ${each} each. Nothing is emailed until you approve it.`
-              : 'Pivot researches, scores, builds a page and drafts outreach. Nothing is emailed until you approve it.'}
+              : 'CompanyOS researches, scores, builds a page and drafts outreach. Nothing is emailed until you approve it.'}
         </p>
         <button className="btn btn-primary btn-big" type="submit" disabled={!ready}>
           {action.busy ? (many ? 'Starting…' : 'Creating its sandbox…') : start}
@@ -279,7 +279,7 @@ function NeedsYou({ a, reload, showAll }: { a: Attention; reload: () => void; sh
         )}
         {a.uncertain.items.length > 0 && (
           <div className="need-group">
-            <h3>Pivot does not know whether these happened. It stopped rather than guess.</h3>
+            <h3>CompanyOS does not know whether these happened. It stopped rather than guess.</h3>
             <EffectList effects={a.uncertain.items} onChange={reload} showTest />
           </div>
         )}
@@ -424,10 +424,10 @@ export function Launch({ status }: { status: Status | null }) {
   return (
     <main className="page launch">
       <div className="launch-head">
-        <h1>What should Pivot test?</h1>
+        <h1>What should CompanyOS test?</h1>
         <a className="btn btn-primary" href="#/companies">Run a company for a week →</a>
         <p>
-          Give it an idea, a kind of person to ask, or an open-source project. Pivot builds a small company around it and takes it to market: research, a
+          Give it an idea, a kind of person to ask, or an open-source project. CompanyOS builds a small company around it and takes it to market: research, a
           customer, a landing page, people to ask, and the pitches.
         </p>
       </div>
@@ -514,7 +514,7 @@ export function Board() {
         {!data && board.error && <Problem error={board.error} />}
         {data && totals && totals.ideas === 0 && (
           <Empty title="No tests yet">
-            <a href="#/new-test">Start a test</a> from an idea. Pivot researches and scores it, takes the best to market, and comes back with outreach for you to approve.
+            <a href="#/new-test">Start a test</a> from an idea. CompanyOS researches and scores it, takes the best to market, and comes back with outreach for you to approve.
           </Empty>
         )}
 

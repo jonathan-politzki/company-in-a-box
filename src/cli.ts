@@ -47,7 +47,7 @@ export const HELP = `pivot: test business ideas against real people
 Four ways in  (docs/PATHS.md)
   pivot new "<idea>" [--budget N]           an idea, taken to market: research, score, page, people, outreach you approve.
                                             The idea can be a sentence, a rough note, links you saw, or all of it:
-                                            Pivot reads the links and restates the idea first
+                                            CompanyOS reads the links and restates the idea first
   pivot check "<idea>" [--budget N]         a desk check only: research, hypothesis, synthetic panel, score.
                                             Costs cents, sends nothing, and stops for you to read the report
   pivot discover "<who to ask>" [--budget N]
@@ -102,16 +102,16 @@ Sending mailboxes (one per test, one test per domain; docs/RUNBOOK.md)
   pivot senders release <test>              take it back (a domain that sent cools down first)
   pivot senders retire <email> [--reason ..]
                                             take a mailbox out of use for good (a burned domain)
-  pivot senders resume <email>              lift Pivot's own pause on a mailbox (after the safety governor)
+  pivot senders resume <email>              lift CompanyOS's own pause on a mailbox (after the safety governor)
 
 Decisions
   pivot approvals                           what is waiting for your decision
   pivot approve <approval-id> [--note ..]   approve a batch or a playbook change
   pivot reject <approval-id> [--note ..]    reject it; held emails are cancelled
-  pivot learnings                           what Pivot has learned across tests
+  pivot learnings                           what CompanyOS has learned across tests
 
 Outside actions and the system
-  pivot effects [--uncertain] [--test <test>]   the ledger of what Pivot did outside
+  pivot effects [--uncertain] [--test <test>]   the ledger of what CompanyOS did outside
   pivot resolve <key> done|failed [--response <json>]
                                             settle an action whose outcome was unknown, after checking the provider
   pivot queue                               waiting, running and dead jobs
@@ -127,7 +127,7 @@ Outside actions and the system
 People
   pivot suppress <email> [--reason manual|unsubscribe|bounce|replied]
                                             never contact this address again
-  pivot forget <email>                      never contact it again AND remove what Pivot holds about that person
+  pivot forget <email>                      never contact it again AND remove what CompanyOS holds about that person
 
 Access
   pivot token create <label> [--workspace ws_id]   print a new API token once (only its hash is stored)
@@ -246,7 +246,7 @@ const named = (t: { slug: string; id: string }) => `${t.slug}  (${t.id})`;
 /** Said when a test starts from a long note or links: what happens to it, and that its name will change. */
 const DROP_NOTE = (t: { id: string; dropped: string | null }) => {
   const n = linksIn(t.dropped ?? '').length;
-  return `That is more than a short idea${n ? ` (${n} link${n === 1 ? '' : 's'})` : ''}, so Pivot first reads it${n ? ' and the links' : ''} and restates the idea in a few sentences. The test is then renamed after the idea; its id, ${t.id}, stays the same.`;
+  return `That is more than a short idea${n ? ` (${n} link${n === 1 ? '' : 's'})` : ''}, so CompanyOS first reads it${n ? ' and the links' : ''} and restates the idea in a few sentences. The test is then renamed after the idea; its id, ${t.id}, stays the same.`;
 };
 const words = (verdict: string) => verdict.replace('_', ' ');
 /** One table row: a positive width pads the end, a negative one the start, none leaves the cell as is. A tail follows two spaces. */
@@ -697,7 +697,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
       if (t.dropped) {
         const intake = intakeOf(t);
         const links = linksIn(t.dropped).length;
-        out(`Dropped   ${t.dropped.length} characters${links ? `, ${links} link${links === 1 ? '' : 's'}` : ''}. ${intake ? 'The idea above is Pivot\'s restatement of it.' : 'Not read yet: the idea above is the start of what was dropped.'}`);
+        out(`Dropped   ${t.dropped.length} characters${links ? `, ${links} link${links === 1 ? '' : 's'}` : ''}. ${intake ? 'The idea above is CompanyOS\'s restatement of it.' : 'Not read yet: the idea above is the start of what was dropped.'}`);
         for (const l of intake?.links ?? []) out(`          ${l.read ? 'read    ' : 'NOT READ'}  ${flat(l.url)}${l.what_it_is ? `: ${clip(flat(l.what_it_is), 200)}` : ''}`);
         for (const a of intake?.assumptions ?? []) out(`          assumed, to be checked: ${clip(flat(a), 200)}`);
       }
@@ -782,7 +782,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
             for (const m of mailboxes) {
               const held = m.heldBy ? m.heldBy.slug : m.unavailable ? `- (${clip(flat(m.unavailable), 70)})` : '- free';
               out(cols(widths, [clip(m.email, 34), m.protected ? 'PROTECT' : m.status, m.warmupScore ?? '-', `${m.sentToday}/${m.dailyLimit}`], held));
-              if (m.pauseReason) out(`    paused by Pivot: ${clip(flat(m.pauseReason), 120)}`);
+              if (m.pauseReason) out(`    paused by CompanyOS: ${clip(flat(m.pauseReason), 120)}`);
             }
           },
           sync: async () => {
@@ -809,7 +809,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
           },
           resume: async () => {
             const r = await resumeMailbox(workspaceId, ref);
-            out(`Lifted Pivot's pause on ${r.email}. Run  pivot senders sync  so Instantly's status and warm-up decide whether it is ready.`);
+            out(`Lifted CompanyOS's pause on ${r.email}. Run  pivot senders sync  so Instantly's status and warm-up decide whether it is ready.`);
           },
         },
         { dflt: 'list' },
@@ -934,7 +934,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
       if (!e || (e.ws !== null && e.ws !== workspaceId)) throw new UsageError(`No effect with key ${key}  (see: pivot effects --uncertain)`);
       if (e.status !== 'uncertain') throw new UsageError(`That effect is ${e.status}, not uncertain. There is nothing to resolve.`);
       await resolveEffect(key, outcome, response);
-      out(outcome === 'done' ? 'Recorded: it happened. Pivot will not do it again.' : 'Recorded: it did not happen. Pivot will do it again when the test runs.');
+      out(outcome === 'done' ? 'Recorded: it happened. CompanyOS will not do it again.' : 'Recorded: it did not happen. CompanyOS will do it again when the test runs.');
       if (e.test_slug) out(`The test is still paused. Resume it:  pivot resume ${e.test_slug}`);
     },
 
@@ -983,7 +983,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
         },
         add: async () => {
           const d = await attachDomain(await needTest(ref), hostname);
-          out(`Attached ${d.hostname} to ${ref} as ${d.status}. Nothing is served on it yet.`, `Point its DNS at Pivot's public edge, then:  pivot domain activate ${ref} ${d.hostname}`);
+          out(`Attached ${d.hostname} to ${ref} as ${d.status}. Nothing is served on it yet.`, `Point its DNS at CompanyOS's public edge, then:  pivot domain activate ${ref} ${d.hostname}`);
         },
         activate: async () => {
           const d = await activateDomain(await needTest(ref), hostname);
@@ -1068,7 +1068,7 @@ async function command(name: string, args: string[], flags: Record<string, strin
     suppress: async () => {
       if (!args[0] || args.length > 1) throw new UsageError('Usage:  pivot suppress <email> [--reason manual|unsubscribe|bounce|replied]');
       const r = await suppressAddress(workspaceId, args[0], flags.reason || 'manual');
-      out(r.added ? 'Added to the never-contact list. Pivot will not write to that address from this workspace again.' : 'That address was already on the never-contact list.');
+      out(r.added ? 'Added to the never-contact list. CompanyOS will not write to that address from this workspace again.' : 'That address was already on the never-contact list.');
     },
 
     forget: async () => {
@@ -1272,7 +1272,7 @@ function refuseIfEmbeddedHeld(): void {
     if ((e as NodeJS.ErrnoException).code !== 'EPERM') return;
   }
   throw new UsageError(
-    `Pivot is already running (process ${pid}) on the embedded database, which only one process can open.\n` +
+    `CompanyOS is already running (process ${pid}) on the embedded database, which only one process can open.\n` +
       'Use the dashboard while it runs, or stop it first. To run commands and several processes side by side, set DATABASE_URL to a Postgres server.',
   );
 }
@@ -1306,7 +1306,7 @@ async function runProcess(role: Role, io: Io): Promise<void> {
     // Local use: say in plain lines where things are and what mode this is.
     const s = await statusReport();
     const missingKeys = Object.entries(s.keys).filter(([, set]) => !set).map(([k]) => k);
-    io.out(`Pivot dashboard: ${running.servers[0].url}`);
+    io.out(`CompanyOS dashboard: ${running.servers[0].url}`);
     io.out(s.sendingStopped !== null ? `ALL SENDING IS STOPPED: ${s.sendingStopped}  (pivot start allows it again)` : modeLine());
     io.out(`Daily send cap ${s.limits.dailySendCap}, sent today ${s.sentToday}. Up to ${s.limits.maxInMarket} tests in the market at once.`);
     if (missingKeys.length) io.out(`Keys not set: ${missingKeys.join(', ')}. Run: npm run keys`);

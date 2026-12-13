@@ -476,8 +476,13 @@ export async function handleOwnerPhoneSms(params: Record<string, string>, worksp
     if (!cards[0]) {
       replyText = 'Swipe queue is empty.';
     } else {
-      await decideSwipeCard(workspaceId, cards[0].id, 'approve');
-      replyText = `Approved: ${cards[0].companyName} — ${cards[0].title}`;
+      try {
+        await decideSwipeCard(workspaceId, cards[0].id, 'approve');
+        replyText = `Approved: ${cards[0].companyName} — ${cards[0].title}`;
+      } catch (e) {
+        // Spending and playbook changes are approved by the operator in the dashboard, never by text.
+        replyText = e instanceof Error ? e.message : 'That cannot be approved by text.';
+      }
     }
   } else if (upper.startsWith('SKIP')) {
     const reason = body.slice(4).trim() || 'Skipped via SMS';
@@ -512,7 +517,11 @@ export async function handleOwnerPhoneVoice(params: Record<string, string>, work
   if (digits === `${requiredPin}1`) {
     const cards = await getUnifiedSwipeDeck(workspaceId, 1);
     if (cards[0]) {
-      await decideSwipeCard(workspaceId, cards[0].id, 'approve');
+      try {
+        await decideSwipeCard(workspaceId, cards[0].id, 'approve');
+      } catch {
+        return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>That one can only be approved by the operator in the dashboard.</Say><Hangup/></Response>`;
+      }
       return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Approved ${escapeHtml(cards[0].companyName)}.</Say><Hangup/></Response>`;
     }
   }

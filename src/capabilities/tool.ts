@@ -49,7 +49,7 @@ export function findCapabilityTool(ctx: CostSink, deps: FindCapabilityDeps = {})
   const tool: AgentTool = {
     name: 'find_capability',
     description:
-      "Search Pivot's index of proven open-source software by what it does. Give a need in plain words; get back the best few projects (quality-checked: licensed, maintained, adopted, a real product) with what each can do, what it takes and gives, how it is run, who uses it, its maturity, its licence and its maintainers. Use it to find software a product could be built on, or that could be sold as a hosted or supported service.",
+      "Search CompanyOS's index of proven open-source software by what it does. Give a need in plain words; get back the best few projects (quality-checked: licensed, maintained, adopted, a real product) with what each can do, what it takes and gives, how it is run, who uses it, its maturity, its licence and its maintainers. Use it to find software a product could be built on, or that could be sold as a hosted or supported service.",
     inputSchema: {
       type: 'object',
       properties: {

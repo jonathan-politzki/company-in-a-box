@@ -711,8 +711,23 @@ export function createCompanyOsPublicRoutes(edge: PublicEdge): Hono {
     const sig = String(fields.sig ?? '');
     if (!verifyMobileSwipeToken(ws, exp, sig)) return c.text('Expired or invalid review link', 403);
     const decision = (['approve', 'skip', 'later'].includes(String(fields.decision)) ? fields.decision : 'later') as SwipeDecision;
-    await decideSwipeCard(ws, String(fields.cardId ?? ''), decision, { reason: fields.reason ? String(fields.reason) : undefined });
-    const flash = decision === 'approve' ? 'Approved!' : decision === 'skip' ? 'Skipped & saved rule to company memory.' : 'Saved for later.';
+    const cardId = String(fields.cardId ?? '');
+    let flash: string;
+    try {
+      await decideSwipeCard(ws, cardId, decision, { reason: fields.reason ? String(fields.reason) : undefined });
+      // A send batch ('ap:') goes out once approved. An agent's draft is only recorded: nothing sends it yet.
+      flash =
+        decision === 'approve'
+          ? cardId.startsWith('ap:')
+            ? 'Approved.'
+            : 'Approved and recorded. Agent drafts are not sent automatically yet.'
+          : decision === 'skip'
+            ? 'Skipped & saved rule to company memory.'
+            : 'Saved for later.';
+    } catch (e) {
+      // For example: only the operator approves spending, and not from this link.
+      flash = e instanceof Error ? e.message : 'That could not be decided here.';
+    }
     return htmlReply(c, await renderMobileSwipePageHtml(ws, exp, sig, flash));
   }));
 

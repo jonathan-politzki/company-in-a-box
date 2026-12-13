@@ -45,7 +45,7 @@ export async function recordPayment(input: unknown) {
 /**
  * Everything a verified Stripe event can mean here, in one place: a payment through a published Payment Link
  * (run_payments) or a paid invoice (billing_invoices). An event is one or the other, never both: a Payment Link
- * session carries `payment_link`, an invoice session carries the invoice id Pivot put in its metadata.
+ * session carries `payment_link`, an invoice session carries the invoice id CompanyOS put in its metadata.
  */
 export async function ingestStripeEvent(input: unknown): Promise<void> {
   await recordPayment(input);

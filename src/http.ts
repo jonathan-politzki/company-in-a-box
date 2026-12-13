@@ -1,4 +1,4 @@
-// The one way Pivot calls an outside service: a timeout on every call, retries with backoff where
+// The one way CompanyOS calls an outside service: a timeout on every call, retries with backoff where
 // repeating is safe, and a circuit breaker per provider that every worker shares (in the database).
 
 import { now, one, run } from './db';

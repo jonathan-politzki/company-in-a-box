@@ -1,6 +1,6 @@
-# Deploying Pivot
+# Deploying CompanyOS
 
-How to run Pivot for real. `docs/ARCHITECTURE.md` says how it is built;
+How to run CompanyOS for real. `docs/ARCHITECTURE.md` says how it is built;
 `docs/RUNBOOK.md` says what to do when something goes wrong.
 
 Nothing in this document has been run against a cloud account. The image, the
@@ -264,11 +264,11 @@ On a managed Postgres, turn on its own point-in-time recovery as well.
 Restore (the full commands are at the top of `scripts/backup.sh`): stop the
 API, public edge and workers; restore into a new, empty database with
 `pg_restore --no-owner --no-acl --exit-on-error`; check it; swap it in; start.
-Pivot applies any migrations newer than the backup when it starts. Practise
+CompanyOS applies any migrations newer than the backup when it starts. Practise
 this once before you need it.
 
 The embedded database (no `DATABASE_URL`) is the directory `data/pg`. It can
-only be copied while Pivot is stopped; `scripts/backup.sh` checks and archives
+only be copied while CompanyOS is stopped; `scripts/backup.sh` checks and archives
 it. That is for a laptop, not a server.
 
 ## Playbooks in containers
@@ -289,14 +289,14 @@ Consequences to know:
   commit what you want to keep.
 - On a platform without shared volumes (Railway services, Cloud Run), an
   approved playbook change does not reach the workers at all. Until playbooks
-  are stored in the database, run Pivot there with playbook changes applied by
+  are stored in the database, run CompanyOS there with playbook changes applied by
   editing the repository and redeploying, and reject the approvals.
 
 ## Walkthrough: one VM with Docker and Caddy (Google Cloud)
 
 This follows the convention of the owner's other engine: its own VM, ports
 bound to the machine, Caddy in front with a certificate, SSH through IAP, one
-env file in the home directory. Pivot sends email and holds contacts, so give
+env file in the home directory. CompanyOS sends email and holds contacts, so give
 it its own VM and, better, its own project; do not put it in the product's.
 
 1. **A VM.** `e2-small` is enough to start (2 shared vCPU, 2 GB), Debian 12,
@@ -443,7 +443,7 @@ reaching the dashboard means a private-network client of your own or exposing
 the API (do not); and services share no disk, so approved playbook changes do
 not reach workers ("Playbooks in containers" above).
 
-**Vercel** runs Pivot without a worker (`node scripts/build-vercel.mjs && vercel deploy --prebuilt --prod`, src/vercel.ts): requests to `/internal/tick` drain the queue. The schedule is `PIVOT_TICK_SCHEDULE` at build time, every minute by default. The free plan allows one run a day (`PIVOT_TICK_SCHEDULE='0 9 * * *'`), so there the queue moves once a day and whenever the dashboard changes something; waits such as the signal window need a paid plan or a VM.
+**Vercel** runs CompanyOS without a worker (`node scripts/build-vercel.mjs && vercel deploy --prebuilt --prod`, src/vercel.ts): requests to `/internal/tick` drain the queue. The schedule is `PIVOT_TICK_SCHEDULE` at build time, every minute by default. The free plan allows one run a day (`PIVOT_TICK_SCHEDULE='0 9 * * *'`), so there the queue moves once a day and whenever the dashboard changes something; waits such as the signal window need a paid plan or a VM.
 
 **Cloud Run** fits the public edge and the API but not the worker, which
 polls and must not be scaled to zero or throttled between requests; it would

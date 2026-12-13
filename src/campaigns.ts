@@ -1,5 +1,5 @@
-// Pause every Instantly campaign Pivot switched on. Called by `pivot stop` right after the stop switch is set:
-// the switch keeps Pivot from starting anything new, and this stops what Instantly is already sending. The
+// Pause every Instantly campaign CompanyOS switched on. Called by `pivot stop` right after the stop switch is set:
+// the switch keeps CompanyOS from starting anything new, and this stops what Instantly is already sending. The
 // campaigns come from the effects ledger (every activation is a row there); each pause goes through request()
 // (in the Instantly client) and effect(). Pausing is safe to repeat.
 
@@ -20,7 +20,7 @@ interface Activated {
   activations: number;
 }
 
-/** Every campaign Pivot created and switched on, with the test it belongs to. */
+/** Every campaign CompanyOS created and switched on, with the test it belongs to. */
 export async function activatedCampaigns(): Promise<Activated[]> {
   const rows = await all<{ request_json: string | null; test_id: string | null }>(
     "SELECT request_json, test_id FROM effects WHERE kind = 'instantly.campaign.activate' AND status = 'done' ORDER BY created_at, id",
@@ -42,8 +42,8 @@ export async function activatedCampaigns(): Promise<Activated[]> {
 }
 
 /**
- * Pause, at Instantly, every campaign Pivot created and activated. The ledger key is the campaign, the day, and
- * how many times Pivot has switched it on: a second call the same day does not call Instantly again for a
+ * Pause, at Instantly, every campaign CompanyOS created and activated. The ledger key is the campaign, the day, and
+ * how many times CompanyOS has switched it on: a second call the same day does not call Instantly again for a
  * campaign already paused, but one switched on again since has a new key and is paused again. A failed pause is
  * always retried.
  */

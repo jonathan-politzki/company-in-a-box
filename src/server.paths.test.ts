@@ -1,4 +1,4 @@
-// The API for the ways into Pivot beyond "I have an idea": desk checks and
+// The API for the ways into CompanyOS beyond "I have an idea": desk checks and
 // their report, the synthetic panel, idea candidates, open-source projects
 // and the sender profile. Everything other modules provide is a fake here.
 import { after, beforeEach, describe, test } from 'node:test';
@@ -242,7 +242,7 @@ describe('the synthetic panel and the desk report', () => {
     const laterAt = new Date(Date.now() + 1000).toISOString();
     await insert('research_notes', { ...note, id: newId('n'), claim: 'Probably others.', source_url: null, source_title: null, confidence: 'guess', created_at: laterAt });
     deskReport = async () => {
-      throw new ApiError(501, 'This part of Pivot is not built yet (src/deskreport.ts is missing).');
+      throw new ApiError(501, 'This part of CompanyOS is not built yet (src/deskreport.ts is missing).');
     };
     const res = await call(`/api/tests/${t.slug}/desk`);
     assert.equal(res.status, 200);
@@ -463,7 +463,7 @@ describe('open-source projects', () => {
 });
 
 describe('the sender profile', () => {
-  const good = { name: ' Jo Park ', role: 'Founder', company: 'Pivot Labs', facts: ['Ran operations at a freight broker for six years.', '  ', 'Lives in Austin.'] };
+  const good = { name: ' Jo Park ', role: 'Founder', company: 'CompanyOS Labs', facts: ['Ran operations at a freight broker for six years.', '  ', 'Lives in Austin.'] };
   const put = (body: unknown) => call('/api/sender', { method: 'PUT', body });
 
   test('is empty until set and kept per workspace', async () => {
@@ -473,7 +473,7 @@ describe('the sender profile', () => {
     const saved = await put(good);
     assert.equal(saved.status, 200);
     const facts = ['Ran operations at a freight broker for six years.', 'Lives in Austin.'];
-    assert.deepEqual(saved.json.profile, { name: 'Jo Park', role: 'Founder', company: 'Pivot Labs', facts });
+    assert.deepEqual(saved.json.profile, { name: 'Jo Park', role: 'Founder', company: 'CompanyOS Labs', facts });
     assert.equal((await call('/api/sender')).json.profile.facts.length, 2);
     assert.equal((await call('/api/sender', { headers: await tokenFor('ws_acme', 'acme') }, REMOTE)).json.profile, null);
     // A company is optional: a founder may not have named one yet.

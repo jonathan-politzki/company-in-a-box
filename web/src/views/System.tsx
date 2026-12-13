@@ -1,5 +1,5 @@
 // The machinery: is work flowing, is any provider failing, did anything
-// happen that Pivot is not sure about, how much has gone out and been spent.
+// happen that CompanyOS is not sure about, how much has gone out and been spent.
 // And the one control that matters when something looks wrong: stop all sending.
 import { useState } from 'react';
 import { post, usePoll } from '../api';
@@ -39,7 +39,7 @@ function StopSwitch({ s, reload }: { s: SystemReport; reload: () => void }) {
           </div>
         )}
         {!s.operator ? (
-          <p className="muted">Only the operator of this Pivot can allow sending again.</p>
+          <p className="muted">Only the operator of this CompanyOS can allow sending again.</p>
         ) : confirming ? (
           <div className="stop-confirm">
             <p>
@@ -188,7 +188,7 @@ function Playbooks() {
   return (
     <>
       <p className="lede">
-        A playbook is the prompt Pivot follows for one stage, in every test. Pivot may propose a change; it takes effect only when you approve it, and every
+        A playbook is the prompt CompanyOS follows for one stage, in every test. CompanyOS may propose a change; it takes effect only when you approve it, and every
         earlier version is kept here so you can go back.
       </p>
       <ul className="playbooks">
@@ -227,7 +227,7 @@ function Breakers({ s, reload }: { s: SystemReport; reload: () => void }) {
             <b className="breaker-name">{b.provider}</b>
             {b.open ? (
               <span>
-                <span className="tag tag-r-failed">Calls paused</span> It failed three times in ten minutes. Pivot tries it again{' '}
+                <span className="tag tag-r-failed">Calls paused</span> It failed three times in ten minutes. CompanyOS tries it again{' '}
                 {b.openUntil ? until(b.openUntil) : 'soon'}.
               </span>
             ) : (
@@ -313,7 +313,7 @@ export function System({ status }: { status: Status | null }) {
         ) : (
           <>
             <p className="lede">
-              Pivot started each of these and does not know whether it went through (a timeout, or a worker that stopped mid-call). It will not repeat a send or
+              CompanyOS started each of these and does not know whether it went through (a timeout, or a worker that stopped mid-call). It will not repeat a send or
               a purchase on a guess, so each test waits until you have looked.
             </p>
             <EffectList effects={s.uncertain} onChange={reload} showTest />
@@ -358,7 +358,7 @@ export function System({ status }: { status: Status | null }) {
           )}
         </Block>
       ) : (
-        <Empty title="The queue and circuit breakers are shared">They belong to whoever operates this Pivot, so they are not shown for a workspace token.</Empty>
+        <Empty title="The queue and circuit breakers are shared">They belong to whoever operates this CompanyOS, so they are not shown for a workspace token.</Empty>
       )}
 
       {s.operator && <Block id="sys-p" title="Playbooks"><Playbooks /></Block>}

@@ -152,7 +152,7 @@ export const brainSchema = z.object({
     .array(
       z.object({
         title: z.string().min(1),
-        idea: z.string().min(1).describe('The idea as it would be dropped into Pivot, one or two sentences.'),
+        idea: z.string().min(1).describe('The idea as it would be dropped into CompanyOS, one or two sentences.'),
         why: z.string().min(1).describe('What across the portfolio suggests it, naming tests by ref.'),
         basis,
         tests: refs,
@@ -307,7 +307,7 @@ export async function thinkAcrossTests(opts: BrainOptions = {}): Promise<BrainRe
         const slugs = states.filter((s) => i.testIds.includes(s.test.id)).map((s) => s.test.slug);
         // Evidence kind 'brain': a model's reading across tests, never a person's words.
         const evidence = [
-          { kind: 'brain', text: `Suggested by Pivot's portfolio brain (a model reading across tests, not a person): ${i.detail}` },
+          { kind: 'brain', text: `Suggested by CompanyOS's portfolio brain (a model reading across tests, not a person): ${i.detail}` },
           { kind: 'brain', text: `${BASIS_LABEL[i.basis]} Tests it draws on: ${slugs.join(', ')}.` },
           ...(i.numbers ? [{ kind: 'brain', text: `Numbers: ${i.numbers}` }] : []),
         ] as unknown as CandidateEvidence[];

@@ -9,7 +9,7 @@
 //      machine, addressed to this machine. Also the owner.
 //   4. PIVOT_PUBLIC_VIEW=1 and no token sent: a visitor to a public showcase.
 //      They read everything the owner reads. They can change nothing: every
-//      write still needs a token. The people Pivot found are shown by first
+//      write still needs a token. The people CompanyOS found are shown by first
 //      name and initial, and email addresses are masked (src/server.ts).
 //
 // A token is shown once, when it is made. Only its sha256 is stored. Secrets

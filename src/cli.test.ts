@@ -327,7 +327,7 @@ describe('outside actions and the system', () => {
 
   test('resolve failed lets the action run again', async () => {
     const { key } = await stuck();
-    assert.match(await pivot('resolve', key, 'failed'), /did not happen\. Pivot will do it again/);
+    assert.match(await pivot('resolve', key, 'failed'), /did not happen\. CompanyOS will do it again/);
     assert.equal((await one<{ status: string }>('SELECT status FROM effects WHERE idempotency_key = ?', key))!.status, 'failed');
   });
 
@@ -530,7 +530,7 @@ describe('processes', () => {
       if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = savedKey;
     }
-    assert.equal(readFileSync(join(config.root, 'bin', 'pivot'), 'utf8').includes('spawnSync'), false, 'the launcher runs in-process so signals reach Pivot');
+    assert.equal(readFileSync(join(config.root, 'bin', 'pivot'), 'utf8').includes('spawnSync'), false, 'the launcher runs in-process so signals reach CompanyOS');
   });
 });
 
@@ -738,7 +738,7 @@ describe('the paths: desk checks, discovery, ideas from the market, open-source 
     await usage(['sender', 'set'], ['sender', 'set', '--role', 'Founder'], ['sender', 'set', '--name', 'Jo', '--role', 'Founder', '--fact'], ['sender', 'set', 'Jo', '--role', 'Founder']);
     assert.equal(await n("settings WHERE key LIKE 'sender_profile%'"), 0);
 
-    const out = await pivot('sender', 'set', '--name', 'Jo Park', '--role', 'Founder', '--company', 'Pivot Labs', '--fact', 'I ran dispatch at a regional freight broker for six years.', '--fact', 'I live in Austin, Texas.');
+    const out = await pivot('sender', 'set', '--name', 'Jo Park', '--role', 'Founder', '--company', 'CompanyOS Labs', '--fact', 'I ran dispatch at a regional freight broker for six years.', '--fact', 'I live in Austin, Texas.');
     has(out, /Saved\. Outreach is written as:/, /1\. I ran dispatch at a regional freight broker for six years\./, /2\. I live in Austin, Texas\./, /may be repeated to strangers as true/);
 
     // Flags left out keep their value; any --fact replaces all facts.

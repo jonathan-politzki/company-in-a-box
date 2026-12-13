@@ -1,6 +1,6 @@
-# Contributing to Pivot & CompanyOS
+# Contributing to CompanyOS & CompanyOS
 
-Contributions are welcome—both to the core **CompanyOS / Pivot** framework and to open-source **Mini-Company templates** (`examples/<slug>/company.yaml`).
+Contributions are welcome—both to the core **CompanyOS / CompanyOS** framework and to open-source **Mini-Company templates** (`examples/<slug>/company.yaml`).
 
 ## Two Ways to Contribute
 

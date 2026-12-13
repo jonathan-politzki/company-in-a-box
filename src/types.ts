@@ -40,11 +40,11 @@ export interface Test {
   panel_score: number | null;
   panel_summary: string | null;
   slug: string;
-  /** The idea in a few sentences. When `intake_json` is set, Pivot restated it from `dropped`. */
+  /** The idea in a few sentences. When `intake_json` is set, CompanyOS restated it from `dropped`. */
   idea: string;
   /** What the person dropped in, exactly as given, when it was more than a short idea (a long note, links). */
   dropped: string | null;
-  /** JSON of Intake: what Pivot understood from `dropped`. Null until it has been read. */
+  /** JSON of Intake: what CompanyOS understood from `dropped`. Null until it has been read. */
   intake_json: string | null;
   status: TestStatus;
   stage: Stage;
@@ -75,11 +75,11 @@ export interface IntakeLink {
   read: boolean;
   /** What the page is, from its own text. Null when it was not read. */
   what_it_is: string | null;
-  /** Why the person seems to have pointed at it. Pivot's reading, not theirs. */
+  /** Why the person seems to have pointed at it. CompanyOS's reading, not theirs. */
   why_it_matters: string | null;
 }
 
-/** What Pivot understood from what a person dropped in (tests.intake_json). */
+/** What CompanyOS understood from what a person dropped in (tests.intake_json). */
 export interface Intake {
   /** Things the person asserted that nothing has checked yet. Research treats them as claims to test. */
   assumptions: string[];
@@ -390,7 +390,7 @@ export interface Repo {
 
 export type IdentityStatus = 'warming' | 'ready' | 'paused' | 'retired';
 
-/** A mailbox Pivot may send from (migrations/006). Pulled from the provider; Pivot never creates one. */
+/** A mailbox CompanyOS may send from (migrations/006). Pulled from the provider; CompanyOS never creates one. */
 export interface SendingIdentity {
   id: string;
   workspace_id: string;
@@ -401,7 +401,7 @@ export interface SendingIdentity {
   daily_limit: number | null;
   warmup_score: number | null;
   provider_status: string | null;
-  /** Set when Pivot paused it (the governor, or a person). A sync never clears it. */
+  /** Set when CompanyOS paused it (the governor, or a person). A sync never clears it. */
   pause_reason: string | null;
   last_synced_at: string | null;
   created_at: string;

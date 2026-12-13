@@ -168,7 +168,7 @@ test('a draft that breaks the rules is sent back once with the problems, then re
   assert.equal((await runOn(t, { generateJson: gen.fn })).next, 'awaiting_approval');
   assert.equal(gen.calls.length, 2);
   const problems: string[] = gen.calls[1].input.problems_with_your_last_attempt;
-  assert.ok(problems.some((p) => /not a Pivot link/.test(p)));
+  assert.ok(problems.some((p) => /not a CompanyOS link/.test(p)));
   assert.ok(problems.some((p) => /HTML/.test(p)));
 
   const { t: t2 } = await seeded(2, 2);

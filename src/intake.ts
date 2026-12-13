@@ -178,7 +178,7 @@ export function makeIntake(overrides: Pick<IntakeDeps, 'generateJson'> & Partial
       const why = flat(out.problem) || 'nothing in it says what would be offered, or to whom.';
       return {
         summary: `Could not find an idea in what was dropped: ${why}`,
-        pause: `Pivot could not find an idea in what was dropped: ${why} Conclude this test and drop it in again with one sentence that says what would be sold.`,
+        pause: `CompanyOS could not find an idea in what was dropped: ${why} Conclude this test and drop it in again with one sentence that says what would be sold.`,
       };
     }
 

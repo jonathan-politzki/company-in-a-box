@@ -72,7 +72,7 @@ test('a graduated company gets foundation.md: its projects, their licences in pl
   assert.match(doc, /\*\*Licence:\*\* none \(none\)/);
   assert.match(doc, /Do not fork or build on this project: it has no licence\./);
   assert.ok(!doc.includes('gh repo fork acme/no-licence'), 'no fork command for an unlicensed project');
-  assert.match(doc, /Pivot only read them; it did not fork, clone or change anything/);
+  assert.match(doc, /CompanyOS only read them; it did not fork, clone or change anything/);
 
   assert.match(readFileSync(join(out, 'README.md'), 'utf8'), /- `foundation\.md`: the open-source projects/);
   assert.equal(JSON.parse(readFileSync(join(out, 'company.json'), 'utf8')).repos.length, 3);

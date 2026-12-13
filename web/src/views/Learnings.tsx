@@ -8,7 +8,7 @@ const TOPIC: Record<string, string> = {
   sourcing: 'Finding people',
   messaging: 'Messaging',
   page: 'Landing pages',
-  process: 'How Pivot works',
+  process: 'How CompanyOS works',
   market: 'Markets',
 };
 
@@ -35,12 +35,12 @@ export function Learnings() {
         )}
       </div>
       <p className="lede">
-        What Pivot has written down after reading the results, with the numbers or quotes behind each one. It reads the shared ones before running the next
+        What CompanyOS has written down after reading the results, with the numbers or quotes behind each one. It reads the shared ones before running the next
         test.
       </p>
 
       {!data && error && <Problem error={error} />}
-      {data && data.learnings.length === 0 && <Empty title="Nothing learned yet">Pivot writes learnings when a test finishes a cycle of outreach.</Empty>}
+      {data && data.learnings.length === 0 && <Empty title="Nothing learned yet">CompanyOS writes learnings when a test finishes a cycle of outreach.</Empty>}
 
       {groups
         .filter(([, , items]) => items.length > 0)

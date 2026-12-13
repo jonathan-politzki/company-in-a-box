@@ -1,4 +1,4 @@
-# Pivot runbook
+# CompanyOS runbook
 
 For whoever is on call. Each entry: what you see, how to confirm it, what to
 do. `docs/DEPLOY.md` says how it is deployed; `docs/ARCHITECTURE.md` says why
@@ -57,12 +57,12 @@ ticket or a chat; use the test's slug and the message or prospect id.
 known whether "instantly.leads.add" happened (...). Check the provider, then
 resolve effect ...*. `pivot_effects_uncertain` in `/metrics` is above 0.
 
-**What it means.** Pivot asked a provider to do something that cannot be
+**What it means.** CompanyOS asked a provider to do something that cannot be
 safely repeated (create a campaign, add leads, switch a campaign on, spend
 credits), and the answer never arrived: a timeout, a dropped connection, or
 the worker died mid-call. The request may or may not have gone through.
 
-**Why Pivot will not guess.** If it assumes "it failed" and tries again, and
+**Why CompanyOS will not guess.** If it assumes "it failed" and tries again, and
 it had in fact gone through, real people get the same email twice or credits
 are spent twice. If it assumes "it worked" and it had not, the test reports
 email as sent that nobody received, and its verdict is wrong. Either guess
@@ -96,7 +96,7 @@ pq -c "SELECT kind, provider, test_id, created_at, error, request_json FROM effe
 # It did happen. Give what it produced if a later step needs it (an id, usually):
 pivot resolve '<key>' done --response '{"id":"<campaign id from Instantly>"}'
 
-# It did not happen. Pivot will do it again when the test runs:
+# It did not happen. CompanyOS will do it again when the test runs:
 pivot resolve '<key>' failed
 ```
 
@@ -203,7 +203,7 @@ pq -c "SELECT kind, status, error FROM effects WHERE test_id = '<test id>' AND k
 
 Check in Instantly that the test's campaigns show as paused. If a pause
 failed (the effect is `failed`), pause the campaign there by hand. The test's
-mailbox is paused in Pivot too (`pivot senders` shows "paused by Pivot"), and
+mailbox is paused in CompanyOS too (`pivot senders` shows "paused by CompanyOS"), and
 no other test is given its domain until you decide (section 11).
 
 **Do.** This is a judgement, and the default is to stop.
@@ -334,7 +334,7 @@ no restart.
 - The text of an earlier approved change is in its approval:
   `pq -At -c "SELECT payload_json::json->>'newContent' FROM approvals WHERE id = '<approval id>'" > /tmp/outreach.md`
 
-Pivot does not keep the text a change replaced. If the bad change was the
+CompanyOS does not keep the text a change replaced. If the bad change was the
 first change to that playbook and the file was never committed, the image's
 copy is the only earlier version.
 
@@ -396,7 +396,7 @@ Two different requests. Do the first at once for either.
 
 ### Never contact them again (suppression)
 
-A reply saying so, an unsubscribe and a bounce are suppressed by Pivot
+A reply saying so, an unsubscribe and a bounce are suppressed by CompanyOS
 itself. For a request that arrives another way (a phone call, a letter, your
 own inbox):
 
@@ -423,7 +423,7 @@ way.
 
 ### Delete their data
 
-Keep the suppression row: it is the only thing that stops Pivot finding and
+Keep the suppression row: it is the only thing that stops CompanyOS finding and
 writing to the same person again, and it holds nothing but the address and a
 reason. Tell the person that is what is kept. Then remove the rest, in one
 transaction. This keeps the counts a test was judged on and removes who the
@@ -448,7 +448,7 @@ SQL
 
 Then, outside the database:
 
-- Instantly: delete the lead. Apollo: nothing is stored there by Pivot.
+- Instantly: delete the lead. Apollo: nothing is stored there by CompanyOS.
 - Graduated workspaces: `grep -ril 'person@example.com' companies/` and
   remove them from the `private/` folders found.
 - Backups still contain the data until they expire
@@ -493,10 +493,10 @@ Nothing is lost and nothing is deleted. `pivot system` and
    `dc stop -t 5 worker`. Its job will surface as an uncertain effect or a
    retry when workers start again, and it will hit the stop switch then.
 
-2. **Campaigns already switched on in Instantly keep sending.** Pivot hands
+2. **Campaigns already switched on in Instantly keep sending.** CompanyOS hands
    email to Instantly as a campaign; Instantly sends it over the following
    hours on its own schedule. The stop switch does not reach into Instantly.
-   Pause every campaign Pivot has started. There is no `pivot` command for
+   Pause every campaign CompanyOS has started. There is no `pivot` command for
    this yet, so, with `INSTANTLY_API_KEY` in your shell:
 
    ```
@@ -544,7 +544,7 @@ tests you resume.
 | One test | `pivot pause <test> "<reason>"`, and pause its campaigns in Instantly |
 | One batch before it is sent | `pivot reject <approval id> --note "..."` |
 | All real email, permanently, at the next restart | `PIVOT_SEND_MODE=dry_run` in the env file, `dc up -d` |
-| Everything Pivot does | `dc stop worker` (the API and pages stay up; nothing runs) |
+| Everything CompanyOS does | `dc stop worker` (the API and pages stay up; nothing runs) |
 
 ---
 
@@ -558,11 +558,11 @@ when it is unset with live sending on.
 
 **Add a mailbox.** Buy a domain for sending only (never your company's). In
 Instantly: Email accounts, add the mailbox, set up SPF, DKIM and DMARC for the
-domain, and turn warm-up on. Pivot does not create or change anything in
+domain, and turn warm-up on. CompanyOS does not create or change anything in
 Instantly.
 
 **Warm it.** Leave warm-up running, typically two to four weeks, until its
-warm-up score is at least 80. Until then Pivot lists it as `warming` and never
+warm-up score is at least 80. Until then CompanyOS lists it as `warming` and never
 gives it to a test.
 
 **Sync and assign.**
@@ -588,7 +588,7 @@ domain rests 14 days before another test may have it (`pivot senders` shows
 **A domain is burned** (the governor tripped, bounces or spam complaints across
 the domain, Instantly flags the mailbox):
 
-1. `pivot senders` shows the mailbox paused by Pivot; its domain is already
+1. `pivot senders` shows the mailbox paused by CompanyOS; its domain is already
    withheld from every test.
 2. Look at the domain's health in Instantly (and any postmaster tools).
 3. Burned: retire every mailbox on it, `pivot senders retire <email> --reason

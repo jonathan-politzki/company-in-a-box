@@ -1,4 +1,4 @@
-// The open-source projects Pivot knows about: the repos table, a daily star snapshot of each, and the link
+// The open-source projects CompanyOS knows about: the repos table, a daily star snapshot of each, and the link
 // between a project and a test. Database work only, except addRepo, which reads GitHub first.
 
 import { all, insertIfAbsent, newId, now, one, run, tx } from '../db';
@@ -26,7 +26,7 @@ export function starsPerDay(snapshots: { day: string; stars: number }[], stars: 
 
 /**
  * Store a project as GitHub describes it, write today's snapshot and work out its growth. Safe to repeat: one row
- * per project (full name, lower case), one snapshot per day. What Pivot judged (status, gap score) is kept.
+ * per project (full name, lower case), one snapshot per day. What CompanyOS judged (status, gap score) is kept.
  */
 export async function upsertRepo(gh: GithubRepo, opts: { readmeExcerpt?: string | null; at?: string; discoveredVia?: string } = {}): Promise<Repo> {
   const fullName = parseFullName(gh.fullName).toLowerCase();

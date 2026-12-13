@@ -223,7 +223,7 @@ export function whatToCheck(e: Pick<EffectRow, 'kind' | 'provider'>): string {
       : e.provider === 'apollo'
         ? 'Open Apollo and look at the credit usage and recent activity for this account.'
         : `Open your ${e.provider} account and look at its recent activity.`;
-  return `${where} You are checking whether "${what}" went through. If it did, choose "It happened"; a later step may need what it produced (an id, for example), which you can paste as JSON. If it did not, choose "It did not happen" and Pivot will do it again. Then resume the test.`;
+  return `${where} You are checking whether "${what}" went through. If it did, choose "It happened"; a later step may need what it produced (an id, for example), which you can paste as JSON. If it did not, choose "It did not happen" and CompanyOS will do it again. Then resume the test.`;
 }
 
 type EffectWithTest = EffectRow & { test_slug: string | null; test_idea: string | null };
@@ -275,7 +275,7 @@ export function cleanHostname(raw: unknown): { hostname: string } | { problem: s
   } catch {
     /* no base url to protect */
   }
-  if (own && h === own) return { problem: "That is Pivot's own public address." };
+  if (own && h === own) return { problem: "That is CompanyOS's own public address." };
   return { hostname: h };
 }
 
@@ -634,7 +634,7 @@ export async function systemReport(who: Principal = LOCAL) {
     },
     effects,
     uncertain: uncertain.map(effectView),
-    /** Shared by every workspace; null unless you operate this Pivot. */
+    /** Shared by every workspace; null unless you operate this CompanyOS. */
     queue,
     deadJobs:
       dead?.map((j) => ({
@@ -737,7 +737,7 @@ export interface CampaignPause {
 
 /** Replaceable in tests. */
 export const deps = {
-  /** Pauses, at the sending provider, every campaign Pivot switched on (src/campaigns.ts). */
+  /** Pauses, at the sending provider, every campaign CompanyOS switched on (src/campaigns.ts). */
   pauseActiveCampaigns: (): Promise<CampaignPause> => pauseActiveCampaigns(),
   /** The structured desk check for one test (src/deskreport.ts). Read defensively: see deskReportView. */
   deskReport: (testId: string): Promise<unknown> => deskReport(testId),
@@ -803,7 +803,7 @@ export async function retireMailbox(workspaceId: string, rawEmail: unknown, reas
   return { email: r.identity.email, status: r.identity.status, releasedFrom: r.released?.test_id ?? null };
 }
 
-/** Lift Pivot's own pause on a mailbox (after the governor), once a person has looked. */
+/** Lift CompanyOS's own pause on a mailbox (after the governor), once a person has looked. */
 export async function resumeMailbox(workspaceId: string, rawEmail: unknown) {
   const i = await needIdentity(workspaceId, rawEmail);
   if (i.status === 'retired') throw new ApiError(409, `${i.email} is retired and stays retired.`);
@@ -867,7 +867,7 @@ export interface Forgotten {
 
 /**
  * Forget a person: one transaction that puts the address on the never-contact list and removes what
- * Pivot holds about them in this workspace. The address stays on that list: that is how "never again" is kept.
+ * CompanyOS holds about them in this workspace. The address stays on that list: that is how "never again" is kept.
  */
 export async function forgetPerson(workspaceId: string, rawEmail: unknown): Promise<Forgotten> {
   const email = cleanAddress(rawEmail);
@@ -955,11 +955,11 @@ export async function rollBack(name: string, to?: string) {
 
 const repoRow = (id: string) => one<Repo>('SELECT * FROM repos WHERE id = ?', id);
 
-/** What each licence class lets Pivot do. Said the same way in the dashboard, the CLI and docs/PATHS.md. */
+/** What each licence class lets CompanyOS do. Said the same way in the dashboard, the CLI and docs/PATHS.md. */
 export const LICENSE_MEANING: Record<LicenseClass, string> = {
   permissive: 'Permissive licence: it may be sold as a product or a service. Keep the licence and copyright notices.',
   restricted: 'Copyleft or source-available licence: selling it may be limited or carry obligations. A person reads the licence before a test starts.',
-  none: 'No licence: nobody has the right to use, change or sell this code. Pivot will not start a test on it.',
+  none: 'No licence: nobody has the right to use, change or sell this code. CompanyOS will not start a test on it.',
 };
 
 export function repoView(r: Repo) {
@@ -1396,7 +1396,7 @@ export async function needRepo(ref: string | undefined): Promise<Repo> {
 
 function checkLicense(repo: Repo, reviewed: boolean): void {
   if (repo.license_class === 'none') {
-    throw new ApiError(409, `${repo.full_name} has no licence, so nobody has the right to use or sell it. Pivot will not start a test on it.`);
+    throw new ApiError(409, `${repo.full_name} has no licence, so nobody has the right to use or sell it. CompanyOS will not start a test on it.`);
   }
   if (repo.license_class === 'restricted' && !reviewed) {
     const licence = repo.license_spdx ?? 'a restricted licence';
@@ -1671,7 +1671,7 @@ const startOpts = (body: Body): StartOpts => ({
 const flag = (v: string | undefined) => v === '1' || v === 'true' || v === 'yes';
 
 function needOperator(who: Principal, what: string): void {
-  if (!who.operator) throw new ApiError(403, `${what} is shared by every workspace. Only the operator of this Pivot can do that.`);
+  if (!who.operator) throw new ApiError(403, `${what} is shared by every workspace. Only the operator of this CompanyOS can do that.`);
 }
 
 /** Clean a list of ideas for a bulk create, or say which line is wrong. */
@@ -1728,7 +1728,7 @@ const shortName = (name: string | null): string | null => {
 };
 
 /**
- * A test as a visitor to the public showcase sees it: everything, with the people Pivot found shown by
+ * A test as a visitor to the public showcase sees it: everything, with the people CompanyOS found shown by
  * first name and initial and without their profile address. Their email addresses are masked for every
  * answer a visitor gets (the middleware in createApi), so a public link is never a list of people to write to.
  */
@@ -2356,7 +2356,7 @@ export function createApp(opts: { mode?: 'api' | 'serve' } = {}): Hono {
   app.get('/metrics', async (c) => {
     const result = await authenticate(c);
     if ('refusal' in result) return c.json({ error: result.refusal.error }, result.refusal.status);
-    if (!result.principal.operator) return c.json({ error: 'Metrics cover every workspace. Only the operator of this Pivot can read them.' }, 403);
+    if (!result.principal.operator) return c.json({ error: 'Metrics cover every workspace. Only the operator of this CompanyOS can read them.' }, 403);
     c.header('Cache-Control', 'no-store');
     return c.text(await metricsText(), 200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
   });
@@ -2412,7 +2412,7 @@ export function startServer(opts: { app?: Hono; port?: number; host?: string } =
       ok({ url: `http://${host.includes(':') ? `[${host}]` : host}:${info.port}`, host, port: info.port, close });
     });
     server.once('error', (e: NodeJS.ErrnoException) =>
-      no(e.code === 'EADDRINUSE' ? new Error(`Port ${port} is already in use. Is another Pivot running? Set PORT (or PUBLIC_PORT) to use another.`) : e),
+      no(e.code === 'EADDRINUSE' ? new Error(`Port ${port} is already in use. Is another CompanyOS running? Set PORT (or PUBLIC_PORT) to use another.`) : e),
     );
   });
 }

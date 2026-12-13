@@ -141,7 +141,7 @@ export async function settleInvoice(payload: unknown): Promise<{ settled: boolea
     log.warn('billing.settle_refused', { invoiceId: inv.id, why });
     return { settled: false, invoiceId: inv.id as string };
   };
-  // The session Pivot created for this invoice, when it created one, is the only session that can settle it.
+  // The session CompanyOS created for this invoice, when it created one, is the only session that can settle it.
   if (inv.stripe_session_id && sessionId !== inv.stripe_session_id) return refuse('the event is for a different checkout session than the one created for this invoice');
   if (Number(obj.amount_total) !== Number(inv.amount_cents)) return refuse('the amount paid is not the invoice amount');
   if (String(obj.currency ?? '').toLowerCase() !== String(inv.currency).toLowerCase()) return refuse('the currency paid is not the invoice currency');

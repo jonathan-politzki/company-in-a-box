@@ -1,5 +1,5 @@
-// GitHub: read-only access to public repositories (https://api.github.com). Pivot only ever reads here: nothing forks,
-// clones, stars, comments or writes, and nothing should be added that does. Token: GITHUB_TOKEN when set (Pivot never
+// GitHub: read-only access to public repositories (https://api.github.com). CompanyOS only ever reads here: nothing forks,
+// clones, stars, comments or writes, and nothing should be added that does. Token: GITHUB_TOKEN when set (CompanyOS never
 // reads the gh CLI's own token); without one, GitHub's unauthenticated limits apply. A rate-limited call is never retried:
 // the client asks /rate_limit (free) when the limit resets and throws GithubRateLimitError, so the caller stops cleanly.
 

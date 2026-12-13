@@ -1,7 +1,56 @@
-# Pivot: systems design
+# CompanyOS: systems design
 
 Read VISION.md for why. This document is how. The four ways a test can start
 are described for a person in [PATHS.md](PATHS.md).
+
+## One company, many ideas
+
+CompanyOS is one thing: a company that is already running, which you point at an
+idea. Everything else in this document is a part of that company.
+
+- **A company is a test.** One row in `tests` is one company working on one
+  idea. What makes it a company and not only an experiment is what hangs off
+  that row: a blueprint and an org chart of agents (`company_blueprints`,
+  `company_agents`), a booking page, invoices, a prototype. A test with none of
+  those is the same machine with less attached.
+- **The engine is the company's nervous system.** The job queue, the effects
+  ledger, the approval gate, the send guards and the budget are the same for
+  every company. Nothing a company does to the outside world goes around them.
+- **Evidence comes cheapest first.** A synthetic panel (`src/stages/panel.ts`),
+  then real interviews (`src/studies.ts`), then the full market test (the
+  stages from `page` to `learn`) are steps of one test, not separate products.
+  Synthetic answers are never counted as evidence; what real people did is
+  compared against them (`src/calibration.ts`).
+- **The company layer is `src/os/`.** It adds what a company has beyond a test:
+  the studio canvas, agents, briefs, the prototype builder, the booking page,
+  invoices, the review deck, export and fork. It uses the engine's parts and
+  does not have its own: one Stripe webhook and one verifier
+  (`src/payments.ts`), one place to read revenue (the `payments_received`
+  view), one `/book` and `/pay` address (`src/public.ts`), one approval rule
+  (`decide()` in `src/gate.ts`), one budget (`tests.spent_usd`, charged
+  through `src/os/cost.ts` outside a stage).
+
+**Names.** The product is CompanyOS. `pivot` is the name of its engine's
+command line, and `PIVOT_` is the prefix of its settings; both are kept so
+nothing deployed breaks. `companyos` (the Python package) installs and starts
+it and passes anything else through to `pivot`.
+
+### Seams that are still open
+
+Three generations of code met here: the market-test engine, timed "company
+runs" (`company_runs`, `src/companies.ts`), and the company layer. These
+overlaps are known and not yet merged. Do not add a third copy of any of them.
+
+| Concept | Where it exists twice | Which one to build on |
+|---|---|---|
+| Agent drafts reaching people | An agent's approved draft (`swipe_items`) is recorded and not sent; only the `outreach` and `send` stages send | The stages. A draft should enter the next outreach batch, never a second sender |
+| Finding ideas in a population | `src/explorations.ts` and `src/os/population.ts` | Undecided |
+| Splitting a note into companies | explorations kind `note` and `decomposeBrainDump` in `src/os/architect.ts` | Undecided |
+| Export and fork | `src/graduate.ts`, the v1 plan (`src/company-plan.ts`, `pivot fork`), the genome (`src/os/genome.ts`, `pivot company fork`) | The genome |
+| The daily digest | `src/company-alerts.ts` (Slack) and `buildExecutiveDigest` in `src/os/swipe-and-digest.ts` (on demand) | Undecided |
+| What was learned | `learnings` (`src/memory.ts`) and `company_memories` | Undecided |
+| People | `prospects` and `company_crm_contacts` | `prospects` for anyone who is written to |
+| Booking with Google | `src/native-calendar.ts` (refresh token) and `src/os/booking-engine.ts` (access token) | One address already; the engines are not merged |
 
 ## What the system has to do
 
@@ -79,7 +128,7 @@ left between stages.
 
 ## Paths: one machine, four ways in (src/engine.ts, docs/PATHS.md)
 
-Pivot automates the go-to-market motion for any product, so any idea, any
+CompanyOS automates the go-to-market motion for any product, so any idea, any
 problem heard from the market and any open-source project can be run as its
 own small company. Each is a test; `tests.kind` says how it started:
 
@@ -152,9 +201,9 @@ the outcome is **unknown** (timeout, or the worker died mid-call):
 - an action that is safe to repeat (a search, a read) is repeated;
 - an action that is not (creating a campaign, adding leads, sending, spending
   credits) is marked **uncertain**, the test stops, and a person checks the
-  provider and resolves it. Pivot never guesses about a send.
+  provider and resolves it. CompanyOS never guesses about a send.
 
-The ledger is also the audit log of everything Pivot did and the record of
+The ledger is also the audit log of everything CompanyOS did and the record of
 what it spent, per provider and per test.
 
 ## Authority (src/gate.ts)
@@ -185,15 +234,15 @@ One mailbox per test, one test per domain, so the bounces and complaints one
 idea earns land on its own domain and never on another idea's or on the
 owner's own email.
 
-- **Mailboxes come from Instantly.** Pivot never creates one. A person adds a
+- **Mailboxes come from Instantly.** CompanyOS never creates one. A person adds a
   mailbox there and warms it; `pivot senders sync` (one read-only call) records
   it in `sending_identities`. It is `ready` only when Instantly says it is
   active and its warm-up score is at least `READY_WARMUP_SCORE` (80);
   otherwise `warming` or `paused`. A sync never overrides `retired` or a pause
-  Pivot made itself (`pause_reason`).
+  CompanyOS made itself (`pause_reason`).
 - **Assignment.** `assignSender` gives a test the best ready mailbox whose
   domain is free: no other test holds it, it is not cooling down, it is not
-  protected, and Pivot has paused no mailbox on it. A domain no test ever sent
+  protected, and CompanyOS has paused no mailbox on it. A domain no test ever sent
   from is preferred. The outreach stage assigns one when sending is live and
   the send stage does so if the test still has none; a person can assign,
   release or choose one (`pivot senders assign <test> --email ..`).
@@ -219,7 +268,7 @@ owner's own email.
 - **Caps.** Each mailbox has its own daily limit (`daily_limit`, from
   Instantly), reserved under the same lock as the global cap. A slot under the
   cap carries the identity it went from.
-- **Governor.** A trip pauses the test's mailbox in Pivot; its whole domain is
+- **Governor.** A trip pauses the test's mailbox in CompanyOS; its whole domain is
   then withheld from every test until a person resumes or retires it.
 
 ## The portfolio (src/portfolio.ts)
@@ -294,7 +343,7 @@ not an outage, and does not count.
 - **Evals.** `npm run eval -- <stage>` runs a playbook over fixed cases with
   the real model and checks the outputs in code, so a playbook change can be
   judged before it ships.
-- **Change control.** Pivot proposes playbook changes as approvals; a person
+- **Change control.** CompanyOS proposes playbook changes as approvals; a person
   accepts them. Nothing rewrites its own instructions unreviewed.
 
 ## Operating it
@@ -325,12 +374,15 @@ money and are public, so they are approved steps.
 
 Stated plainly so nobody assumes otherwise:
 
-- Sign-in and per-user accounts (there is one workspace and an API token).
+- Sending what an agent drafts. An agent's approved draft is recorded and goes
+  no further; the only email that leaves is a batch from the `outreach` and
+  `send` stages. Agents also run only when asked: nothing schedules them.
+- Different software per idea. The prototype builder fills one template (a
+  three-input calculator); it does not generate a working product.
+- Correcting the synthetic panel. Real results measure how far off the panel
+  was (`src/calibration.ts`); the correction is not yet applied to its score.
 - Per-workspace provider credentials (keys come from the environment).
-- Earned automatic approval (every batch is held for a person).
 - Buying domains and creating mailboxes (a person adds each in Instantly;
-  Pivot assigns one per test from what is there).
-- Domain purchase and site deploy from inside Pivot.
-- Demo videos and working product demos.
-- Ads as a second channel, and interviews with recruited (real) respondents.
+  CompanyOS assigns one per test from what is there).
+- Demo videos, and ads as a second channel.
 - Starting tests from idea candidates by policy (a person starts each one).

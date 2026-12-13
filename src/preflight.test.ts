@@ -218,7 +218,7 @@ test('every problem is listed at once, each naming its variable', async () => {
     for (const name of ['PIVOT_DAILY_SEND_CAP', 'ANTHROPIC_API_KEY', 'INSTANTLY_API_KEY', 'INSTANTLY_SENDING_ACCOUNT', 'OUTBOUND_POSTAL_ADDRESS', 'SENDER_NAME', 'PUBLIC_BASE_URL', 'DATABASE_URL', 'PIVOT_WEBHOOK_SECRET']) {
       assert.ok(names(e.problems, name) >= 1, name);
     }
-    assert.match(e.message, /^Pivot \(worker\) cannot start\. Fix these 9:/);
+    assert.match(e.message, /^CompanyOS \(worker\) cannot start\. Fix these 9:/);
     return true;
   });
 });

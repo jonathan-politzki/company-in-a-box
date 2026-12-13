@@ -1,6 +1,6 @@
 # An open-source company
 
-A founder should be able to paste a voice note on Monday and know by Sunday which offer got a buyer to put time on the calendar. A contributor should be able to fork the experiment, change one assumption and run it with their own accounts. Pivot is the shared software. Each company has its own plan, budget, deadline, evidence and operator.
+A founder should be able to paste a voice note on Monday and know by Sunday which offer got a buyer to put time on the calendar. A contributor should be able to fork the experiment, change one assumption and run it with their own accounts. CompanyOS is the shared software. Each company has its own plan, budget, deadline, evidence and operator.
 
 ## Build order
 

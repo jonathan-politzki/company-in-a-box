@@ -74,7 +74,7 @@ test('search sends the key and version in headers, a bounded page, and maps peop
   assert.ok(!body.fields.some((f: string) => /email|phone/.test(f) && f !== 'contact.has_business_email' && f !== `${CUR}.business_email_verified`));
 
   assert.deepEqual([res.total, res.more], [342, true]);
-  assert.equal(res.people.length, 2, 'a record with no id is not a person Pivot can keep');
+  assert.equal(res.people.length, 2, 'a record with no id is not a person CompanyOS can keep');
   assert.deepEqual(
     { ...res.people[0], raw: null },
     { id: '1', name: 'Pat Lee1', firstName: 'Pat', title: 'Global Head of Support', company: 'Acme 1', domain: 'acme1.test', linkedinUrl: 'https://www.linkedin.com/in/pat-1', country: 'United States', raw: null },
@@ -184,7 +184,7 @@ test('only an address Crustdata marks deliverable is used; nothing is guessed', 
   fakeFetch(() => ({ body: enrichAnswer([{ email: 'pat@acme.test', status: 'catch_all' }]) }));
   const res = await makeCrustdata({ apiKey: 'k' }).revealEmail({ id: '77', domain: 'acme.test' });
   assert.equal(res.email, null);
-  assert.equal(res.creditsUsed, 1.5, 'Crustdata bills a verified address it returns even when Pivot will not use it');
+  assert.equal(res.creditsUsed, 1.5, 'Crustdata bills a verified address it returns even when CompanyOS will not use it');
   fakeFetch(() => ({ body: [{ matched_on: '77', match_type: 'crustdata_person_id', match_status: 'not_found', matches: [] }] }));
   assert.deepEqual(await makeCrustdata({ apiKey: 'k' }).revealEmail({ id: '77', domain: 'acme.test' }), { email: null, status: 'no business email found', creditsUsed: 0 });
 });

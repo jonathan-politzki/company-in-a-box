@@ -229,7 +229,7 @@ test('every guard is run again at send time: a message that fails is marked fail
   assert.match(after[0].error ?? '', /suppression list/);
   assert.equal((await prospectRow(optedOut.id)).status, 'suppressed');
   assert.equal(after[1].status, 'failed');
-  assert.match(after[1].error ?? '', /not a Pivot link/);
+  assert.match(after[1].error ?? '', /not a CompanyOS link/);
   assert.deepEqual(after.slice(2).map((m) => m.status), ['sent', 'sent']);
   const leads = leadsAdded(instantly);
   assert.equal(leads.length, 2);
@@ -390,7 +390,7 @@ test('a worker that died inside a call: the action is uncertain; once resolved, 
   const campaignsBefore = instantly.campaigns.size;
   assert.ok([...instantly.campaigns.values()].reduce((n, c) => n + c.leads.size, 0) > 0);
 
-  // The person does not know either way and lets Pivot look: "failed" means "run the action again".
+  // The person does not know either way and lets CompanyOS look: "failed" means "run the action again".
   for (const kind of [/instantly\.campaign\.create/, /instantly\.leads\.add/]) {
     await assert.rejects(stage(await sendCtx(t)), (e: Error) => e instanceof UncertainEffectError && kind.test(e.message));
     await resolveEffect(await uncertainKey(t), 'failed');
@@ -424,7 +424,7 @@ test('dying between adding the leads and writing that down: the ledger says who 
   assert.equal(await sendSlotsUsedToday(), slots, 'all four held a slot from the first attempt; none was counted again');
 });
 
-test('a campaign holding someone Pivot has no cleared email for is never switched on', async () => {
+test('a campaign holding someone CompanyOS has no cleared email for is never switched on', async () => {
   const { t } = await draftBatch(2);
   const instantly = fakeInstantly();
   const stage = live(instantly);
@@ -434,7 +434,7 @@ test('a campaign holding someone Pivot has no cleared email for is never switche
   first.leads.set('stranger@not-ours.test', { id: 'lead_x', state: 'active', lead: { email: 'stranger@not-ours.test' } });
   const res = await stage(await sendCtx(t));
   assert.equal(res.next, 'send');
-  assert.match(res.pause ?? '', /holds 1 address that Pivot has no approved, cleared email for/);
+  assert.match(res.pause ?? '', /holds 1 address that CompanyOS has no approved, cleared email for/);
   assert.deepEqual([first.status, first.activations], [0, 0], 'still off');
   // Removed by a person, the send finishes.
   first.leads.delete('stranger@not-ours.test');

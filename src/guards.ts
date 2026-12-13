@@ -133,10 +133,10 @@ export function messageProblems(msg: MessageToCheck, over: Partial<OutboundSetti
   const words = wordCount(body.split(OPT_OUT)[0]);
   if (words > MAX_WORDS) out.push(`${words} words, over the limit of ${MAX_WORDS}`);
 
-  // The only link allowed is a Pivot link. The address is taken out first so a street name is not read as a domain.
+  // The only link allowed is a CompanyOS link. The address is taken out first so a street name is not read as a domain.
   const base = s.publicBaseUrl.replace(/\/$/, '');
   for (const link of new Set(linksIn(address ? text.split(address).join(' ') : text))) {
-    if (!base || !(link === base || link.startsWith(`${base}/`))) out.push(`a link that is not a Pivot link: ${link}`);
+    if (!base || !(link === base || link.startsWith(`${base}/`))) out.push(`a link that is not a CompanyOS link: ${link}`);
     else if (opts.live && isLocalUrl(link)) out.push(`the link ${link} only opens on this machine: set PUBLIC_BASE_URL to the public address before sending`);
   }
   return out;

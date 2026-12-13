@@ -508,7 +508,7 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
       <p className="resolve-check">{effect.check}</p>
       {effect.request && (
         <details className="fold">
-          <summary>What Pivot asked for</summary>
+          <summary>What CompanyOS asked for</summary>
           <pre className="log">{effect.request}</pre>
         </details>
       )}
@@ -526,8 +526,8 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
           {badJson && <span className="problem-inline">That is not valid JSON.</span>}
         </label>
       )}
-      {outcome === 'done' && <p className="muted">Pivot records it as done and never does it again.</p>}
-      {outcome === 'failed' && <p className="muted">Pivot does it again the next time the test runs.</p>}
+      {outcome === 'done' && <p className="muted">CompanyOS records it as done and never does it again.</p>}
+      {outcome === 'failed' && <p className="muted">CompanyOS does it again the next time the test runs.</p>}
       <div>
         <button className="btn btn-needs" type="submit" disabled={!outcome || badJson || action.busy}>
           {action.busy ? 'Recording…' : outcome === 'failed' ? 'Record that it did not happen' : 'Record that it happened'}
@@ -538,7 +538,7 @@ export function ResolveEffect({ effect, onDone }: { effect: Effect; onDone: () =
   );
 }
 
-/** The ledger: everything Pivot did outside, newest first, with any unknown outcome opened up. */
+/** The ledger: everything CompanyOS did outside, newest first, with any unknown outcome opened up. */
 export function EffectList({ effects, onChange, showTest = false }: { effects: Effect[]; onChange: () => void; showTest?: boolean }) {
   return (
     <ul className="effects">

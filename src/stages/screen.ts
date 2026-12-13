@@ -5,7 +5,7 @@
 //   - the desk score is the sum of the ratings, never a separate number the model could set;
 //   - a cited note must be one it was given; invented ids are dropped;
 //   - pain no cited, sourced note supports cannot rate above PAIN_CAP_UNSOURCED;
-//   - a customer outside the countries Pivot may email cannot rate above TESTABLE_CAP_ABROAD.
+//   - a customer outside the countries CompanyOS may email cannot rate above TESTABLE_CAP_ABROAD.
 // The synthetic panel, when asked, is one more input, labelled synthetic: it can colour a
 // rating but never stands in for a source, and is never a citable note.
 //
@@ -26,7 +26,7 @@ const SENDABLE = new Set(['united states', 'usa', 'us', 'u.s.', 'u.s.a.', 'unite
 export const FACTOR_MAX = 25;
 /** The most "is the pain evidenced" can rate when no cited pain note was read on a page. */
 export const PAIN_CAP_UNSOURCED = 8;
-/** The most "can a cold email test it" can rate when the customer is outside the countries Pivot emails. */
+/** The most "can a cold email test it" can rate when the customer is outside the countries CompanyOS emails. */
 export const TESTABLE_CAP_ABROAD = 8;
 
 export const FACTORS = ['buyer', 'pain', 'space', 'testable'] as const;

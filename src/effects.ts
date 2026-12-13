@@ -4,7 +4,7 @@
 //   - the call is refused    -> recorded as failed; a retry may try again
 //   - the outcome is unknown -> (timeout, crash mid-call) a repeatable action is retried; one that is not
 //                               (creating a campaign, sending) is marked "uncertain" and stops until a
-//                               person has looked. Pivot never guesses about a send.
+//                               person has looked. CompanyOS never guesses about a send.
 // The ledger is also the audit log and the record of money spent.
 
 import { config } from './config';

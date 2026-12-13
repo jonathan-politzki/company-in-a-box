@@ -94,7 +94,7 @@ function TokenGate({ error }: { error: ApiError }) {
   if (error.status === 401) {
     return (
       <main className="page page-narrow">
-        <h1>Sign in to Pivot / CompanyOS</h1>
+        <h1>Sign in to CompanyOS</h1>
         <p className="lede">
           Sign in with your operator token or your CompanyOS workspace account. Credentials stay in this browser only.
           {getToken() ? ' The saved token was not accepted.' : ''}
@@ -147,7 +147,7 @@ function TokenGate({ error }: { error: ApiError }) {
   }
   return (
     <main className="page page-narrow">
-      <h1>{error.status === 403 ? 'This dashboard is not open to you' : 'Pivot is not answering'}</h1>
+      <h1>{error.status === 403 ? 'This dashboard is not open to you' : 'CompanyOS is not answering'}</h1>
       <p className="lede">{error.message}</p>
     </main>
   );
@@ -197,7 +197,7 @@ function StatusArea({ status }: { status: Status }) {
       {open && (
         <div className="status-panel" role="dialog" aria-label="Sending status">
           <p className={`mode-line ${status.live ? 'is-live' : 'is-dry'}`}>
-            {status.live ? 'Live sending. Approving a batch sends real email to real people.' : 'Dry run. Pivot drafts everything and sends nothing, even after you approve.'}
+            {status.live ? 'Live sending. Approving a batch sends real email to real people.' : 'Dry run. CompanyOS drafts everything and sends nothing, even after you approve.'}
           </p>
           {rows.map(([label, value]) => (
             <div key={label} className="status-row">
@@ -301,7 +301,7 @@ export function App() {
       </header>
       <div className="main">
         {error && !blocked && status && (
-          <p className="offline" role="status">Lost contact with Pivot. Showing the last numbers received.</p>
+          <p className="offline" role="status">Lost contact with CompanyOS. Showing the last numbers received.</p>
         )}
         {status && !blocked && status.sendingStopped !== null && (
           <div className="stopped-banner" role="alert">

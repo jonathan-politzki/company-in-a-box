@@ -1,4 +1,4 @@
-// Shared pieces for the ways into Pivot beyond "I have an idea": desk checks,
+// Shared pieces for the ways into CompanyOS beyond "I have an idea": desk checks,
 // the synthetic panel, ideas from the market and open-source projects.
 //
 // One rule runs through this file: anything a model made up is drawn hatched,

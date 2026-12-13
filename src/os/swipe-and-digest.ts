@@ -87,7 +87,7 @@ export async function getUnifiedSwipeDeck(workspaceId: string, limit = 50): Prom
         recipient: null,
         title: `${ap.kind.replace(/_/g, ' ').toUpperCase()}`,
         body: ap.summary,
-        why: 'Held by Pivot outbound / spend approval gate.',
+        why: 'Held by CompanyOS outbound / spend approval gate.',
         evidenceUrl: null,
         createdAt: ap.created_at,
       }),

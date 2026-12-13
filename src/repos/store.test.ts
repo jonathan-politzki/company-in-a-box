@@ -25,7 +25,7 @@ test('a repo is stored once under its lower-case name, with its licence class an
     ['acme/widget', 'https://github.com/acme/widget', 'restricted', 'indexed', '# Widget'],
   );
 
-  // Pivot's own judgement survives a refresh; GitHub's facts are replaced; a missing README does not erase the stored one.
+  // CompanyOS's own judgement survives a refresh; GitHub's facts are replaced; a missing README does not erase the stored one.
   await insert('idea_candidates', { id: newId('c'), source: 'repo', repo_id: first.id, dedupe_key: 'acme/widget', title: 't', idea: 'i', created_at: now(), updated_at: now() });
   await one("UPDATE repos SET status = 'scored', gtm_gap_score = 80 WHERE id = ? RETURNING id", first.id);
   const again = await upsertRepo(gh({ fullName: 'acme/WIDGET', licenseSpdx: 'MIT', stars: 1010 }), { at: '2026-11-01T18:00:00.000Z' });

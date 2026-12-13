@@ -1,5 +1,5 @@
 // The public edge: landing pages, the sign-up form, tracked links and the provider webhook. The only part
-// of Pivot strangers can reach. Nothing from a request is trusted: ids are looked up, never echoed;
+// of CompanyOS strangers can reach. Nothing from a request is trusted: ids are looked up, never echoed;
 // redirects go only to our own pages; bodies are capped before parsing; text is stored as data and escaped
 // by the template; every response, errors included, carries the security headers.
 //

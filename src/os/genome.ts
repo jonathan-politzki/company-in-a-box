@@ -328,7 +328,7 @@ export async function exportOpenSourceCompanyRepo(
       '',
       `> ${genome.tagline}`,
       '',
-      'This repository is a **forkable Open-Source Mini-Company** built on Pivot CompanyOS. It contains the full declarative company genome (`company.yaml`), mission (`NORTH_STAR.md`), voice (`STYLE.md`), agent org chart (`agents/*.md`), live site & interactive product (`site/`, `product/`), anonymized conversion benchmarks (`benchmarks.json`), and a standalone Docker stack. **Zero customer PII or credentials are stored in Git.**',
+      'This repository is a **forkable Open-Source Mini-Company** built on CompanyOS. It contains the full declarative company genome (`company.yaml`), mission (`NORTH_STAR.md`), voice (`STYLE.md`), agent org chart (`agents/*.md`), live site & interactive product (`site/`, `product/`), anonymized conversion benchmarks (`benchmarks.json`), and a standalone Docker stack. **Zero customer PII or credentials are stored in Git.**',
       '',
       '## 1. Run Standalone on Any Server (Docker)',
       '',

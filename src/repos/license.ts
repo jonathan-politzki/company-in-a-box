@@ -1,4 +1,4 @@
-// What a project's licence lets a stranger do, as far as Pivot decides alone: only licences known to allow selling a
+// What a project's licence lets a stranger do, as far as CompanyOS decides alone: only licences known to allow selling a
 // product or service built on the code are "permissive"; any other licence is "restricted" and read by a person.
 // A sorting rule, not legal advice.
 
@@ -50,5 +50,5 @@ const REQUIRES: Record<string, string> = {
 export function licenseRequirements(spdx: string | null | undefined): string {
   const id = (spdx ?? '').trim().toLowerCase().replace(/-(only|or-later)$/, '');
   if (!id || id === 'none') return 'No licence. The code is under its owner\'s copyright and nobody else has the right to use, change or offer it. Do not build on it without written permission from the owner.';
-  return REQUIRES[id] ?? 'Pivot does not know this licence. Read it in full, and have a person confirm that the intended offering is allowed, before building on the project.';
+  return REQUIRES[id] ?? 'CompanyOS does not know this licence. Read it in full, and have a person confirm that the intended offering is allowed, before building on the project.';
 }

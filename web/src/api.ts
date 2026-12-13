@@ -61,7 +61,7 @@ export interface SignalExplained {
   text: string;
 }
 
-/** One row of the ledger of what Pivot did outside. */
+/** One row of the ledger of what CompanyOS did outside. */
 export interface Effect {
   id: string;
   key: string;
@@ -103,7 +103,7 @@ export interface RepoView {
   stars_per_day: number | null;
   license_spdx: string | null;
   license_class: LicenseClass;
-  /** What the licence class lets Pivot do, in a sentence. */
+  /** What the licence class lets CompanyOS do, in a sentence. */
   licenseMeaning: string;
   canStart: boolean;
   has_commercial_offering: number | null;
@@ -394,7 +394,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiError(
       0,
       local
-        ? 'The Pivot server is not answering. Start it with: npm run serve'
+        ? 'The CompanyOS server is not answering. Start it with: npm run serve'
         : 'This page loaded but could not reach its own API. If this address sits behind a login (a Vercel preview or team address does), open the public address of the deployment instead.',
     );
   }

@@ -213,7 +213,7 @@ function DeskScore({ score, reason }: { score: number; reason: string | null }) 
                 {parsed.sources.map((x) => (
                   <li key={x.id}>
                     <span className="desk-source-id">{x.id}</span>
-                    {x.url ? <ExternalLink href={x.url}>{hostOf(x.url)}</ExternalLink> : <span className="muted">Pivot's own guess, not read from a source</span>}
+                    {x.url ? <ExternalLink href={x.url}>{hostOf(x.url)}</ExternalLink> : <span className="muted">CompanyOS's own guess, not read from a source</span>}
                   </li>
                 ))}
               </ul>
@@ -316,7 +316,7 @@ function Graduate({ d }: { d: Detail }) {
         <div className="controls-panel controls-panel-col">
           <p>
             Graduating writes this test out as a folder that can become its own company: the brief, the customer profile, the research, the landing page as a
-            site, the outreach, and the contacts in a private subfolder. It only writes files on the machine running Pivot. Nothing is bought, deployed or sent.
+            site, the outreach, and the contacts in a private subfolder. It only writes files on the machine running CompanyOS. Nothing is bought, deployed or sent.
           </p>
           <div className="decide-buttons">
             <button
@@ -342,7 +342,7 @@ function Domains({ d, reload }: { d: Detail; reload: () => void }) {
   return (
     <>
       <p className="lede">
-        Serve this test's landing page on a domain of its own. Attaching a name only records it. Point the name's DNS at Pivot's public address first, then mark
+        Serve this test's landing page on a domain of its own. Attaching a name only records it. Point the name's DNS at CompanyOS's public address first, then mark
         it active: from then on, visitors to that name see this page.
       </p>
       {d.domains.length > 0 && (
@@ -507,7 +507,7 @@ function Research({ d }: { d: Detail }) {
   const guesses = d.notes.filter((n) => n.confidence !== 'sourced').length;
   return (
     <>
-      <p className="muted">{d.notes.length - guesses} from pages Pivot read, {guesses} marked as a guess.</p>
+      <p className="muted">{d.notes.length - guesses} from pages CompanyOS read, {guesses} marked as a guess.</p>
       <div className="notes">
         {Object.entries(NOTE_KIND).map(([k, title]) => {
           const notes = d.notes.filter((n) => n.kind === k);
@@ -528,7 +528,7 @@ function Research({ d }: { d: Detail }) {
                         </p>
                       ) : (
                         <p className="note-source">
-                          <span className="guess-mark">Guess</span> Pivot's own reasoning, not read from a source.
+                          <span className="guess-mark">Guess</span> CompanyOS's own reasoning, not read from a source.
                         </p>
                       )}
                     </li>
@@ -793,7 +793,7 @@ function Runs({ d }: { d: Detail }) {
 // ---------- the view ----------
 
 const TABS: Tab[] = ['memo', 'overview', 'desk', 'discovery', 'hypothesis', 'outreach', 'page', 'people', 'research', 'activity', 'company'];
-const NO_HYPOTHESIS = <Empty title="No hypothesis yet">Pivot writes one after it has researched the space.</Empty>;
+const NO_HYPOTHESIS = <Empty title="No hypothesis yet">CompanyOS writes one after it has researched the space.</Empty>;
 /** A count shown on a tab only when there is something. */
 const some = (n: number) => n || undefined;
 
@@ -858,7 +858,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
         {unknown > 0 && (
           <Block id="actions" title="Outside actions" n={d.effects.length}>
             <p className="lede">
-              Pivot started an action and does not know whether it went through. It stopped this test rather than risk doing it twice. Check, record what you
+              CompanyOS started an action and does not know whether it went through. It stopped this test rather than risk doing it twice. Check, record what you
               found, then resume.
             </p>
             <EffectList effects={d.effects} onChange={reload} />
@@ -892,7 +892,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
         </Block>
         <Block id="desk" title="Desk score">
           {p.deskScore == null ? (
-            <p className="muted">Not scored yet. Pivot scores an idea from research alone, before it may use a place in the market.</p>
+            <p className="muted">Not scored yet. CompanyOS scores an idea from research alone, before it may use a place in the market.</p>
           ) : (
             <DeskScore score={p.deskScore} reason={p.deskScoreReason} />
           )}
@@ -931,18 +931,18 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
         )}
         <Block id="replies" title="Replies" n={replies}><Messages d={d} /></Block>
         <Block id="variants" title="Pitches being compared" n={d.variants.length}>
-          {d.variants.length ? <Variants d={d} /> : <Empty title="No outreach drafted yet">Pivot drafts a few different pitches once it has found people to write to.</Empty>}
+          {d.variants.length ? <Variants d={d} /> : <Empty title="No outreach drafted yet">CompanyOS drafts a few different pitches once it has found people to write to.</Empty>}
         </Block>
       </>
     ),
     page: () => (
       <Block id="page" title="Landing page">
-        {d.page ? <PagePreview d={d} /> : <Empty title="No page built yet">Pivot builds one when the test gets a place in the market.</Empty>}
+        {d.page ? <PagePreview d={d} /> : <Empty title="No page built yet">CompanyOS builds one when the test gets a place in the market.</Empty>}
       </Block>
     ),
     people: () => (
       <Block id="prospects" title="People" n={d.prospects.length}>
-        {d.prospects.length ? <Prospects d={d} /> : <Empty title="No one found yet">Pivot looks for people who match the hypothesis after the page is built.</Empty>}
+        {d.prospects.length ? <Prospects d={d} /> : <Empty title="No one found yet">CompanyOS looks for people who match the hypothesis after the page is built.</Empty>}
       </Block>
     ),
     research: () => (
@@ -960,7 +960,7 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
           </Block>
         )}
         <Block id="research" title="Research notes" n={d.notes.length}>
-          {d.notes.length ? <Research d={d} /> : <Empty title="No research notes yet">Research is the first thing Pivot does for a new test.</Empty>}
+          {d.notes.length ? <Research d={d} /> : <Empty title="No research notes yet">Research is the first thing CompanyOS does for a new test.</Empty>}
         </Block>
       </>
     ),
@@ -973,12 +973,12 @@ export function TestDetailView({ id, tab: asked }: { id: string; tab: string; st
           {d.effects.length ? (
             <>
               <p className="muted">
-                Everything Pivot did outside for this test: searches, lookups, campaigns, sends. Each is recorded before it happens, so nothing is done twice.
+                Everything CompanyOS did outside for this test: searches, lookups, campaigns, sends. Each is recorded before it happens, so nothing is done twice.
               </p>
               <EffectList effects={d.effects} onChange={reload} />
             </>
           ) : (
-            <p className="muted">Pivot has not called any outside service for this test yet.</p>
+            <p className="muted">CompanyOS has not called any outside service for this test yet.</p>
           )}
         </Block>
       </>

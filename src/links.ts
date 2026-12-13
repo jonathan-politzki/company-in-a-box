@@ -1,4 +1,4 @@
-// The URLs Pivot hands out. src/public.ts serves them.
+// The URLs CompanyOS hands out. src/public.ts serves them.
 import { config } from './config';
 
 /** The landing page itself. */

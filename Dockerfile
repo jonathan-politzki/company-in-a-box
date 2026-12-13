@@ -32,7 +32,7 @@ RUN npm --prefix web run build
 FROM node:${NODE_VERSION}-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-# Pivot runs its TypeScript with tsx, so tsx must be in the image. While tsx is
+# CompanyOS runs its TypeScript with tsx, so tsx must be in the image. While tsx is
 # listed under devDependencies, a production-only install leaves it out; in
 # that case install everything at the locked versions and remove the tools
 # that are only for development. Once tsx is a dependency the first command is

@@ -23,7 +23,7 @@ export const SETTINGS: OutboundSettings = {
   protectedDomains: [],
   postalAddress: ADDRESS,
   senderName: 'Sam Founder',
-  senderCompany: 'Pivot Labs',
+  senderCompany: 'CompanyOS Labs',
   publicBaseUrl: config.publicBaseUrl,
   dailySendCap: 20,
   batchSize: 10,

@@ -49,7 +49,7 @@ CMD ["node", "product/server.mjs"]
 #   1. cp .env.example .env
 #   2. docker compose up -d --build
 #
-# To import & run inside the full multi-company CompanyOS / Pivot orchestrator instead:
+# To import & run inside the full multi-company CompanyOS orchestrator instead:
 #   npx pivot company fork .
 name: ${safeName}
 
