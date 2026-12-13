@@ -43,10 +43,17 @@ ol.wu-list { list-style: decimal; }
 .wu-note { padding: 14px 18px; border-radius: 12px; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; margin-top: 28px; }
 
 /* Code: the site's terminal panel, in both themes. */
-.wu-code { margin-top: 26px; margin-bottom: 30px; border-radius: 14px; overflow: hidden; background: var(--term-bg); border: 1px solid var(--term-line); }
-.wu-code figcaption { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 9px 16px; border-bottom: 1px solid var(--term-line); font-family: var(--mono); font-size: 12px; color: var(--term-2); }
-.wu-code figcaption a { color: var(--term-accent); text-decoration: underline; text-underline-offset: 3px; }
-.wu-lang { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; }
+.wu-code { margin-top: 22px; margin-bottom: 26px; border-radius: 14px; overflow: hidden; background: var(--term-bg); border: 1px solid var(--term-line); }
+.wu-code summary { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; list-style: none; font-family: var(--body); font-size: 14.5px; color: var(--term-fg); }
+.wu-code summary::-webkit-details-marker { display: none; }
+.wu-code summary::after { content: '+'; margin-left: 4px; font-family: var(--mono); font-size: 16px; color: var(--term-accent); transition: transform .2s ease; }
+.wu-code[open] summary::after { transform: rotate(45deg); }
+.wu-code[open] summary { border-bottom: 1px solid var(--term-line); }
+.wu-code summary:hover .wu-code-t { text-decoration: underline; text-underline-offset: 3px; }
+.wu-code-k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--term-accent); }
+.wu-code-t { flex: 1; min-width: 0; }
+.wu-code-f { font-family: var(--mono); font-size: 12px; color: var(--term-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46%; }
+.wu-code-f a { color: var(--term-2); text-decoration: underline; text-underline-offset: 3px; }
 .wu-code pre { overflow-x: auto; padding: 18px 20px 20px; }
 .wu-code pre code { display: block; padding: 0; background: none; font-family: var(--mono); font-size: 13px; line-height: 1.7; color: var(--term-fg); white-space: pre; tab-size: 2; }
 .tk-c { color: var(--term-2); font-style: italic; }
@@ -58,7 +65,14 @@ ol.wu-list { list-style: decimal; }
 .wu-fig { margin-top: 30px; margin-bottom: 34px; }
 .wu-fig-in { padding: 22px 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); overflow-x: auto; }
 .wu-fig figcaption, .wu-stats figcaption { margin-top: 12px; font-family: var(--body); font-size: 14px; color: var(--ink-3); text-align: center; }
-.wf { display: block; width: 100%; min-width: 760px; height: auto; font-family: var(--body); }
+.wu-live { position: relative; min-width: 760px; }
+.wf { display: block; width: 100%; height: auto; font-family: var(--body); }
+.wf-c { font-size: 13px; fill: var(--ink); }
+.wf-faint { opacity: .45; }
+/* The moving layer (writeup.js): the same viewBox, drawn over the still figure. */
+.wu-tour { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wu-tour rect { fill: var(--accent); fill-opacity: .1; stroke: var(--accent); stroke-width: 2.2; opacity: 0; }
+.wu-tour circle { fill: var(--accent); }
 .wf-box { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
 .wf-dash { stroke-dasharray: 5 5; stroke: var(--ink-3); fill: none; }
 .wf-hot { stroke: var(--accent); stroke-width: 1.8; }

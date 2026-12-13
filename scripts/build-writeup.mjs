@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIGURES } from '../site/writeup/figures.mjs';
+import { FIGURES, TOURS } from '../site/writeup/figures.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'site/writeup/architecture.md');
@@ -83,7 +83,7 @@ function parse(md) {
       const attr = (k) => (new RegExp(`${k}="([^"]*)"`).exec(info) || [])[1] || null;
       i++;
       const text = until((l) => l.startsWith('```')).join('\n'); i++;
-      blocks.push({ t: 'code', lang, file: attr('file'), link: attr('link'), html: color(text, lang) });
+      blocks.push({ t: 'code', lang, file: attr('file'), link: attr('link'), label: attr('label'), open: /(^|\s)open(\s|$)/.test(info), html: color(text, lang) });
     } else if (line.startsWith('## ')) {
       const h = line.slice(3).trim(); i++;
       blocks.push({ t: 'h', text: h, id: slug(h) });
@@ -94,7 +94,7 @@ function parse(md) {
     } else if (line.startsWith('::fig ')) {
       const [name, caption] = line.slice(6).split('|').map((c) => c.trim()); i++;
       if (!FIGURES[name]) throw new Error(`no figure "${name}"`);
-      blocks.push({ t: 'fig', name, caption, svg: FIGURES[name] });
+      blocks.push({ t: 'fig', name, caption, svg: FIGURES[name], tour: TOURS[name] || null });
     } else if (line.startsWith('::note ')) {
       blocks.push({ t: 'note', html: inline(line.slice(7).trim()) }); i++;
     } else if (line.startsWith('::details ')) {
@@ -128,11 +128,13 @@ function block(b) {
     case 'note': return `<p class="wu-note">${b.html}</p>`;
     case 'list': { const tag = b.ordered ? 'ol' : 'ul'; return `<${tag} class="wu-list">${b.items.map((x) => `<li>${x}</li>`).join('')}</${tag}>`; }
     case 'table': return `<div class="wu-wide wu-scroll"><table class="wu-table"><thead><tr>${b.head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    case 'stats': return `<figure class="wu-wide wu-stats"><dl>${b.rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd><span class="wu-from">${esc(r.from)}</span><span class="wu-to">${esc(r.to)}</span></dd></div>`).join('')}</dl><figcaption>${esc(b.caption)}</figcaption></figure>`;
-    case 'fig': return `<figure class="wu-wide wu-fig"><div class="wu-fig-in">${b.svg}</div><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'stats': return `<figure class="wu-wide wu-stats"><dl>${b.rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd><span class="wu-from">${esc(r.from)}</span><span class="wu-to" data-from="${esc(r.from)}">${esc(r.to)}</span></dd></div>`).join('')}</dl><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'fig': return `<figure class="wu-wide wu-fig"><div class="wu-fig-in"><div class="wu-live"${b.tour ? ` data-tour="${esc(JSON.stringify(b.tour))}"` : ''}>${b.svg}</div></div><figcaption>${esc(b.caption)}</figcaption></figure>`;
     case 'code': {
       const name = b.file ? (b.link ? `<a href="${b.link}">${esc(b.file)}</a>` : `<span>${esc(b.file)}</span>`) : '';
-      return `<figure class="wu-wide wu-code">${name ? `<figcaption>${name}<span class="wu-lang">${esc(b.lang)}</span></figcaption>` : ''}<pre><code>${b.html}</code></pre></figure>`;
+      // Code is one click under the idea: closed unless the source marks it open.
+      if (b.open) return `<figure class="wu-wide wu-code"><pre><code>${b.html}</code></pre></figure>`;
+      return `<details class="wu-wide wu-code"><summary><span class="wu-code-k">Code</span><span class="wu-code-t">${esc(b.label || b.file || '')}</span>${name ? `<span class="wu-code-f">${name}</span>` : ''}</summary><pre><code>${b.html}</code></pre></details>`;
     }
     case 'details': return `<details class="wu-details"><summary>${esc(b.title)}</summary>${b.html.map((p) => `<p>${p}</p>`).join('')}</details>`;
     default: throw new Error(`unknown block ${b.t}`);
@@ -196,6 +198,7 @@ ${blocks.map(block).join('\n')}
 
 ${footer}
 
+<script type="module" src="writeup.js"></script>
 <script>
 (function(){var b=document.getElementById('theme');if(!b)return;b.addEventListener('click',function(){var r=document.documentElement,n=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),x=n==='dark'?'light':'dark';r.dataset.theme=x;try{localStorage.setItem('theme',x)}catch(e){}})})();
 </script>

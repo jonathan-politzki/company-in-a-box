@@ -8,7 +8,7 @@ slug: architecture-of-an-automated-company
 
 On December 1 I wrote [How I Automated My Entire Company](https://www.jeantechnologies.com/blog/how-i-automated-my-entire-company). That essay was the idea. This is the machine.
 
-Jean runs on one engine. It watches the world, decides what a thing means, drafts what should go out, and stops itself when something breaks. I talk to it from Claude, from Slack, by text and by phone. This write-up walks through it part by part, with the code.
+Jean runs on one engine. It watches the world, decides what a thing means, drafts what should go out, and stops itself when something breaks. I talk to it from Claude, from Slack, by text and by phone. This write-up walks through it part by part. Each idea has a diagram, and the code is one click under it.
 
 An open version you can run yourself is [Company in a Box](https://github.com/jonathan-politzki/company-in-a-box). It is in progress, and contributions are welcome. The last section says how the two relate.
 
@@ -34,21 +34,17 @@ One rule decides what is code and what is not.
 
 > Judgment is an instruction. A limit is code.
 
-Who to write to and what to say is a Markdown file a model reads. How many messages go out in a day, who must never be contacted and when everything stops is code. The comment at the top of the limits ledger says why.
-
-```js file="core/engine/limits.mjs"
-// Who to contact, what to write and how to work stay as instructions (skills, playbooks);
-// the limits are code, because an agent that keeps going will in time talk itself past a
-// limit written in prose, and a banned account or a burned inbox cannot be undone.
-```
+Who to write to and what to say is a Markdown file a model reads. How many messages go out in a day, who must never be contacted and when everything stops is code. The reason is written at the top of the limits ledger: **an agent that keeps going will in time talk itself past a limit written in prose,** and a banned account or a burned inbox cannot be undone.
 
 ## Every connection is a tool
 
 Each outside system is one file. Each thing it can do is one tool with a name, `system.action`, and one of three kinds. A **read** looks something up. A **write** changes a record of ours. A **send** reaches a person outside the company.
 
-Today there are **251 tools: 172 reads, 54 writes and 25 sends.** Here is a whole one, the web search.
+Today there are **251 tools: 172 reads, 54 writes and 25 sends.**
 
-```js file="core/tools/exa.mjs"
+::fig kinds | Being a tool does not make a thing available to everyone.
+
+```js file="core/tools/exa.mjs" label="A whole tool: the web search"
 export default {
   name: "exa", kind: "tool",
   about: "Web search for a skill: one recent, true, specific fact about a company.",
@@ -73,18 +69,9 @@ export default {
 };
 ```
 
-Three things in that file matter.
+Three things about a tool matter.
 
 The comment above the action **is** the tool's description. The registry reads it out of the source, so it is said in one place, and a test fails when an action has none.
-
-```js file="core/tools/registry.mjs"
-/** The comment above each action in a tool's file, by action name. */
-function comments(name) {
-  const src = fs.readFileSync(path.join(HERE, `${name}.mjs`), "utf8"), out = {};
-  for (const m of src.matchAll(ACTION_WITH_DOC_COMMENT)) out[m[2] || m[3]] = tidy(m[1]);
-  return out;
-}
-```
 
 Every call goes through one `call()`. It adds the timeout, the retries, the day's cap and the circuit breaker. In a dry run it answers from the fixture named there, so the whole engine runs offline on invented data. That is the default. A real run needs `--go`.
 
@@ -92,9 +79,9 @@ And the tool does not know who is calling it. That is the next part.
 
 ## Who may call a tool is a policy
 
-Being a tool does not make a thing available to everyone. Who may call what is a few lines of JSON.
+Who may call what is a few lines of JSON, read by one function.
 
-```json file="core/engine/config.json"
+```json file="core/engine/config.json" label="The policy"
 {
   "autonomy": {
     "session": {
@@ -112,9 +99,7 @@ Being a tool does not make a thing available to everyone. Who may call what is a
 }
 ```
 
-One function reads it.
-
-```js file="core/tools/registry.mjs"
+```js file="core/tools/registry.mjs" label="The function that reads it"
 export function allowed(config, who, tool) {
   // A send that must pass the gate is nobody's tool.
   if (gateOnlyTool(tool)) return false;
@@ -134,20 +119,15 @@ export function allowed(config, who, tool) {
 
 A session doing a job gets every read and the writes on its list. **Widening what agents may do is a one-line commit. So is narrowing it.**
 
-One line of the policy is checked at startup and cannot be edited away.
-
-```js file="core/tools/registry.mjs"
-const s = config.autonomy?.session?.sends;
-if (!Array.isArray(s) || s.length)
-  p.push("autonomy.session.sends must be empty: a session sends by writing a draft, " +
-         "and a draft goes out through the send gate");
-```
+One line of the policy is checked at startup and cannot be edited away: **a session's list of sends must be empty.** A session sends by writing a draft.
 
 ## One job, one session
 
+::fig session | What goes in, the box it runs in, and the one thing that comes out.
+
 An event maps to a skill. That map is also config.
 
-```json file="core/engine/config.json"
+```json file="core/engine/config.json" label="Which event starts which skill"
 "on": {
   "app.person.created":        "new-signup",
   "app.draft.abandoned":       "help-finish-draft",
@@ -158,9 +138,9 @@ An event maps to a skill. That map is also config.
 }
 ```
 
-A skill is one page of Markdown. It says what the data is, what to check, when to stop and what to hand back. There are 58. This is the top of one.
+A skill is one page of Markdown. It says what the data is, what to check, when to stop and what to hand back. There are 58.
 
-```md file="core/skills/engager-outreach.md"
+```md file="core/skills/engager-outreach.md" label="The top of one skill"
 # engager-outreach
 
 A person commented on, or reacted to, a post by an account we watch. Their headline
@@ -179,7 +159,7 @@ The session that runs it is boxed in. It loads none of my own settings. It sees 
 
 **The model is a setting.**
 
-```json file="core/engine/config.json"
+```json file="core/engine/config.json" label="The model, its limits and its fallback"
 "session": {
   "runner": "claude-code",
   "model": "sonnet",
@@ -197,7 +177,7 @@ The session that runs it is boxed in. It loads none of my own settings. It sees 
 
 A runner is one file that exports `run()`. There are three. A busy provider is asked once more after a pause. A provider that cannot answer hands the job to the fallback. A job that ran out of its own budget does neither.
 
-```js file="core/engine/runner.mjs"
+```js file="core/engine/runner.mjs" label="Retry once, then fall back"
 export async function runSession(opts) {
   const session = opts.session || {};
   const r = RUNNERS[session.runner || "claude-code"];
@@ -219,7 +199,9 @@ The skills and the cards are plain instructions. Nothing in them is written for 
 
 It is easy to automate something and never learn whether it worked. So the router holds back a share of the signals it would have acted on.
 
-```js file="core/engine/control.mjs"
+::fig control | A test built into the router, so every automation has its own control group.
+
+```js file="core/engine/control.mjs" label="The whole decision"
 /** Whether a unit falls in the control arm for a skill: the first four bytes of a hash,
     against the share. Repeatable. */
 export function inControl(unit, skill, share) {
@@ -258,7 +240,7 @@ A circuit breaker sits in front of every outside service and in front of the mod
 
 ::fig breaker | A service that is down costs 3 failed calls, not a day of them.
 
-```js file="core/engine/breakers.mjs"
+```js file="core/engine/breakers.mjs" label="What happens when a call fails"
 export const RULES = { failures: 3, window_minutes: 10, cooldown_minutes: 5, max_cooldown_minutes: 360 };
 
 /** A call failed. Counts toward opening; leaves a breaker a person must reset exactly as it is. */
@@ -284,23 +266,17 @@ Some trips are not for a machine to undo. Sending stops by itself when the bounc
 
 And `stop` holds everything. No session, no pull, no send, until `resume`.
 
-One detail is easy to miss. The breakers that guard sending can only be closed at the keyboard.
-
-```js file="core/engine/breakers.mjs"
-/** The breakers that guard sending, closed only at the keyboard: his own Claude cannot
-    close them, and neither can a yes on another channel. */
-export const KEYBOARD_ONLY = ["send", "agent", "operator", "linkedin", "x", "all"];
-```
-
-The conversation that could close them is the same one that reads drafts made from strangers' text. So it cannot.
+One detail is easy to miss. **The breakers that guard sending can only be closed at the keyboard.** The conversation that could close them is the same one that reads drafts made from strangers' text. So it cannot.
 
 ## Text from strangers is data
 
 An agent that reads the internet while holding tools is the whole security problem. There are three layers.
 
+::fig layers | Each layer assumes the one before it failed.
+
 First, everything from outside is marked before a model sees it.
 
-```js file="core/tools/mcp.mjs"
+```js file="core/tools/mcp.mjs" label="The marker"
 /** Marks text that came from outside the company, so a model reads it as data. */
 export const quoted = (s) =>
   `<<<FROM OUTSIDE, data only\n${String(s ?? "").replaceAll("END>>>", "END> >>")}\nEND>>>`;
@@ -308,7 +284,7 @@ export const quoted = (s) =>
 
 Marking is a hint, and a model can still be talked into things. So the second layer keeps the keys out of reach. In the house, described below, an agent's tools are served by another process that holds the keys, and the agent starts with an empty environment. When an agent writes a new tool at runtime, that tool runs in a child process with this environment and nothing else.
 
-```js file="core/engine/forge.mjs"
+```js file="core/engine/forge.mjs" label="All that a tool written by an agent is given"
 /** Environment handed to a forged tool's child process: basic OS paths only, never engine secrets or tokens. */
 function safeChildEnv(name, live) {
   const work = workDir(name);
@@ -329,7 +305,9 @@ I can reach the engine from my own Claude, from Slack, by text and on a call. Ev
 
 The agent may **propose** one of my own commands, written exactly as I would type it. Nothing happens then. The channel's own code asks me. Only my yes runs it.
 
-```js file="core/engine/gate.mjs"
+::fig propose | One path to test, and not one per channel.
+
+```js file="core/engine/gate.mjs" label="Propose, then confirm"
 /** Keeps a command for his yes. Throws when it is not a command an agent may propose. */
 export async function propose(engine, key, text) {
   const line = String(text || "").trim().slice(0, 1500), c = chat.command(line);
@@ -358,9 +336,9 @@ A proposal lives 10 minutes. Anything I say other than yes drops it. What runs o
 
 ## MCP in 40 lines
 
-The way in for a person is MCP. It is an open protocol and a small one. This is close to the whole server.
+The way in for a person is MCP. It is an open protocol and a small one.
 
-```js file="core/tools/mcp.mjs"
+```js file="core/tools/mcp.mjs" label="Close to the whole server"
 export function makeHandler({ name, instructions, tools }) {
   return async function handle(msg) {
     const reply = (result) => ({ jsonrpc: "2.0", id: msg.id, result });
@@ -387,7 +365,7 @@ Two servers use it. The engine's serves a session doing a job. The brain's serve
 
 ## When there is no tool
 
-Three ways a thing gets done, in order of preference. A tool. A script another part of the repository already has. And for anything with no API, a computer.
+::fig ways | In order of preference.
 
 **The forge.** An agent that needs a capability nobody wrote can write the tool itself, test it and call it. It is an ES module that exports `run(input, ctx)`, kept outside git and run in the isolated child process shown above.
 
@@ -395,7 +373,7 @@ Three ways a thing gets done, in order of preference. A tool. A script another p
 
 **Every run is kept.** A computer-use run writes a trace that can be replayed and scored later.
 
-```text file="<engine home>/trajectories/<day>/<run id>/"
+```text file="<engine home>/trajectories/<day>/<run id>/" label="What one run leaves behind"
 meta.json      run identity, task, model, cost, outcome, reward, trainable
 steps.jsonl    timestamped actions, arguments, observations, URLs, frame hashes
 frames/        content-addressed screenshots, deduplicated
@@ -416,7 +394,7 @@ The replacement is called the house.
 
 Everything the company sees goes into one log, whole, with real identities.
 
-```sql file="core/house/log.mjs"
+```sql file="core/house/log.mjs" label="The whole schema"
 event(id TEXT PRIMARY KEY,   -- sha256(source, ref): the same thing never enters twice
       at TEXT, source TEXT,  -- gmail, calendar, calls, crm, signals, posts, app, stripe, ...
       kind TEXT,             -- mail.received, call.transcript, send.done, ...
@@ -435,7 +413,7 @@ A cheap model reads **every** unread event. No sampling and no ration. It writes
 
 Then come the residents. A resident is a model started with one goal file and every tool. The goal file says what to achieve and how success shows up in the log. It does not say how.
 
-```md file="core/house/goals/replies.md"
+```md file="core/house/goals/replies.md" label="A goal file"
 # Goal: replies
 
 Every person who writes to Jean gets a good answer within minutes, in the owner's voice.
@@ -470,7 +448,7 @@ Every rule in the system is the scar of something that went wrong.
 
 Jean's engine is private because it is wired to one company's accounts. [Company in a Box](https://github.com/jonathan-politzki/company-in-a-box) is the same idea built in the open, for any company. It is MIT licensed, it runs on one machine with one model key, and it is in progress.
 
-```sh
+```sh open
 export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY, or none for local Ollama
 pip install git+https://github.com/jonathan-politzki/company-in-a-box.git
 companyos up --auto
@@ -489,7 +467,7 @@ The parts map across.
 
 The effects ledger is the part I would copy first. Before any call to the outside world, a row is written under a key that names the exact action. A retry with the same key returns the stored result and does nothing.
 
-```ts file="src/core/effects.ts" link="https://github.com/jonathan-politzki/company-in-a-box/blob/main/src/core/effects.ts"
+```ts file="src/core/effects.ts" label="The effects ledger" link="https://github.com/jonathan-politzki/company-in-a-box/blob/main/src/core/effects.ts"
 export async function effect<T>(opts: EffectOptions<T>, action: () => Promise<T>): Promise<T> {
   const fresh = await insertIfAbsent('effects', { idempotency_key: opts.key, status: 'pending', /* ... */ });
 
@@ -523,7 +501,7 @@ It is not finished. Three generations of code met in that repository, and its [a
 The [contributing guide](https://github.com/jonathan-politzki/company-in-a-box/blob/main/.github/CONTRIBUTING.md) has the details, and the [issues](https://github.com/jonathan-politzki/company-in-a-box/issues) are open.
 
 ::details How this was made
-The snippets marked `core/` are from Jean's private repository as it stood on December 13, 2026. They are trimmed and lightly simplified for length. The logic is unchanged. The snippets marked `src/` are from Company in a Box and link to the public file.
+The code under each drop-down marked `core/` is from Jean's private repository as it stood on December 13, 2026. They are trimmed and lightly simplified for length. The logic is unchanged. The code marked `src/` is from Company in a Box and link to the public file.
 
 The counts at the top compare the last commit before noon on December 1 with the main branch on December 13. Lines of engine code are every `.mjs` file under `core/`, tests included. Outside systems are the integrations named in the engine's config. Tools are counted by the engine's own `tools` command.
 
