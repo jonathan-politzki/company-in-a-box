@@ -116,7 +116,6 @@ companyos fork chicago-smb-automation --localize "Austin, TX Commercial HVAC"
 
 | Guide | Covers |
 | --- | --- |
-| [The Architecture of an Automated Company](https://companyos-lyart.vercel.app/architecture.html) | The technical write-up: the engine this project is the open version of, part by part, with code ([source](site/writeup/architecture.md)) |
 | [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md) | Core thesis and system invariants |
 | [`docs/VISION.md`](docs/VISION.md) | Why disposable, forkable mini-companies matter |
 | [`docs/PATHS.md`](docs/PATHS.md) | Every entry path (brain dump, population funnel, OSS repo, fork) |

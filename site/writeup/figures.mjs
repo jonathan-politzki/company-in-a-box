@@ -276,7 +276,7 @@ function map() {
 // this same drawing larger (crop(), below), so a reader learns one picture, not ten.
 const MARK = (n) => `logos/stack/${n}`;
 const SYS = { w: 1400, h: 1148 };
-function system() {
+function system(view = null, title = null) {
   const o = [];
   const k = (x, y, t, inv) => o.push(`<text class="wf-k${inv ? ' wf-inv' : ''}" x="${x}" y="${y}">${esc(t)}</text>`);
   const t = (x, y, text, cls = 'wf-t', anchor = 'start') => o.push(`<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${esc(text)}</text>`);
@@ -389,10 +389,12 @@ function system() {
   /* What joins them */
   o.push(arrow('M350 540 H360'), arrow('M926 540 H936'), arrow('M1070 540 H1080', true), `<path class="wf-line" d="M646 142 V158"/>`, `<path class="wf-line" d="M646 920 V936"/>`);
 
-  return `<svg class="wf wf-sys" viewBox="0 0 ${SYS.w} ${SYS.h}" role="img" aria-label="The whole system in detail: the ways the owner reaches it on top, the senses with every source on the left, the brain in the middle with the harness built first and the goals being built, the gate with its seven checks, the hands on the right with a computer for anything with no API, memory below and the reflexes under everything" xmlns="http://www.w3.org/2000/svg">${defs}<g id="wf-system">${o.join('')}</g></svg>`;
+  // A view of part of the drawing is a whole copy through a smaller window: a <use> of the first
+  // copy rendered unstyled and unclipped in Safari, so each view carries its own drawing.
+  const label = title || 'The whole system in detail: the ways the owner reaches it on top, the senses with every source on the left, the brain in the middle with the harness built first and the goals being built, the gate with its seven checks, the hands on the right with a computer for anything with no API, memory below and the reflexes under everything';
+  return `<svg class="wf wf-sys${view ? ' wf-crop' : ''}" viewBox="${view || `0 0 ${SYS.w} ${SYS.h}`}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg" overflow="hidden">${defs}<g>${o.join('')}</g></svg>`;
 }
-/** A part of the system drawing, larger: the same drawing through a smaller window. Needs system() on the same page. */
-const crop = (x, y, w, h, title) => `<svg class="wf wf-crop" viewBox="${x} ${y} ${w} ${h}" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg"><use href="#wf-system"/></svg>`;
+const crop = (x, y, w, h, title) => system(`${x} ${y} ${w} ${h}`, title);
 
 /* ------------------------------------------------------------ 13. Computer use */
 // A desktop on the server with a form half done, the model beside it, and the loop between them.
