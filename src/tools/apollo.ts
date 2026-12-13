@@ -99,12 +99,14 @@ function toPerson(p: any): ApolloPerson {
   };
 }
 
-const refusal = (pathname: string) => (e: { status: number }) =>
+const refusal = (pathname: string) => (e: { status: number; body?: string; message?: string }) =>
   e.status === 401
     ? new ApolloAuthError(401, 'Apollo refused the API key (401). APOLLO_API_KEY in .env is wrong, expired or a placeholder. Put a working key there (Apollo: Settings, Integrations, API keys) and resume.')
     : e.status === 403
       ? new ApolloAuthError(403, `Apollo refused this call for the key in APOLLO_API_KEY (403 on ${pathname}). The people search needs a master API key and a plan with API access. Create a master key in Apollo (Settings, Integrations, API keys), put it in .env and resume.`)
-      : null;
+      : e.status === 402 || (e.status === 422 && /insufficient credits|credit.?limit/i.test(`${e.body ?? ''} ${e.message ?? ''}`))
+        ? new ApolloAuthError(e.status, 'Apollo is out of email reveal credits. Top up your Apollo plan or switch PIVOT_PEOPLE_PROVIDER (e.g. crustdata or apify) and resume.')
+        : null;
 
 export function makeApollo(opts: { apiKey?: string; log?: (line: string) => void } = {}): ApolloClient {
   const apiKey = opts.apiKey ?? config.apolloApiKey;

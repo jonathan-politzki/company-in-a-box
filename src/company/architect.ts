@@ -280,39 +280,45 @@ export async function architectMiniCompany(
   const snap = await getMiniCompanyGraph(testId);
   const gen = opts.generateJson ?? defaultGenerateJson;
 
-  const plan = await gen({
-    ctx: workspaceCostSink(snap.blueprint.workspace_id, testId),
-    playbook: 'company-architect',
-    modelOverride: snap.blueprint.model_smart ?? undefined,
-    vendorOverride: snap.blueprint.model_provider,
-    baseUrlOverride: snap.blueprint.model_base_url ?? undefined,
-    input: {
-      founder_request: prompt,
-      current_blueprint: {
-        displayName: snap.blueprint.display_name,
-        tagline: snap.blueprint.tagline,
-        northStar: snap.blueprint.north_star,
-        styleGuide: snap.blueprint.style_guide,
-        modelProvider: snap.blueprint.model_provider,
-        modelSmart: snap.blueprint.model_smart,
-        buildMode: snap.blueprint.build_mode,
-        autonomyMode: snap.blueprint.autonomy_mode,
+  const sink = await companyCostSink(testId, 'company-architect');
+  let plan: z.infer<typeof architectMutationSchema>;
+  try {
+    plan = await gen({
+      ctx: sink,
+      playbook: 'company-architect',
+      modelOverride: snap.blueprint.model_smart ?? undefined,
+      vendorOverride: snap.blueprint.model_provider,
+      baseUrlOverride: snap.blueprint.model_base_url ?? undefined,
+      input: {
+        founder_request: prompt,
+        current_blueprint: {
+          displayName: snap.blueprint.display_name,
+          tagline: snap.blueprint.tagline,
+          northStar: snap.blueprint.north_star,
+          styleGuide: snap.blueprint.style_guide,
+          modelProvider: snap.blueprint.model_provider,
+          modelSmart: snap.blueprint.model_smart,
+          buildMode: snap.blueprint.build_mode,
+          autonomyMode: snap.blueprint.autonomy_mode,
+        },
+        current_agents: snap.agents.map((a) => ({
+          slug: a.slug,
+          name: a.name,
+          title: a.title,
+          department: a.department,
+          roleSummary: a.role_summary,
+          budgetUsd: a.budget_usd,
+          autonomy: a.autonomy,
+          enabled: Boolean(a.enabled),
+        })),
+        current_connectors: snap.connectors.map((c) => ({ provider: c.provider, label: c.label, status: c.status })),
       },
-      current_agents: snap.agents.map((a) => ({
-        slug: a.slug,
-        name: a.name,
-        title: a.title,
-        department: a.department,
-        roleSummary: a.role_summary,
-        budgetUsd: a.budget_usd,
-        autonomy: a.autonomy,
-        enabled: Boolean(a.enabled),
-      })),
-      current_connectors: snap.connectors.map((c) => ({ provider: c.provider, label: c.label, status: c.status })),
-    },
-    schema: architectMutationSchema,
-    effort: 'medium',
-  });
+      schema: architectMutationSchema,
+      effort: 'medium',
+    });
+  } finally {
+    await sink.release();
+  }
 
   await tx(async () => {
     const patch: Record<string, unknown> = { updated_at: now() };
