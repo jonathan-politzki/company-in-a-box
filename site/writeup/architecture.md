@@ -138,7 +138,7 @@ The principle is the bitter lesson from AI research. Hand the model as much of t
 
 **A computer-use agent can do anything a person can do on a computer.** It has a screen, a browser, a keyboard and a mouse. So it has access to everything, and it is not limited to what an API allows.
 
-::fig computer | Real frames from the server: an agent filling in a contact form, then on a public page. It sees the screen, chooses one action, and looks again.
+::fig computer | A real recording: an agent opens a page, picks a time and fills in a form. It sees the screen, chooses one action, and looks again.
 
 An API lets an agent do what someone decided in advance to allow. Most of the software a company touches has no API for the thing you need that day: a vendor's form, an ad account, a site with no integration, a tool that never built one. A computer goes past all of that.
 
@@ -257,6 +257,8 @@ The words are the founder's, dictated on December 13, 2026 and tidied. The first
 The code under each drop-down marked `core/` is from Jean's private repository as it stood that day, trimmed and lightly simplified for length. The code marked `src/` is from Company in a Box and links to the public file.
 
 The counts compare the last commit before noon on December 1 with the main branch on December 13. Lines of engine code are every `.mjs` file under `core/`, tests included. Tools are counted by the engine's own `tools` command.
+
+The recording in the computer-use figure is real and sped up. It was made on a copy of the engine's desktop on a laptop, with a model choosing each action from the screen, on our own contact page, and nothing was submitted.
 
 The voice agent on sales calls is an idea, not something running. The new brain was deployed on December 13, 2026 and had not been switched on when this was written.
 ::end
